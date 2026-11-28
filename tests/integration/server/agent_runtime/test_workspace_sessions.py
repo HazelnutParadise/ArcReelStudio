@@ -22,6 +22,7 @@ from lib import PROJECT_ROOT
 from lib.backends.subscription_shared import PROVIDER_CHATGPT_SUBSCRIPTION, PROVIDER_GROK_SUBSCRIPTION
 from lib.db.base import DEFAULT_USER_ID
 from lib.db.repositories.credential_repository import CredentialRepository
+from lib.db.repositories.usage_repo import workspace_usage_key
 from lib.infra.data_root_layout import DataRootLayout
 from lib.project.project_manager import ProjectManager
 from server.agent_runtime import session_tool_endpoint
@@ -30,7 +31,7 @@ from server.agent_runtime.event_log import EventLogStore
 from server.agent_runtime.models import CONFIRMATION_ANSWER_KEY, CONFIRMATION_APPROVE, CONFIRMATION_CANCEL
 from server.agent_runtime.options_assembler import WORKSPACE_BUILTIN_TOOLS
 from server.agent_runtime.session_manager import ManagedSession, SessionManager, SessionOwnershipError
-from server.agent_runtime.session_scope import WORKSPACE_SCOPE, WORKSPACE_USAGE_PROJECT
+from server.agent_runtime.session_scope import WORKSPACE_SCOPE
 from server.agent_runtime.session_store import SessionMetaStore
 from server.agent_runtime.session_tool_endpoint import SessionTools, session_tool_registry
 from server.agent_toolset.declaration import ToolDeclaration
@@ -507,7 +508,7 @@ async def test_workspace_usage_is_recorded_under_the_workspace_key(
     finally:
         await workspace_manager.close_session(session_id)
 
-    assert [call["project_name"] for call in recorded] == [WORKSPACE_USAGE_PROJECT]
+    assert [call["project_name"] for call in recorded] == [workspace_usage_key(DEFAULT_USER_ID)]
 
 
 async def test_a_turn_runs_as_its_sender_and_a_cli_started_turn_has_none(

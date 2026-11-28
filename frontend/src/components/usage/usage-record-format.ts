@@ -286,8 +286,8 @@ const DELETED_PROJECT = /^(.+)#deleted-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2
  * 用量页的项目显示名：有标题显示标题；没有标题（项目已删除、读不到或未设标题）时回退到项目名，
  * 已删除的项目显示原名与删除日期；端点试跑的记录没有项目，给「未命名」。
  */
-/** 工作台 Agent 会话的用量记在这个键名下（后端 server/agent_runtime/session_scope.py 的 WORKSPACE_USAGE_PROJECT），不是项目。 */
-export const WORKSPACE_USAGE_PROJECT = ":workspace";
+/** 工作台 Agent 会话的用量记在 `:workspace:<账号 id>` 名下（后端 lib/db/repositories/usage_repo.py 的 WORKSPACE_USAGE_PREFIX），不是项目。 */
+export const WORKSPACE_USAGE_PREFIX = ":workspace:";
 
 export function usageProjectLabel(
   name: string,
@@ -297,7 +297,7 @@ export function usageProjectLabel(
 ): string {
   if (title) return title;
   if (!name) return t("usage_project_untitled");
-  if (name === WORKSPACE_USAGE_PROJECT) return t("usage_project_workspace");
+  if (name.startsWith(WORKSPACE_USAGE_PREFIX)) return t("usage_project_workspace");
   const match = DELETED_PROJECT.exec(name);
   if (!match) return name;
   const [, project, ...parts] = match;

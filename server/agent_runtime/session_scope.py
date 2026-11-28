@@ -10,13 +10,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
+from lib.db.repositories.usage_repo import workspace_usage_key
 from lib.infra.data_root_layout import DataRootLayout
 
 #: 工作台会话在会话元数据里的 ``project_name``
 WORKSPACE_SCOPE = ""
-#: 工作台会话的用量记在这个键名下。用量表里的空项目名已归端点试跑；带冒号的键不可能是项目名，
-#: 与「不是项目的消费者」的既有写法一致。前端用量页把它显示为「工作台 Agent」。
-WORKSPACE_USAGE_PROJECT = ":workspace"
 
 SessionKind = Literal["project", "workspace"]
 
@@ -30,9 +28,13 @@ def session_kind(project_name: str) -> SessionKind:
     return "workspace" if is_workspace_scope(project_name) else "project"
 
 
-def usage_project_name(project_name: str) -> str:
-    """会话用量记账用的项目名：工作台会话记在 :data:`WORKSPACE_USAGE_PROJECT` 下。"""
-    return WORKSPACE_USAGE_PROJECT if is_workspace_scope(project_name) else project_name
+def usage_project_name(project_name: str, owner_account_id: str | None) -> str:
+    """会话用量记账用的项目名：工作台会话记在所属账号的工作台用量键下（``:workspace:<账号 id>``）。
+
+    用量表里的空项目名已归端点试跑；带冒号的键不可能是项目名。键里带账号，逐条记录的读取据此只给所属账号看
+    （prompt 与会话 id 属于这段私人对话），前端把这类键显示为「工作台 Agent」。
+    """
+    return workspace_usage_key(owner_account_id) if is_workspace_scope(project_name) else project_name
 
 
 def ensure_workspace_dir(layout: DataRootLayout, user_id: str) -> Path:
@@ -45,7 +47,6 @@ def ensure_workspace_dir(layout: DataRootLayout, user_id: str) -> Path:
 
 __all__ = [
     "WORKSPACE_SCOPE",
-    "WORKSPACE_USAGE_PROJECT",
     "SessionKind",
     "ensure_workspace_dir",
     "is_workspace_scope",

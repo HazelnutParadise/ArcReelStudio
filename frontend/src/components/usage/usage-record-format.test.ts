@@ -9,7 +9,7 @@ import {
   formatRatio,
   formatTokenAmount,
   usageProjectLabel,
-  WORKSPACE_USAGE_PROJECT,
+  WORKSPACE_USAGE_PREFIX,
 } from "./usage-record-format";
 
 /** 取当前语言的 dashboard 取词器，行为与组件里的 `useTranslation("dashboard")` 一致。 */
@@ -112,8 +112,8 @@ describe("usageProjectLabel", () => {
 
   it("labels workspace agent usage instead of showing its storage key", () => {
     const t = dashboardT();
-    expect(usageProjectLabel(WORKSPACE_USAGE_PROJECT, t, "zh")).toBe("工作台 Agent");
-    expect(usageProjectLabel(WORKSPACE_USAGE_PROJECT, t, "zh", null)).toBe("工作台 Agent");
+    expect(usageProjectLabel(`${WORKSPACE_USAGE_PREFIX}owner`, t, "zh")).toBe("工作台 Agent");
+    expect(usageProjectLabel(`${WORKSPACE_USAGE_PREFIX}owner`, t, "zh", null)).toBe("工作台 Agent");
   });
 
   it("shows the project title when there is one and falls back to the stored name otherwise", () => {

@@ -2136,7 +2136,7 @@ class SessionManager:
 
         pricing = managed.agent_pricing
         await self.ledger.record_agent_turn(
-            project_name=usage_project_name(managed.project_name),
+            project_name=usage_project_name(managed.project_name, managed.owner_account_id),
             session_id=managed.session_id,
             prompt=managed.last_user_prompt,
             user_id=getattr(self, "_user_id", DEFAULT_USER_ID),

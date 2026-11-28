@@ -1002,13 +1002,23 @@ class UsageRepository(BaseRepository):
         return {sdk_session_id: title or "" for sdk_session_id, title in rows}
 
     async def list_agent_session_records(
-        self, session_id: str, *, visible_projects: frozenset[str] | None = None
+        self,
+        session_id: str,
+        *,
+        visible_projects: frozenset[str] | None = None,
+        own_workspace_key: str | None = None,
+        hide_foreign_workspace: bool = False,
     ) -> list[dict[str, Any]]:
         """一个 Agent 会话的全部记录，按时间正序；同一轮的几条记录写入时间相同，自然排在一起。
 
         ``visible_projects`` 与列表同口径：只留调用者看得到的项目的记录。
         """
-        filters = UsageFilters(agent=True, visible_projects=visible_projects)
+        filters = UsageFilters(
+            agent=True,
+            visible_projects=visible_projects,
+            own_workspace_key=own_workspace_key,
+            hide_foreign_workspace=hide_foreign_workspace,
+        )
         stmt = (
             select(ApiCall)
             .where(*usage_filter_clauses(filters), ApiCall.session_id == session_id)
@@ -1050,6 +1060,19 @@ class UsageFilters:
     agent: bool | None = None
     # 调用者看得到的项目（成员权限，Spec #43）；``None`` 不受限，空集合表示一个都看不到。
     visible_projects: frozenset[str] | None = None
+    # 调用者自己的工作台用量键（``workspace_usage_key``）：成员看不到项目时仍看得到自己的工作台用量
+    own_workspace_key: str | None = None
+    # 逐条记录的读取（含 prompt、会话 id）不给别的账号的工作台用量，管理员也一样；只有合计口径可以包含
+    hide_foreign_workspace: bool = False
+
+
+#: 工作台 Agent 会话的用量记在 ``:workspace:<账号 id>`` 名下（项目名不含冒号，不会混淆；空串归端点试跑）
+WORKSPACE_USAGE_PREFIX = ":workspace:"
+
+
+def workspace_usage_key(account_id: str | None) -> str:
+    """账号的工作台用量键；所属账号不明的会话记在 ``:workspace:`` 下，不属于任何人。"""
+    return f"{WORKSPACE_USAGE_PREFIX}{account_id or ''}"
 
 
 def _view_clauses(agent: bool | None) -> list[ColumnElement[bool]]:
@@ -1076,7 +1099,17 @@ def usage_filter_clauses(filters: UsageFilters) -> list[ColumnElement[bool]]:
     if filters.project_name is not None:
         clauses.append(ApiCall.project_name == filters.project_name)
     if filters.visible_projects is not None:
-        clauses.append(ApiCall.project_name.in_(sorted(filters.visible_projects)))
+        visible = ApiCall.project_name.in_(sorted(filters.visible_projects))
+        clauses.append(
+            visible
+            if filters.own_workspace_key is None
+            else or_(visible, ApiCall.project_name == filters.own_workspace_key)
+        )
+    if filters.hide_foreign_workspace:
+        foreign = ApiCall.project_name.startswith(WORKSPACE_USAGE_PREFIX, autoescape=True)
+        if filters.own_workspace_key is not None:
+            foreign = and_(foreign, ApiCall.project_name != filters.own_workspace_key)
+        clauses.append(~foreign)
     if filters.providers:
         clauses.append(ApiCall.provider.in_(filters.providers))
     if filters.models:
