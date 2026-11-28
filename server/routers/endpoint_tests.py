@@ -74,6 +74,7 @@ from lib.i18n.display_names import DisplayNames
 from lib.infra.api_errors import BadRequestError, ConflictError, NotFoundError, UnprocessableError
 from lib.infra.async_thread import run_sync_transaction
 from server.i18n import DisplayNamesCatalog, Translator
+from server.services.workspace_access import member_use
 
 logger = logging.getLogger(__name__)
 
@@ -396,6 +397,7 @@ async def preview_endpoint_request(
 
 
 @router.post("/check-response")
+@member_use
 async def check_endpoint_response(
     body: CheckResponseInput,
     _t: Translator,

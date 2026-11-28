@@ -48,6 +48,7 @@ from server.routers._market_installations import (
     endpoint_installations,
 )
 from server.routers.system_config import get_compat_version_reader
+from server.services.workspace_access import member_use
 
 logger = logging.getLogger(__name__)
 
@@ -333,6 +334,7 @@ async def list_endpoints(session: AsyncSession = Depends(get_async_session)) -> 
 
 
 @router.post("/validate")
+@member_use
 async def validate_endpoint_definition(
     body: DefinitionBody,
     _t: Translator,

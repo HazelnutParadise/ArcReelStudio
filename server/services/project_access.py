@@ -6,11 +6,11 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from typing import Any
 
-from fastapi import Depends
 from starlette.requests import HTTPConnection
 
 from lib.access.project_access import (
@@ -22,12 +22,13 @@ from lib.access.project_access import (
     load_project_access,
     load_series_permissions,
     permission_satisfies,
+    single_project_access,
 )
 from lib.db import async_session_factory
 from lib.db.models.user import FULL_PROJECT_ACCESS_ROLES
 from lib.db.repositories.project_grant_repo import ProjectGrantRepository
 from lib.infra.api_errors import ApiError, NotFoundError
-from server.auth import CurrentUser, CurrentUserInfo
+from server.auth import EMBEDDED_AGENT_SUB, CurrentUser, CurrentUserInfo
 
 _READ_ONLY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 #: 端点函数上的标记：写法是 POST 等，语义却只读（签发下载令牌、预览、估价），``view`` 即可调用。
@@ -58,6 +59,9 @@ async def access_of(user: CurrentUserInfo) -> ProjectAccess:
 
     内嵌 Agent 的令牌带着会话所属项目时，访问范围只剩这一个项目，且不超过会话主人本身的权限。
     """
+    if user.sub == EMBEDDED_AGENT_SUB:
+        # 内嵌 Agent 的令牌只代表会话项目的编辑者，不查任何账号的授权（见 server.auth._embedded_agent_user）
+        return single_project_access(user.agent_project) if user.agent_project else NO_ACCESS
     if user.role in FULL_PROJECT_ACCESS_ROLES:
         access = FULL_ACCESS
     else:
@@ -139,11 +143,39 @@ async def require_project_access(connection: HTTPConnection, user: CurrentUser) 
 
     name = project_name_param(connection)
     if name is None:
+        # 限定在项目里的身份（内嵌 Agent 的令牌）默认碰不到项目之外的任何接口：账号、密钥、成员管理、全局设定一律拒绝，
+        # 只放行 AGENT_UNSCOPED_ALLOWLIST 里 Agent 确实要用的只读接口
+        if user.agent_project is not None and not _agent_may_reach(connection):
+            raise ApiError("agent_route_forbidden", status_code=403)
         return
     await ensure_project_permission(user, name, required_permission(connection))
 
 
-ProjectAccessGuard = Depends(require_project_access)
+#: 内嵌 Agent 的令牌在项目之外能碰到的接口（方法, 路由模板）。只收只读、不涉及账号与凭据的接口：
+#: 「适配自定义调用端点」技能读端点清单与定义、校验草稿；保存与试跑属于全局设定的写入，Agent 一律不能做。
+AGENT_UNSCOPED_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("GET", "/api/v1/custom-endpoints"),
+        ("GET", "/api/v1/custom-endpoints/{endpoint_id}"),
+        ("GET", "/api/v1/custom-providers/endpoints"),
+        ("GET", "/api/v1/custom-providers/endpoints/{endpoint_key}/definition"),
+        ("POST", "/api/v1/custom-endpoints/validate"),
+        ("POST", "/api/v1/custom-endpoints/check-response"),
+    }
+)
+
+
+_AGENT_UNSCOPED_PATTERNS = tuple(
+    (method, re.compile("^" + re.sub(r"\\\{[^}]+\\\}", "[^/]+", re.escape(template)) + "$"))
+    for method, template in sorted(AGENT_UNSCOPED_ALLOWLIST)
+)
+
+
+def _agent_may_reach(connection: HTTPConnection) -> bool:
+    """按请求的实际路径匹配放行清单（嵌套挂载的路由模板不带完整前缀，不能拿模板比）。"""
+    method = connection.scope.get("method", "GET")
+    path = connection.scope.get("path", "")
+    return any(method == allowed and pattern.fullmatch(path) for allowed, pattern in _AGENT_UNSCOPED_PATTERNS)
 
 
 def is_full_access(user: CurrentUserInfo) -> bool:
@@ -163,7 +195,6 @@ async def forget_project_grants(project_name: str) -> None:
 
 
 __all__ = [
-    "ProjectAccessGuard",
     "access_of",
     "allow_project_viewers",
     "current_agent_driver",

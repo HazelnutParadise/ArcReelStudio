@@ -6,7 +6,7 @@
 | 提示模板、共用素材库 | 可改 | 可改 | 只能用 |
 
 两个依赖挂在 ``server/app.py`` 的 router 注册处：读取（GET / HEAD / OPTIONS）人人可用，其余方法按角色放行。
-内嵌 Agent 的令牌带着开始会话的成员的角色，与成员本人同一口径。
+内嵌 Agent 的令牌限定在会话项目，一律当作没有这些权限。
 """
 
 from __future__ import annotations
@@ -40,11 +40,12 @@ def _is_read(connection: HTTPConnection) -> bool:
 
 
 def can_change_workspace_settings(user: CurrentUserInfo) -> bool:
-    return user.role == "admin"
+    # 限定在项目里的身份（内嵌 Agent）一律不算管理员
+    return user.role == "admin" and user.agent_project is None
 
 
 def can_change_shared_content(user: CurrentUserInfo) -> bool:
-    return user.role in FULL_PROJECT_ACCESS_ROLES
+    return user.role in FULL_PROJECT_ACCESS_ROLES and user.agent_project is None
 
 
 async def require_admin_for_writes(connection: HTTPConnection, user: CurrentUser) -> None:

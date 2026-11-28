@@ -282,8 +282,8 @@ class TestGetCurrentUser:
         assert (result.id, result.sub, result.role) == ("default", auth_module.EMBEDDED_AGENT_SUB, "member")
         assert (await access_of(result)).visible(["demo", ""]) == []
 
-    async def test_embedded_agent_token_acts_for_the_session_owner_within_the_session_project(self):
-        """内嵌 Agent 的令牌带着开始会话的成员与会话项目：角色取成员的，项目权限只对会话项目成立。"""
+    async def test_embedded_agent_token_is_an_editor_of_its_project_only(self):
+        """内嵌 Agent 的令牌只代表会话项目的编辑者：令牌里带着管理员账号 id 也不提升角色。"""
         from server.services.project_access import access_of
 
         with patch.dict(os.environ, {"AUTH_TOKEN_SECRET": "test-secret-key-that-is-at-least-32-bytes"}):
@@ -291,24 +291,10 @@ class TestGetCurrentUser:
                 auth_module.EMBEDDED_AGENT_SUB, user_id="default", project="demo", expiry_seconds=900
             )
             result = await auth_module.get_current_user(token)
-        assert (result.id, result.sub, result.role, result.agent_project) == (
-            "default",
-            auth_module.EMBEDDED_AGENT_SUB,
-            "admin",
-            "demo",
-        )
+        assert (result.sub, result.role, result.agent_project) == (auth_module.EMBEDDED_AGENT_SUB, "member", "demo")
         access = await access_of(result)
         assert access.permission("demo") == "edit"
         assert access.permission("other") is None
-
-    async def test_embedded_agent_token_of_a_missing_owner_is_rejected(self):
-        with patch.dict(os.environ, {"AUTH_TOKEN_SECRET": "test-secret-key-that-is-at-least-32-bytes"}):
-            token = auth_module.create_token(
-                auth_module.EMBEDDED_AGENT_SUB, user_id="missing-user", project="demo", expiry_seconds=900
-            )
-            with pytest.raises(HTTPException) as exc_info:
-                await auth_module.get_current_user(token)
-        assert exc_info.value.status_code == 401
 
     async def test_get_current_user_invalid_token(self):
 

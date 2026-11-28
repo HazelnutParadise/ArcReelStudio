@@ -552,6 +552,7 @@ MESSAGES = {
     "username_invalid": "Usernames may contain only lowercase letters, digits, and . _ @ -, must start with a letter or digit, and can be up to 64 characters",
     "password_too_short": "Passwords must be at least {min} characters",
     "user_role_invalid": "Unsupported role: {role}",
+    "agent_route_forbidden": "The Agent can only work in its own project and cannot call this endpoint",
     "project_edit_forbidden": "You can only view this project, not change it",
     "workspace_setting_admin_only": "Only administrators can change this workspace setting",
     "shared_content_editor_only": "Only administrators and members who can edit all projects can change shared content",

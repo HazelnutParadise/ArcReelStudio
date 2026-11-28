@@ -43,7 +43,14 @@ ADMIN_ONLY_PREFIXES = (
 )
 SHARED_CONTENT_PREFIXES = ("/api/v1/assets", "/api/v1/prompt-templates")
 # 共用素材「套用到项目」只使用素材，不改共用库：所有角色都能调用，目标项目的 edit 由端点检查。
-MEMBER_USE_OPERATIONS = frozenset({"POST /api/v1/assets/apply-to-project"})
+MEMBER_USE_OPERATIONS = frozenset(
+    {
+        "POST /api/v1/assets/apply-to-project",
+        # 校验端点草稿与比对供应商响应不留状态、不外发，谁都能用
+        "POST /api/v1/custom-endpoints/validate",
+        "POST /api/v1/custom-endpoints/check-response",
+    }
+)
 
 _HTTP_METHODS = ("get", "put", "post", "delete", "patch")
 _READS = frozenset({"GET"})
@@ -133,7 +140,7 @@ def test_workspace_settings_are_admin_only(member_app_client, stop_after_guards,
     wrong = []
     for op, outcome in _outcomes(member_app_client, ADMIN_ONLY_PREFIXES, _token(role)).items():
         method = op.split(" ", 1)[0]
-        expected = _PASSED if (may_write or method in _READS) else refused
+        expected = _PASSED if (may_write or method in _READS or op in MEMBER_USE_OPERATIONS) else refused
         if outcome != expected:
             wrong.append(f"{op} -> {outcome}")
     assert not wrong, f"{role} 的全局设定写入结果不符：\n" + "\n".join(sorted(wrong))

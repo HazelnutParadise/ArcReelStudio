@@ -39,7 +39,6 @@ from server.agent_runtime.agent_access_policy import AgentAccessPolicy
 from server.agent_runtime.arcreel_mcp import build_arcreel_mcp_server
 from server.agent_runtime.models import AgentConnectionMissing
 from server.auth import EMBEDDED_AGENT_SUB, create_token, is_auth_enabled
-from server.services.project_access import current_agent_driver
 
 logger = logging.getLogger(__name__)
 
@@ -510,10 +509,9 @@ class OptionsAssembler:
                 "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1",
                 "ARCREEL_API_BASE": (os.environ.get("ARCREEL_API_BASE") or "http://127.0.0.1:1241/api/v1").rstrip("/"),
                 "ARCREEL_API_TOKEN": (
-                    # 代开始会话的成员调用本地接口：只限这个项目，角色与项目权限都不超过这位成员的（Spec #43）
+                    # 只代表这个项目的编辑者，不带任何账号的角色：会话沿用这个令牌，之后的发送者可能是别人（Spec #43）
                     create_token(
                         EMBEDDED_AGENT_SUB,
-                        user_id=current_agent_driver() or user_id,
                         project=project_name,
                         expiry_seconds=_EMBEDDED_AGENT_TOKEN_EXPIRY_SECONDS,
                     )

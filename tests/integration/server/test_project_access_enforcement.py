@@ -240,3 +240,17 @@ def test_download_token_is_only_issued_to_members_who_can_view(member_app_client
         f"/api/v1/projects/{_PROJECT}/export/token", headers={"Authorization": f"Bearer {stranger}"}
     )
     assert response.status_code == 404
+
+
+def test_a_view_member_cannot_drive_the_project_agent(member_app_client, target_project):
+    """驱动项目 Agent 要求 edit：只能检视的成员发不了消息，也改写、回答不了。"""
+    token = _token("member", grant="view")
+    headers = {"Authorization": f"Bearer {token}", **_HEADERS_LOCALE}
+    base = f"/api/v1/projects/{_PROJECT}/assistant/sessions"
+    sent = member_app_client.post(f"{base}/send", json={"content": "hi"}, headers=headers)
+    rewritten = member_app_client.post(f"{base}/s1/rewrite", json={}, headers=headers)
+    answered = member_app_client.post(f"{base}/s1/questions/q1/answer", json={}, headers=headers)
+
+    for response in (sent, rewritten, answered):
+        assert response.status_code == 403
+        assert response.json()["detail"] == _forbidden_detail()

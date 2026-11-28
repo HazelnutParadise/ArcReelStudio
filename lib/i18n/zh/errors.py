@@ -510,6 +510,7 @@ MESSAGES = {
     "username_invalid": "用户名只能使用小写英文字母、数字和 . _ @ -，以字母或数字开头，最多 64 个字符",
     "password_too_short": "密码至少需要 {min} 个字符",
     "user_role_invalid": "不支持的角色：{role}",
+    "agent_route_forbidden": "Agent 只能操作它所在的项目，不能调用这个接口",
     "project_edit_forbidden": "你对这个项目只有检视权限，不能修改",
     "workspace_setting_admin_only": "只有管理员可以修改这项全局设定",
     "shared_content_editor_only": "只有管理员与可编辑全部项目的成员可以修改共用内容",

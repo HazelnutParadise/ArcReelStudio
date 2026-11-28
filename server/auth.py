@@ -457,22 +457,21 @@ async def _payload_to_user(payload: dict) -> CurrentUserInfo:
 
 
 async def _embedded_agent_user(payload: dict) -> CurrentUserInfo:
-    """内嵌 Agent 在共用工作区里代会话主人调用本地接口：项目权限取主人的、且只限会话所属项目，不具备成员管理权限。
+    """内嵌 Agent 的令牌：只代表「会话所属项目的编辑者」，不代表任何账号（Spec #43）。
 
-    令牌没带会话主人或项目时（旧格式）没有任何项目权限；主人已删除或停用时 401。
+    令牌在 Agent 进程启动时签发、整个会话沿用，之后可能由别的成员发消息驱动，因此不能带开始会话那位成员的角色：
+    角色固定为 ``member``、项目权限只有会话项目的 edit——任何能驱动这个会话的人（发送要求该项目的 edit）都至少有
+    这些权限，令牌因此不会超出当下发送者的权限。没有项目的令牌（旧格式）看不到任何项目；令牌里的账号 id 一律忽略。
     """
-    from lib.db import async_session_factory
     from lib.db.base import DEFAULT_USER_ID
-    from lib.db.repositories.user_repo import UserRepository
 
-    uid, project = payload.get("uid"), payload.get("proj")
-    if not isinstance(uid, str) or not isinstance(project, str):
-        return CurrentUserInfo(id=DEFAULT_USER_ID, sub=EMBEDDED_AGENT_SUB, role="member", agent_project="")
-    async with async_session_factory() as session:
-        owner = await UserRepository(session).get(uid)
-    if owner is None or not owner.is_active:
-        raise _unauthorized("账号不存在、已停用，或登录已失效")
-    return CurrentUserInfo(id=owner.id, sub=EMBEDDED_AGENT_SUB, role=owner.role, agent_project=project)
+    project = payload.get("proj")
+    return CurrentUserInfo(
+        id=DEFAULT_USER_ID,
+        sub=EMBEDDED_AGENT_SUB,
+        role="member",
+        agent_project=project if isinstance(project, str) else "",
+    )
 
 
 async def authenticate_bearer(token: str) -> CurrentUserInfo:
@@ -515,7 +514,7 @@ EMBEDDED_AGENT_SUB = "embedded-agent"
 
 async def require_admin(user: CurrentUser) -> CurrentUserInfo:
     """成员管理只属于管理员本人：拒绝非管理员、内嵌 Agent 与 API Key。"""
-    if user.sub == EMBEDDED_AGENT_SUB or user.sub.startswith("apikey:"):
+    if user.sub == EMBEDDED_AGENT_SUB or user.agent_project is not None or user.sub.startswith("apikey:"):
         raise ApiError("jwt_auth_required", status_code=403)
     if user.role != "admin":
         raise ApiError("admin_only_operation", status_code=403)
