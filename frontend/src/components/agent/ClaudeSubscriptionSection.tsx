@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Loader2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
+import { Link } from "wouter";
 
 import { API } from "@/api";
+import { settingsSectionPath } from "@/app-routes";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useAppStore } from "@/stores/app-store";
 import { ConnectionSelect } from "@/components/shared/ConnectionSelect";
-import { SubscriptionLoginDialog } from "@/components/subscriptions/SubscriptionLoginDialog";
 import type { AgentAuthMode, ClaudeSubscriptionStatus } from "@/types/agent-credential";
 import type { CurrentAccount } from "@/types";
 import { errMsg, voidCall } from "@/utils/async";
@@ -49,8 +49,8 @@ function useSubscriptionStatus() {
 }
 
 /**
- * Agent 的 Claude 订阅：用哪一条 Claude 订阅连线、Agent 用订阅还是 API Key、谁优先。订阅连线在连线中心登录，这里也能
- * 直接登录新账号。认证方式与连线是整个工作区共用的，只有管理员能改，其他成员只看得到状态。
+ * Agent 的 Claude 订阅：用哪一条 Claude 订阅连线、Agent 用订阅还是 API Key、谁优先。订阅连线只在连线中心登录与管理，
+ * 这里放链接过去，不另设登录入口。认证方式与连线是整个工作区共用的，只有管理员能改，其他成员只看得到状态。
  */
 export function ClaudeSubscriptionSection() {
   const { t } = useTranslation("dashboard");
@@ -58,7 +58,6 @@ export function ClaudeSubscriptionSection() {
   const titleId = useId();
   const { status, setStatus, isAdmin } = useSubscriptionStatus();
   const [busy, setBusy] = useState<Busy>(null);
-  const [loginOpen, setLoginOpen] = useState(false);
 
   const run = useCallback(
     async (kind: Busy, action: () => Promise<ClaudeSubscriptionStatus>) => {
@@ -73,8 +72,6 @@ export function ClaudeSubscriptionSection() {
     },
     [pushToast, setStatus],
   );
-
-  const refresh = useCallback(() => voidCall(run(null, () => API.getClaudeSubscription())), [run]);
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
@@ -92,8 +89,6 @@ export function ClaudeSubscriptionSection() {
           <SubscriptionConnectionRow
             status={status}
             isAdmin={isAdmin}
-            busy={busy}
-            onLogin={() => setLoginOpen(true)}
             onChoose={(credentialId) =>
               voidCall(run("connection", () => API.setAgentSubscriptionConnection(credentialId)))
             }
@@ -108,15 +103,6 @@ export function ClaudeSubscriptionSection() {
           {!isAdmin && <p className="text-xs text-muted-foreground">{t("claude_subscription_admin_only")}</p>}
         </>
       )}
-      {isAdmin && (
-        <SubscriptionLoginDialog
-          providerId={CLAUDE_SUBSCRIPTION}
-          providerName={t("claude_subscription_title")}
-          open={loginOpen}
-          onOpenChange={setLoginOpen}
-          onSucceeded={refresh}
-        />
-      )}
     </section>
   );
 }
@@ -124,14 +110,10 @@ export function ClaudeSubscriptionSection() {
 function SubscriptionConnectionRow({
   status,
   isAdmin,
-  busy,
-  onLogin,
   onChoose,
 }: Readonly<{
   status: ClaudeSubscriptionStatus;
   isAdmin: boolean;
-  busy: Busy;
-  onLogin: () => void;
   onChoose: (credentialId: number | null) => void;
 }>) {
   const { t } = useTranslation("dashboard");
@@ -147,18 +129,21 @@ function SubscriptionConnectionRow({
         ) : (
           <Badge variant="outline">{t("claude_subscription_status_logged_out")}</Badge>
         )}
-        {isAdmin && (
-          <Button
-            className="ml-auto"
-            variant={loggedIn ? "outline" : "default"}
-            size="sm"
-            disabled={busy !== null}
-            onClick={onLogin}
-          >
-            {loggedIn ? t("claude_subscription_add_account") : t("claude_subscription_login")}
-          </Button>
-        )}
       </div>
+      <p className="text-xs text-muted-foreground">
+        <Trans
+          t={t}
+          i18nKey="claude_subscription_connection_center_hint"
+          components={{
+            center: (
+              <Link
+                href={settingsSectionPath("connections")}
+                className="text-primary underline-offset-4 hover:underline"
+              />
+            ),
+          }}
+        />
+      </p>
       {isAdmin && loggedIn && (
         <ConnectionSelect
           backendValue={`${CLAUDE_SUBSCRIPTION}/agent`}

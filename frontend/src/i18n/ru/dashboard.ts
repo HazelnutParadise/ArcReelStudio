@@ -2397,10 +2397,11 @@ export default {
   'collab_setting_changed_notice': 'Участник {{name}} изменил настройку «{{setting}}». У вас она уже обновлена',
   'claude_subscription_title': 'Подписка Claude',
   'claude_subscription_desc':
-    'Войдите в аккаунт Claude, чтобы Agent использовал лимиты его подписки. Все в рабочем пространстве делят лимиты одного аккаунта.',
+    'Agent может использовать лимиты подписки аккаунта Claude. Все в рабочем пространстве делят лимиты одного аккаунта.',
   'claude_subscription_status_logged_in': 'Вход выполнен',
   'claude_subscription_status_logged_out': 'Вход не выполнен',
-  'claude_subscription_login': 'Войти через Claude',
+  'claude_subscription_connection_center_hint':
+    'Подключения по подписке входят в систему и управляются в <center>центре подключений</center>.',
   'claude_subscription_blocked': 'Лимит подписки исчерпан или она сейчас недоступна.',
   'claude_subscription_blocked_until': 'Вернётся к подписке после {{time}}.',
   'claude_subscription_blocked_until_relogin': 'Подписка снова будет использоваться после повторного входа.',
@@ -4992,7 +4993,6 @@ export default {
   'connection_center_manage': 'Управлять',
   'connection_center_make_default': 'Сделать основным',
   'connection_center_delete': 'Удалить {{name}}',
-  'claude_subscription_add_account': 'Войти в другой аккаунт',
   'claude_subscription_connection_label': 'Подключение подписки Claude для Agent',
   'subscription_login_title': 'Вход: {{name}}',
   'subscription_login_desc':

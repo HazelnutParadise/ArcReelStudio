@@ -2221,10 +2221,11 @@ export default {
   'collab_setting_changed_notice': '{{name}} đã đổi {{setting}}. Bên bạn đã được cập nhật',
   'claude_subscription_title': 'Gói đăng ký Claude',
   'claude_subscription_desc':
-    'Đăng nhập bằng tài khoản Claude để Agent dùng hạn mức gói đăng ký của tài khoản đó. Cả không gian làm việc dùng chung hạn mức của một tài khoản.',
+    'Agent có thể dùng hạn mức gói đăng ký của tài khoản Claude. Cả không gian làm việc dùng chung hạn mức của một tài khoản.',
   'claude_subscription_status_logged_in': 'Đã đăng nhập',
   'claude_subscription_status_logged_out': 'Chưa đăng nhập',
-  'claude_subscription_login': 'Đăng nhập bằng Claude',
+  'claude_subscription_connection_center_hint':
+    'Kết nối gói đăng ký được đăng nhập và quản lý trong <center>trung tâm kết nối</center>.',
   'claude_subscription_blocked': 'Hạn mức gói đăng ký đã hết hoặc hiện không dùng được.',
   'claude_subscription_blocked_until': 'Sẽ chuyển lại sau {{time}}.',
   'claude_subscription_blocked_until_relogin': 'Chỉ dùng lại sau khi đăng nhập lại.',
@@ -4673,7 +4674,6 @@ export default {
   'connection_center_manage': 'Quản lý',
   'connection_center_make_default': 'Đặt làm mặc định',
   'connection_center_delete': 'Xóa {{name}}',
-  'claude_subscription_add_account': 'Đăng nhập tài khoản khác',
   'claude_subscription_connection_label': 'Kết nối gói Claude mà Agent dùng',
   'subscription_login_title': 'Đăng nhập {{name}}',
   'subscription_login_desc':

@@ -2233,10 +2233,11 @@ export default {
   'collab_setting_changed_notice': '{{name}} changed {{setting}}. It is already updated here',
   'claude_subscription_title': 'Claude subscription',
   'claude_subscription_desc':
-    "Sign in with a Claude account so the agent can use that account's subscription. The whole workspace shares one account's usage.",
+    "The agent can use a Claude subscription account's usage. The whole workspace shares one account's usage.",
   'claude_subscription_status_logged_in': 'Signed in',
   'claude_subscription_status_logged_out': 'Not signed in',
-  'claude_subscription_login': 'Sign in with Claude',
+  'claude_subscription_connection_center_hint':
+    'Subscription connections are signed in and managed in the <center>connection center</center>.',
   'claude_subscription_blocked': "The subscription is out of usage or can't be used right now.",
   'claude_subscription_blocked_until': 'It switches back after {{time}}.',
   'claude_subscription_blocked_until_relogin': "It's used again after you sign in again.",
@@ -4683,7 +4684,6 @@ export default {
   'connection_center_manage': 'Manage',
   'connection_center_make_default': 'Make default',
   'connection_center_delete': 'Delete {{name}}',
-  'claude_subscription_add_account': 'Sign in another account',
   'claude_subscription_connection_label': 'Claude subscription connection used by the agent',
   'subscription_login_title': 'Sign in to {{name}}',
   'subscription_login_desc':
