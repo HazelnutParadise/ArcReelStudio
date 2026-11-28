@@ -1020,8 +1020,12 @@ _Avoid_: 与会话 JWT 完全等同、scoped token；界面上称「API 令牌�
 _Avoid_: 把它称为一次性或低权限凭证；把会话 JWT 放进任何 URL。
 
 **浏览器原生请求（browser-native request）**：
-由浏览器自身发起、无法携带 `Authorization` header 的请求，只有 `<img>` / `<video>` 的 src 加载与原生下载导航两类；静态媒体匿名可读与下载 token 的存在都以它为成因。
+由浏览器自身发起、无法携带 `Authorization` header 的请求，只有 `<img>` / `<video>` 的 src 加载与原生下载导航两类；媒体 Cookie 与下载 token 的存在都以它为成因。
 _Avoid_: 浏览器直发请求；把 SSE 归入此类——事件流是普通的带凭证 API 请求（见 `docs/adr/0071`）。
+
+**媒体 Cookie（media cookie）**：
+登录时与会话 JWT 一并下发的 HttpOnly Cookie，只随媒体端点（`/api/v1/files`、`/api/v1/global-assets`）的路径发送，也只被这两个只读端点接受；与会话 JWT 同账号、同令牌版本、同到期时刻，改密码、停用或改角色后随之失效，登出时删除（见 `docs/adr/0138`）。
+_Avoid_: Cookie 登录、会话 Cookie——它不能调用任何其他接口。
 
 **自带认证端点（self-authenticated endpoint）**：
 不依赖登录会话、在端点内部自行校验专用凭证的端点，成因一律是浏览器原生请求；它与公开端点同样不要求登录，但拦得住匿名请求。

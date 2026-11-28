@@ -39,7 +39,7 @@ from lib.db.repositories.credential_repository import CredentialRepository
 from lib.db.repositories.object_storage_repo import ObjectStorageConnectionRepository
 from lib.material.formal_objects import MATERIAL_STORAGE_TARGET_SETTING
 from lib.project.project_manager import ProjectManager
-from server.auth import CurrentUserInfo, get_current_user
+from server.auth import CurrentUserInfo, get_current_user, get_media_user
 from server.error_handlers import register_error_handlers
 from server.routers import files, object_storage, projects, versions
 from tests.auth_deps import AUTH_DEPENDENCIES
@@ -90,9 +90,10 @@ def _serving(monkeypatch, root: Path, sessions: async_sessionmaker[AsyncSession]
 
         app.dependency_overrides[get_async_session] = _session
         app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="default", sub="testuser", role="admin")
+        app.dependency_overrides[get_media_user] = app.dependency_overrides[get_current_user]
         for router in (files.router, versions.router, object_storage.router, projects.router):
             app.include_router(router, prefix="/api/v1", dependencies=AUTH_DEPENDENCIES)
-        app.include_router(files.public_router, prefix="/api/v1")
+        app.include_router(files.media_router, prefix="/api/v1")
         app.include_router(projects.self_auth_router, prefix="/api/v1")
         register_error_handlers(app)
         with TestClient(app) as api:

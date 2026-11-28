@@ -1,5 +1,12 @@
 import { create } from "zustand";
-import { getToken, setToken as saveToken, clearToken, tokenIdentity } from "@/utils/auth";
+import {
+  getToken,
+  setToken as saveToken,
+  clearToken,
+  endMediaSession,
+  refreshMediaSession,
+  tokenIdentity,
+} from "@/utils/auth";
 
 interface AuthState {
   token: string | null;
@@ -13,6 +20,9 @@ interface AuthState {
   logout: () => void;
   setLoading: (loading: boolean) => void;
 }
+
+/** 补发媒体 Cookie 每次尝试的上限；最多试两次。 */
+const MEDIA_SESSION_TIMEOUT_MS = 5000;
 
 export const useAuthStore = create<AuthState>((set) => ({
   token: null,
@@ -31,8 +41,19 @@ export const useAuthStore = create<AuthState>((set) => ({
         userId: identity?.userId ?? null,
         username: identity?.username ?? null,
         isAuthenticated: true,
-        isLoading: false,
       });
+      // 进应用前先补齐媒体 Cookie，首屏的图片与视频才不会因缺 Cookie 加载失败。第一次失败（网络错误或
+      // 5 秒超时）时载入画面内再试一次：已经加载失败的 <img> 不会因为之后补到 Cookie 而自己重试，
+      // 放到进入应用后的背景里重试救不回首屏。令牌已失效时回登录页；两次都失败仍照常进入。
+      void (async () => {
+        let result = await refreshMediaSession(token, MEDIA_SESSION_TIMEOUT_MS);
+        if (result === "failed") result = await refreshMediaSession(token, MEDIA_SESSION_TIMEOUT_MS);
+        if (result === "rejected") {
+          clearToken();
+          set({ token: null, userId: null, username: null, isAuthenticated: false });
+        }
+        set({ isLoading: false });
+      })();
       return;
     }
     // 无 token 时先问后端是否启用了鉴权。`AUTH_ENABLED=false` 时后端全链路
@@ -79,6 +100,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: () => {
     clearToken();
+    endMediaSession();
     set({ token: null, userId: null, username: null, isAuthenticated: false });
   },
 

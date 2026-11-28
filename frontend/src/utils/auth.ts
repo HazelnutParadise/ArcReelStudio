@@ -13,6 +13,43 @@ export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
 
+/**
+ * 媒体 Cookie（HttpOnly）随登录下发，`<img>` / `<video>` 靠它读取需要登录的媒体；
+ * 脚本删不掉它，主动登出时请服务端下发过期的同名 Cookie。请求失败不影响登出本身。
+ * 令牌被拒（401）时不用调：Cookie 与令牌同账号、同令牌版本、同到期时刻，已随令牌一起失效。
+ */
+export function endMediaSession(): void {
+  try {
+    void fetch("/api/v1/auth/logout", { method: "POST", keepalive: true }).catch(() => undefined);
+  } catch {
+    // 没有可用的 fetch（如测试环境）时只清本地令牌
+  }
+}
+
+/** 补发媒体 Cookie 的结果：`issued` 服务端已应答，`rejected` 令牌被拒（401），`failed` 网络错误、超时或中断。 */
+export type MediaSessionResult = "issued" | "rejected" | "failed";
+
+/**
+ * 按本地保存的会话令牌补发媒体 Cookie：升级前就已登录、或浏览器清掉了 Cookie 的会话靠它恢复媒体显示。
+ * 每次尝试最多等 `timeoutMs`。
+ */
+export async function refreshMediaSession(token: string, timeoutMs: number): Promise<MediaSessionResult> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch("/api/v1/auth/media-session", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    });
+    return response.status === 401 ? "rejected" : "issued";
+  } catch {
+    return "failed";
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 export function getAuthHeader(): string | null {
   const token = getToken();
   return token ? `Bearer ${token}` : null;

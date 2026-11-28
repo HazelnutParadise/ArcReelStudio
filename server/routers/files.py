@@ -95,7 +95,7 @@ from lib.speech.audio_utils import (
 )
 from lib.stock.model import StockError
 from lib.stock.service import StockLibraryService, stock_file_name
-from server.auth import CurrentUser
+from server.auth import CurrentUser, MediaUser
 from server.dependencies import require_project_migration_ok
 from server.i18n import Translator
 from server.routers._episode_source_errors import episode_source_http_error
@@ -109,6 +109,7 @@ from server.routers._source_file_changes import (
 from server.routers._source_uploads import extract_uploaded_source_text, source_loader_http_error
 from server.services.currency.upload_finalize import install_manual_asset_sheet_upload
 from server.services.project.script_review import ScriptReviewError, ScriptReviewService
+from server.services.project_access import project_permission
 from server.services.stock_access import member_account, stock_http_error, stock_keys, stock_library
 
 router = APIRouter()
@@ -118,12 +119,12 @@ SourceUploadRole = Literal["whole_source", "episode"]
 
 _IMAGE_EXTS: tuple[str, ...] = IMAGE_FILE_EXTENSIONS
 
-# 公开端点：前端经 <img src> / <video src> / <audio src> 加载，浏览器原生请求带不了
-# Authorization header。按 ADR 0071「静态媒体维持匿名可读」，公开端点只放行媒体：
+# 媒体端点：前端经 <img src> / <video src> / <audio src> 加载，浏览器原生请求带不了
+# Authorization header，端点自己认 Bearer 或媒体 Cookie 并按项目权限读取（ADR 0138）。只放行媒体：
 # 路径先经 safe_join 收在根目录内，再须同时满足下方的目录白名单与扩展名白名单。
-public_router = APIRouter()
+media_router = APIRouter()
 
-# 公开端点可读的媒体范围，是 ADR 0071「静态媒体」在实现上的唯一定义处。
+# 媒体端点可读的媒体范围，是 ADR 0071「静态媒体」在实现上的唯一定义处；读取要求登录与项目权限（ADR 0138）。
 # 目录：项目内由生成/上传流程写入、前端以媒体元素直接引用的子目录，含其嵌套子目录
 # （characters/refs、characters/refs_audio、characters/derivatives、products/refs、
 # reference_videos/thumbnails、renders/episode_N/<剪辑时间线> 等，bgm 是项目级 BGM）；versions/ 下只放行这些目录各自的快照桶。
@@ -151,7 +152,7 @@ PUBLIC_ROOT_MEDIA_STEM = "style_reference"
 # 扩展名：仅图片 / 视频 / 音频，不区分大小写；同目录下的 .json 等元数据文件不在其列。
 # 目录名与根文件名区分大小写。
 PUBLIC_MEDIA_EXTENSIONS: frozenset[str] = frozenset({*_IMAGE_EXTS, ".mp4", ".wav", ".mp3", ".m4a"})
-# 公开端点的所有文件响应都禁止浏览器按内容嗅探 MIME
+# 媒体端点的所有文件响应都禁止浏览器按内容嗅探 MIME
 _PUBLIC_FILE_HEADERS: dict[str, str] = {"X-Content-Type-Options": "nosniff"}
 
 
@@ -165,7 +166,7 @@ def _regular_file_stat(path: Path) -> os.stat_result | None:
 
 
 def is_public_media_path(relative_parts: tuple[str, ...]) -> bool:
-    """项目内相对路径（按段拆分）是否属于公开端点可读的媒体。"""
+    """项目内相对路径（按段拆分）是否属于媒体端点可读的媒体。"""
     if not relative_parts or any(part.startswith(".") for part in relative_parts):
         return False
     name = Path(relative_parts[-1])
@@ -334,19 +335,26 @@ async def _media_work_files() -> AsyncIterator[ExitStack]:
         yield holds
 
 
-@public_router.get("/files/{project_name}/{path:path}")
+@media_router.get("/files/{project_name}/{path:path}")
 async def serve_project_file(
     project_name: str,
     path: str,
     request: Request,
     _t: Translator,
+    user: MediaUser,
     holds: Annotated[ExitStack, Depends(_media_work_files, scope="request")],
 ):
     """服务项目内的媒体文件（图片/视频/音频），范围见 ``is_public_media_path``
 
+    要求登录（Bearer 或媒体 Cookie）并对项目有 ``view``，规则与 ``require_project_access`` 同一份
+    （内嵌 Agent 的令牌只看得到会话项目，API Key 按所属账号）。看不到的项目先于路径检查返回，
+    与文件不存在同形 404，越界路径的 403 也不会成为别人项目的存在性探针（docs/adr/0138）。
+
     图片可带 ``?w=`` 取 WebP 缩略图（档位与回退规则见 ``lib.infra.image_thumbnails``）；
     缓存头与条件请求对缩略图同样适用，ETag 按缩略图文件计算。
     """
+    if await project_permission(user, project_name) is None:
+        raise HTTPException(status_code=404, detail=_t("file_not_found", path=path))
     try:
 
         def _resolve() -> tuple[ProjectManager, Path, Path, tuple[str, ...]]:
@@ -411,19 +419,25 @@ async def serve_project_file(
             media_type=media_type,
         )
     except FileNotFoundError as exc:
-        # 匿名可达的端点：项目不存在与文件不存在同形，不让 404 的差异成为项目名探针（Spec #43）
+        # 项目不存在与文件不存在同形，不让 404 的差异成为项目名探针（Spec #43）
         raise HTTPException(status_code=404, detail=_t("file_not_found", path=path)) from exc
 
 
-@public_router.get("/global-assets/{asset_type}/{filename}")
+@media_router.get("/global-assets/{asset_type}/{filename}")
 async def serve_global_asset(
     asset_type: str,
     filename: str,
     request: Request,
     _t: Translator,
+    user: MediaUser,
     holds: Annotated[ExitStack, Depends(_media_work_files, scope="request")],
 ):
-    """服务 global_assets 下的全局资产媒体文件（仅全局库类型：character/scene/prop）"""
+    """服务 global_assets 下的全局资产媒体文件（仅全局库类型：character/scene/prop）
+
+    全局资产库对所有登录账号可见，这里只要求登录；内嵌 Agent 的令牌碰不到资产库接口，媒体同样 404。
+    """
+    if user.agent_project is not None:
+        raise HTTPException(status_code=404, detail=_t("file_not_found", path=filename))
     if asset_type not in GLOBAL_LIBRARY_ASSET_TYPES:
         raise HTTPException(status_code=400, detail=_t("invalid_asset_type"))
     if "/" in filename or ".." in filename:

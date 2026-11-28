@@ -8,7 +8,7 @@
 凭证只经 ``Authorization`` header 传递，不接受 query param 形态的会话凭证。
 浏览器原生请求（``<img>`` / ``<video>`` src 与原生下载导航）带不了该 header：
 - 导出下载端点使用短时效下载 token（``purpose=download``）作为 query param 唯一认证方式
-- 静态媒体文件不要求认证
+- 媒体端点认 Bearer 或登录时下发的媒体 Cookie（``purpose=media``，只随媒体路径发送，见 ``docs/adr/0138``）
 SSE 由前端以 fetch 带 header 消费，与普通受保护端点走同一依赖（见 ``docs/adr/0071``）。
 """
 
@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, ConfigDict
 
@@ -531,3 +531,114 @@ async def reject_embedded_agent(user: CurrentUser) -> None:
     """
     if user.sub == EMBEDDED_AGENT_SUB:
         raise ApiError("creator_only_operation", status_code=403)
+
+
+# ---------------------------------------------------------------------------
+# 媒体 Cookie：<img> / <video> src 与原生下载带不了 Authorization header（见 docs/adr/0138）
+# ---------------------------------------------------------------------------
+
+#: 只用于读取媒体的 HttpOnly Cookie。值是 ``purpose=media`` 的 JWT：带账号 id 与令牌版本，
+#: 改密码、停用或改角色后随会话令牌一起失效；``verify_token`` 拒收带 ``purpose`` 的令牌，它当不了 Bearer。
+MEDIA_COOKIE_NAME = "arcreel_media"
+#: Cookie 只随这两个媒体端点发送；两处都只有 GET，Cookie 因此到不了任何写入端点。
+MEDIA_COOKIE_PATHS: tuple[str, ...] = ("/api/v1/files", "/api/v1/global-assets")
+_MEDIA_PURPOSE = "media"
+
+
+def create_media_token(session_payload: dict) -> str:
+    """按已验签的会话令牌 payload 签发媒体令牌：同一账号、同一令牌版本、同一到期时刻。"""
+    payload = {
+        "sub": session_payload["sub"],
+        "uid": session_payload["uid"],
+        "ver": session_payload["ver"],
+        "purpose": _MEDIA_PURPOSE,
+        "iat": time.time(),
+        "exp": session_payload["exp"],
+    }
+    return jwt.encode(payload, get_token_secret(), algorithm="HS256")
+
+
+def _media_cookie_secure(request: Request) -> bool:
+    """媒体 Cookie 是否加 ``Secure``：``AUTH_COOKIE_SECURE=true`` 时一律加，否则看请求是否经 HTTPS 到达。
+
+    不自己读 ``X-Forwarded-Proto``：任何客户端都能伪造它。反向代理终止 TLS 时，由 uvicorn 按
+    ``FORWARDED_ALLOW_IPS`` 只信任代理送来的这个头并改写 ``request.url.scheme``（见部署文档）。
+    """
+    if os.environ.get("AUTH_COOKIE_SECURE", "").strip().lower() in {"true", "1", "yes", "on"}:
+        return True
+    return request.url.scheme == "https"
+
+
+def set_media_cookie(response: Response, request: Request, session_token: str) -> bool:
+    """给刚签发或刚确认有效的网页会话令牌配上媒体 Cookie；有效期与会话令牌一致。
+
+    只接受带账号的会话令牌（网页登录签发的那种）；API Key、内嵌 Agent 与关闭认证时的令牌不配 Cookie。
+    """
+    payload = verify_token(session_token)
+    if (
+        payload is None
+        or payload.get("sub") == EMBEDDED_AGENT_SUB
+        or "proj" in payload
+        or not isinstance(payload.get("uid"), str)
+        or not isinstance(payload.get("ver"), int)
+    ):
+        return False
+    max_age = int(payload["exp"] - time.time())
+    if max_age <= 0:
+        return False
+    token = create_media_token(payload)
+    secure = _media_cookie_secure(request)
+    for path in MEDIA_COOKIE_PATHS:
+        response.set_cookie(
+            MEDIA_COOKIE_NAME,
+            token,
+            max_age=max_age,
+            path=path,
+            secure=secure,
+            httponly=True,
+            samesite="strict",
+        )
+    return True
+
+
+def clear_media_cookie(response: Response, request: Request) -> None:
+    """登出时删掉媒体 Cookie（HttpOnly，前端脚本删不掉，只能由服务端下发过期的同名 Cookie）。"""
+    secure = _media_cookie_secure(request)
+    for path in MEDIA_COOKIE_PATHS:
+        response.delete_cookie(MEDIA_COOKIE_NAME, path=path, secure=secure, httponly=True, samesite="strict")
+
+
+def _verify_media_token(token: str) -> dict | None:
+    try:
+        payload = jwt.decode(token, get_token_secret(), algorithms=["HS256"])
+    except jwt.InvalidTokenError:
+        return None
+    if payload.get("purpose") != _MEDIA_PURPOSE:
+        return None
+    return payload
+
+
+async def get_media_user(
+    request: Request,
+    token: Annotated[str | None, Depends(oauth2_scheme_optional)] = None,
+) -> CurrentUserInfo:
+    """媒体端点的认证依赖：``Authorization: Bearer``（会话 JWT、API Key、内嵌 Agent 令牌）或媒体 Cookie。
+
+    带了 Bearer 就只认 Bearer，不回退到 Cookie。没有任何凭据、凭据无效或账号已失效一律 401——
+    它在查找项目与文件之前返回、与路径无关，不泄露项目是否存在。``AUTH_ENABLED=false`` 时返回匿名管理员。
+    只挂在 GET 端点上：Cookie 不经 :func:`get_current_user`，写入端点不会因它认证通过。
+    """
+    if not is_auth_enabled():
+        return _anonymous_user()
+    if token:
+        return await authenticate_bearer(token)
+    cookie = request.cookies.get(MEDIA_COOKIE_NAME)
+    if not cookie:
+        raise _unauthorized("auth_not_authenticated")
+    payload = _verify_media_token(cookie)
+    if payload is None:
+        raise _unauthorized("auth_token_invalid")
+    return await _payload_to_user({"sub": payload.get("sub", ""), "uid": payload.get("uid"), "ver": payload.get("ver")})
+
+
+MediaUser = Annotated[CurrentUserInfo, Depends(get_media_user)]

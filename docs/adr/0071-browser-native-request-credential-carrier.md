@@ -4,6 +4,8 @@ status: accepted
 
 # 浏览器原生请求的凭证载体：SSE 走带 header 的 fetch，媒体匿名可读，导出用下载 token
 
+> 本 ADR 中「静态媒体维持匿名可读」一节与「明确不采用 Cookie 认证」一条已由 `docs/adr/0138` 取代：媒体改为要求登录并按项目权限读取，浏览器靠只随媒体路径发送的媒体 Cookie 加载。媒体白名单的范围、SSE 走 `fetch` 与导出下载 token 的决定不变。
+
 浏览器原生请求带不了 `Authorization` header，ArcReel 曾对三处场景各给一个答案：SSE 把长效会话 JWT 拼进 `?token=`，项目导出用短时效的下载 token，静态媒体不设认证。三处强度与暴露面倒挂：SSE 携带的是全权限长效凭证，却经 query param 落进访问日志。本决策把三处按成因分开处理，而不是统一到同一种载体。
 
 **SSE 不再视为浏览器原生请求**。事件流由前端以 `fetch` 消费并带 `Authorization` header，服务端把三个流式端点挂回普通的受保护 router，`get_current_user_flexible` 与 `?token=` 形态一并删除，认证执行测试对带 `?token=` 的请求断言 401。`EventSource` 的原生重连会原样复用 URL，任何走 URL 的凭证都要在每次重连前重新铸造，等于是在给 `EventSource` 的先天缺陷补票据生命周期；改用 `fetch` 是把缺陷的根源拿掉，后端只减不增。代价是前端自行负责事件解析（`eventsource-parser`）、`Last-Event-ID` 续传与退避重连，项目事件流与助手流统一为断线后自动重建。

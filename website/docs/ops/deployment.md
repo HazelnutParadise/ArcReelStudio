@@ -20,7 +20,7 @@ update_docs: fact-check
 
 无论选择哪种方式，项目图片、视频和其他生成资产都需要持久化保存。
 
-一个 ArcReel 实例是一个共用工作区：可以有多个账号登录，共用供应商凭据和设置。成员有三种角色：管理员拥有全部权限，包括成员管理与供应商、Agent 等全局设定；编辑全部可以编辑所有项目与共用素材库；一般成员只能使用管理员开放给他的项目，可以按项目或按系列开放，并区分编辑与检视。看不到的项目不会出现在项目列表、任务、用量、会话历史与已删除项目里，Agent 与远程 MCP 也按同一套权限执行。项目内的图片、视频等媒体文件仍以网址公开读取，知道项目名称与文件路径的人可以打开，因此权限不能当作租户隔离，只应邀请可以信任的协作者。PostgreSQL 生产部署同样不提供租户隔离。
+一个 ArcReel 实例是一个共用工作区：可以有多个账号登录，共用供应商凭据和设置。成员有三种角色：管理员拥有全部权限，包括成员管理与供应商、Agent 等全局设定；编辑全部可以编辑所有项目与共用素材库；一般成员只能使用管理员开放给他的项目，可以按项目或按系列开放，并区分编辑与检视。看不到的项目不会出现在项目列表、任务、用量、会话历史与已删除项目里，Agent 与远程 MCP 也按同一套权限执行。项目内的图片、视频等媒体文件同样要求登录并按项目权限读取：浏览器靠登录时下发的媒体 Cookie 加载，没有权限的项目与文件不存在一样返回 404。即便如此，所有账号仍共用同一份供应商凭据、全局设定与共用素材库，权限不能当作租户隔离，只应邀请可以信任的协作者。PostgreSQL 生产部署同样不提供租户隔离。
 
 ## 1. 默认部署：SQLite {#sqlite-deployment}
 
@@ -223,6 +223,8 @@ ArcReel 在应用启动时运行 Alembic 迁移，将数据库结构升级到当
 | `AUTH_PASSWORD` | 空 | 默认管理员的密码，只在第一次启动时使用；留空则生成初始密码，见[账号与成员](#accounts) |
 | `AUTH_TOKEN_SECRET` | 空 | 建议设置长期固定随机值；留空时自动生成并保存到数据根下的 `runtime/auth-token-secret`，重启后沿用 |
 | `AUTH_ENABLED` | `true` | 远程部署不得关闭；设为 `false` 时全部管理接口无需认证 |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | 信任哪些地址送来的 `X-Forwarded-Proto`；终止 HTTPS 的反向代理不在本机时设为代理地址，见[反向代理与 HTTPS](#reverse-proxy-and-https) |
+| `AUTH_COOKIE_SECURE` | 空 | 设为 `true` 时登录下发的媒体 Cookie 一律带 `Secure`，之后只能经 HTTPS 访问 |
 | `LOG_LEVEL` | `INFO` | 排障时临时改为 `DEBUG`，完成后恢复 |
 | `POSTGRES_PASSWORD` | 无 | 仅生产部署需要，必须设置 |
 | `TZ` | `Asia/Taipei` | 可在 Compose 环境中覆盖 |
@@ -617,12 +619,14 @@ ports:
 
 ArcReel 自身已经处理缓存头和压缩，反向代理不需要另行配置：
 
-- 带版本键（`?v=`、`?fp=`）或指向 `versions/` 版本快照的媒体地址，以及前端 `/assets/` 下带内容哈希的构建产物，返回 `Cache-Control: public, max-age=31536000, immutable`，浏览器直接复用本地缓存；
+- 带版本键（`?v=`、`?fp=`）或指向 `versions/` 版本快照的媒体地址返回 `Cache-Control: private, max-age=31536000, immutable`，前端 `/assets/` 下带内容哈希的构建产物返回 `Cache-Control: public, max-age=31536000, immutable`，浏览器直接复用本地缓存。媒体要求登录与项目权限，不要在反向代理或 CDN 上为 `/api/v1/files/` 与 `/api/v1/global-assets/` 开启共享缓存；
 - 不带版本键的媒体地址返回 `Cache-Control: no-cache`，浏览器每次使用前向服务端再验证，文件未变化时返回 `304`；
 - 页面入口 HTML 返回 `no-store`，升级后浏览器会加载新版前端；
 - JSON、JS、CSS、HTML 等文本响应使用 gzip 压缩，SSE 事件流和图片、音视频不压缩。
 
 反向代理应原样透传这些响应头，不要用 `expires`、`add_header Cache-Control` 或 `proxy_hide_header` 覆盖。
+
+登录时 ArcReel 会下发一个只用于读取媒体的 Cookie，请求经 HTTPS 到达时这个 Cookie 带 `Secure` 标记。反向代理终止 HTTPS 时，ArcReel 收到的是 HTTP 请求，要靠代理送来的 `X-Forwarded-Proto` 判断原本是不是 HTTPS。ArcReel 只信任来自 `FORWARDED_ALLOW_IPS` 所列地址的这个头，默认只有 `127.0.0.1`，反向代理运行在同一宿主机时不需要设置。代理在容器网络或其他主机上时，把 `FORWARDED_ALLOW_IPS` 设为代理的地址；按上文已保证只有代理能访问后端时，也可以设为 `*`。不方便设置时，可以改设 `AUTH_COOKIE_SECURE=true`，媒体 Cookie 一律带 `Secure`，这时只能经 HTTPS 访问。
 
 Nginx 示例。示例把媒体文件路径单独拆出：SSE 与普通 API 关闭代理缓冲，事件实时到达浏览器；`/api/v1/files/` 与 `/api/v1/global-assets/` 开启代理缓冲，图片和视频由 Nginx 先行接收，后端连接尽早释放。
 

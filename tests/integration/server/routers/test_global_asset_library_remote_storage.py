@@ -50,7 +50,7 @@ from lib.material.formal_objects import (
 )
 from lib.material.global_library import library_holder
 from lib.project.project_manager import ProjectManager
-from server.auth import CurrentUserInfo, get_current_user
+from server.auth import CurrentUserInfo, get_current_user, get_media_user
 from server.error_handlers import register_error_handlers
 from server.routers import assets, files, object_storage
 from tests.auth_deps import AUTH_DEPENDENCIES
@@ -153,9 +153,10 @@ def library_api(library_sessions, library_projects, monkeypatch) -> Generator[Te
 
     app.dependency_overrides[get_async_session] = _session
     app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="default", sub="testuser", role="admin")
+    app.dependency_overrides[get_media_user] = app.dependency_overrides[get_current_user]
     for router in (files.router, object_storage.router, assets.router):
         app.include_router(router, prefix="/api/v1", dependencies=AUTH_DEPENDENCIES)
-    app.include_router(files.public_router, prefix="/api/v1")
+    app.include_router(files.media_router, prefix="/api/v1")
     register_error_handlers(app)
     with TestClient(app) as client:
         yield client

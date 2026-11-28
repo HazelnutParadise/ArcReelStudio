@@ -1,4 +1,4 @@
-"""公开媒体端点共用的文件响应：缓存头策略 + 条件请求（304）。
+"""媒体端点共用的文件响应：缓存头策略 + 条件请求（304）。
 
 Starlette 的 ``FileResponse`` 会发 ETag / Last-Modified 并处理 Range，但自身从不返回 304；
 条件请求只在 ``StaticFiles.file_response`` 里判定。这里复用 ``StaticFiles.is_not_modified``
@@ -17,8 +17,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.staticfiles import NotModifiedResponse
 
-#: 带版本键（?v= / ?fp= / versions/ 快照）的 URL 内容不变，浏览器可永久复用
-IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable"
+#: 带版本键（?v= / ?fp= / versions/ 快照）的 URL 内容不变，浏览器可永久复用；媒体要求登录与项目权限，
+#: 标 private，不让 CDN 等共享缓存把一位成员取到的媒体交给别人（docs/adr/0138）
+IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable"
 #: 无版本键的 URL 内容可能被原地覆盖：允许缓存，但每次使用前必须再验证（命中返回 304）
 REVALIDATE_CACHE_CONTROL = "no-cache"
 

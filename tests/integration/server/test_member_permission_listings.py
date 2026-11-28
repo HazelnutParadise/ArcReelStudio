@@ -311,10 +311,12 @@ def test_shared_assets_hide_source_projects_the_caller_cannot_see(member_app_cli
     assert editor["source_project"] == listing_world["b"]
 
 
-def test_public_media_404_does_not_reveal_whether_a_project_exists(member_app_client, listing_world):
-    """匿名可达的媒体端点：项目不存在与文件不存在的 404 一模一样。"""
-    existing = member_app_client.get(f"/api/v1/files/{listing_world['b']}/characters/missing.png")
-    missing = member_app_client.get("/api/v1/files/no-such-project-x/characters/missing.png")
+def test_media_404_does_not_reveal_whether_a_project_exists(member_app_client, listing_world):
+    """看得到全部项目的编辑者请求媒体：项目不存在与文件不存在的 404 一模一样。"""
+    existing = _get(
+        member_app_client, f"/api/v1/files/{listing_world['b']}/characters/missing.png", listing_world["editor"]
+    )
+    missing = _get(member_app_client, "/api/v1/files/no-such-project-x/characters/missing.png", listing_world["editor"])
 
     assert existing.status_code == missing.status_code == 404
     assert existing.json() == missing.json()

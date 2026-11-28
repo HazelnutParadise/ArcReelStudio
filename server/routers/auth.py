@@ -7,7 +7,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 
@@ -17,8 +17,11 @@ from lib.infra.data_root_layout import DataRootLayout
 from server.auth import (
     EMBEDDED_AGENT_SUB,
     CurrentUser,
+    clear_media_cookie,
     create_token,
     is_auth_enabled,
+    oauth2_scheme_optional,
+    set_media_cookie,
 )
 from server.i18n import Translator
 from server.services import accounts
@@ -54,6 +57,10 @@ class MeResponse(BaseModel):
     role: str
 
 
+class MediaSessionResponse(BaseModel):
+    issued: bool
+
+
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
@@ -77,6 +84,8 @@ async def auth_status():
 @public_router.post("/auth/token", response_model=TokenResponse)
 async def login_for_access_token(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
+    request: Request,
+    response: Response,
     _t: Translator,
 ):
     """用户登录
@@ -99,6 +108,8 @@ async def login_for_access_token(
         )
 
     token = create_token(user.username, user_id=user.id, token_version=user.token_version)
+    # 媒体 Cookie 与令牌同生同灭：<img> / <video> 靠它读取媒体（docs/adr/0138）
+    set_media_cookie(response, request, token)
     logger.info("用户登录成功: %s", user.username)
     return TokenResponse(access_token=token, token_type="bearer")
 
@@ -121,8 +132,10 @@ async def me(current_user: CurrentUser) -> MeResponse:
 
 
 @router.post("/auth/password", response_model=TokenResponse)
-async def change_password(body: ChangePasswordRequest, current_user: CurrentUser) -> TokenResponse:
-    """修改自己的密码，返回新的 token；其他设备上的登录随之失效。"""
+async def change_password(
+    body: ChangePasswordRequest, current_user: CurrentUser, request: Request, response: Response
+) -> TokenResponse:
+    """修改自己的密码，返回新的 token；其他设备上的登录随之失效（媒体 Cookie 带着旧令牌版本，一并失效）。"""
     if current_user.sub == EMBEDDED_AGENT_SUB or current_user.sub.startswith("apikey:"):
         raise ApiError("jwt_auth_required", status_code=403)
     async with async_session_factory() as session, session.begin():
@@ -134,4 +147,30 @@ async def change_password(body: ChangePasswordRequest, current_user: CurrentUser
             initial_password_path=DataRootLayout.current().initial_admin_password_path,
         )
         token = create_token(user.username, user_id=user.id, token_version=user.token_version)
+    set_media_cookie(response, request, token)
     return TokenResponse(access_token=token, token_type="bearer")
+
+
+@router.post("/auth/media-session", response_model=MediaSessionResponse)
+async def refresh_media_session(
+    current_user: CurrentUser,
+    request: Request,
+    response: Response,
+    token: Annotated[str | None, Depends(oauth2_scheme_optional)] = None,
+) -> MediaSessionResponse:
+    """按当前的网页会话令牌重新下发媒体 Cookie。
+
+    前端载入时调用：升级前就登录的会话没有 Cookie，浏览器清掉 Cookie 后也靠它补回。
+    Cookie 只配给网页登录的会话令牌；API Key 与内嵌 Agent 读媒体直接带 Bearer，这里不下发（``issued=false``）、也不报错。
+    """
+    del current_user  # 依赖已完成验签与账号状态检查
+    issued = bool(token) and set_media_cookie(response, request, token or "")
+    return MediaSessionResponse(issued=issued)
+
+
+@public_router.post("/auth/logout", status_code=204)
+async def logout(request: Request) -> Response:
+    """删掉媒体 Cookie。会话令牌在前端存储，由前端自行清除；这里不要求认证，过期的令牌也能登出。"""
+    response = Response(status_code=204)
+    clear_media_cookie(response, request)
+    return response

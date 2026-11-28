@@ -31,8 +31,9 @@ from server.services.project_access import require_project_access
 
 # 带项目路径参数、却有意不挂项目权限依赖的操作。每一条都写明理由，并由下方的正面断言证明它不是敞开的。
 UNSCOPED_PROJECT_OPERATIONS = {
-    # 静态媒体经 <img src> / <video src> 匿名加载（docs/adr/0071），本来就不认登录身份，见 Spec #43 的未尽事项。
-    "GET /api/v1/files/{project_name}/{path}": "public_media",
+    # 媒体端点经 <img src> / <video src> 加载，自己认 Bearer 或媒体 Cookie 并检查 view（docs/adr/0138）；
+    # 看不到的项目回「文件不存在」而不是 project_not_found，正面断言见 test_media_access.py。
+    "GET /api/v1/files/{project_name}/{path}": "media_self_check",
     # 浏览器原生下载带不了 Authorization 头：端点自带短时效下载令牌校验，令牌由挂着权限依赖的接口签发。
     "GET /api/v1/projects/{name}/export": "download_token",
     "GET /api/v1/projects/{project_name}/edit-timelines/{timeline_id}/jianying-draft/download": "download_token",

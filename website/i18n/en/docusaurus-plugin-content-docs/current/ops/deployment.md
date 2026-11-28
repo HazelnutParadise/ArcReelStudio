@@ -20,7 +20,7 @@ This document covers ArcReel's default deployment, PostgreSQL production deploym
 
 Regardless of the method you choose, project images, videos, and other generated assets must be stored persistently.
 
-An ArcReel instance is one shared workspace: several accounts can sign in and share the provider credentials and settings. Members have one of three roles. Administrators can do everything, including managing members and workspace settings such as providers and the Agent. Edit all can edit every project and the shared asset library. Regular members can only use the projects an administrator opens to them, per project or per series, with either edit or view permission. Projects a member cannot see are left out of the project list, tasks, usage, session history, and deleted projects, and the Agent and remote MCP follow the same permissions. Media files inside a project, such as images and videos, are still served from public URLs that anyone who knows the project name and file path can open, so permissions are not tenant isolation: invite only collaborators you trust. A PostgreSQL production deployment does not add tenant isolation either.
+An ArcReel instance is one shared workspace: several accounts can sign in and share the provider credentials and settings. Members have one of three roles. Administrators can do everything, including managing members and workspace settings such as providers and the Agent. Edit all can edit every project and the shared asset library. Regular members can only use the projects an administrator opens to them, per project or per series, with either edit or view permission. Projects a member cannot see are left out of the project list, tasks, usage, session history, and deleted projects, and the Agent and remote MCP follow the same permissions. Media files inside a project, such as images and videos, also require a sign-in and are read under the same project permissions: the browser loads them with a media cookie set at sign-in, and a project the member cannot see returns the same 404 as a missing file. All accounts still share the provider credentials, workspace settings, and the shared asset library, so permissions are not tenant isolation: invite only collaborators you trust. A PostgreSQL production deployment does not add tenant isolation either.
 
 ## 1. Default Deployment: SQLite {#sqlite-deployment}
 
@@ -223,6 +223,8 @@ The default deployment examples currently include these core variables:
 | `AUTH_PASSWORD` | Empty | Password of the default administrator, used only on first startup; when empty an initial password is generated, see [Accounts and Members](#accounts) |
 | `AUTH_TOKEN_SECRET` | Empty | Set a fixed, long-lived random value; if left empty, ArcReel generates one, saves it to `runtime/auth-token-secret` under the data root, and reuses it after restarts |
 | `AUTH_ENABLED` | `true` | Never disable for remote deployments; `false` leaves every management endpoint unauthenticated |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Addresses whose `X-Forwarded-Proto` header is trusted; set it to the proxy address when the HTTPS-terminating reverse proxy is not on the same host, see [Reverse Proxy and HTTPS](#reverse-proxy-and-https) |
+| `AUTH_COOKIE_SECURE` | Empty | `true` always marks the media cookie set at sign-in `Secure`; ArcReel must then be accessed over HTTPS only |
 | `LOG_LEVEL` | `INFO` | Temporarily change to `DEBUG` while troubleshooting, then restore it |
 | `POSTGRES_PASSWORD` | None | Required and must be set only for production deployments |
 | `TZ` | `Asia/Taipei` | Can be overridden in the Compose environment |
@@ -617,12 +619,14 @@ If the reverse proxy runs on a container network or another host, remove any unn
 
 ArcReel handles cache headers and compression itself, so the reverse proxy needs no extra configuration for them:
 
-- Media URLs with a version key (`?v=`, `?fp=`) or pointing to a `versions/` snapshot, and the content-hashed frontend build output under `/assets/`, return `Cache-Control: public, max-age=31536000, immutable`, so browsers reuse their local copy directly;
+- Media URLs with a version key (`?v=`, `?fp=`) or pointing to a `versions/` snapshot return `Cache-Control: private, max-age=31536000, immutable`, and the content-hashed frontend build output under `/assets/` returns `Cache-Control: public, max-age=31536000, immutable`, so browsers reuse their local copy directly. Media requires a sign-in and project permission, so do not enable shared caching for `/api/v1/files/` and `/api/v1/global-assets/` on a reverse proxy or CDN;
 - Media URLs without a version key return `Cache-Control: no-cache`, so browsers revalidate with the server before each use and receive `304` when the file has not changed;
 - The page entry HTML returns `no-store`, so browsers load the new frontend after an upgrade;
 - Text responses such as JSON, JS, CSS, and HTML are gzip-compressed; SSE event streams, images, audio, and video are not compressed.
 
 The reverse proxy should pass these response headers through unchanged. Do not override them with `expires`, `add_header Cache-Control`, or `proxy_hide_header`.
+
+At sign-in ArcReel sets a cookie used only to read media, and marks it `Secure` when the request arrived over HTTPS. When a reverse proxy terminates HTTPS, ArcReel receives plain HTTP and relies on the `X-Forwarded-Proto` header from the proxy to know the original scheme. ArcReel trusts this header only from the addresses in `FORWARDED_ALLOW_IPS`, which defaults to `127.0.0.1`, so a proxy on the same host needs no setting. When the proxy runs in a container network or on another host, set `FORWARDED_ALLOW_IPS` to the proxy's address; if only the proxy can reach the backend, as required above, `*` also works. If neither is convenient, set `AUTH_COOKIE_SECURE=true` to always mark the media cookie `Secure`; ArcReel must then be accessed over HTTPS only.
 
 Nginx example. The example splits out the media file paths: SSE and regular API traffic run with proxy buffering off so events reach the browser in real time, while `/api/v1/files/` and `/api/v1/global-assets/` run with proxy buffering on so Nginx receives images and videos first and releases the backend connection early.
 
