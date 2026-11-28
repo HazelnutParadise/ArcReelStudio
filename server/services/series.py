@@ -96,9 +96,11 @@ async def _visible(actor: SeriesActor, projects: ProjectManager) -> set[str]:
 async def _require_series_edit(session: AsyncSession, actor: SeriesActor, series_id: int) -> None:
     if actor.access.unrestricted:
         return
-    if actor.account_id is not None:
-        if (await load_series_permissions(session, user_id=actor.account_id)).get(series_id) == "edit":
-            return
+    if (
+        actor.account_id is not None
+        and (await load_series_permissions(session, user_id=actor.account_id)).get(series_id) == "edit"
+    ):
+        return
     raise SeriesForbiddenError()
 
 
@@ -280,11 +282,11 @@ __all__ = [
     "SeriesProjectNotFoundError",
     "SeriesView",
     "add_asset",
-    "ensure_can_change_membership",
-    "ensure_can_delete_series",
     "add_project",
     "create_series",
     "delete_series",
+    "ensure_can_change_membership",
+    "ensure_can_delete_series",
     "get_series",
     "list_series",
     "remove_asset",

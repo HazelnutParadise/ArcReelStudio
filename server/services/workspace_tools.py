@@ -13,6 +13,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from lib.access.project_access import FULL_ACCESS, ProjectPermission
 from lib.db.models.series import SERIES_NAME_MAX_LENGTH, SERIES_SETTING_MAX_LENGTH
 from lib.infra.async_thread import run_sync_transaction
 from lib.project.project_manager import ProjectManager
@@ -24,7 +25,6 @@ from server.services.project.project_card import (
     apply_project_card_patch,
     project_card,
 )
-from lib.access.project_access import FULL_ACCESS, ProjectPermission
 from server.services.project.project_directory import listed_project_names
 from server.services.project.project_retirement import delete_project_to_deleted
 from server.services.series import (
@@ -40,12 +40,12 @@ from server.services.series import (
 )
 from server.tool_runtime import (
     CallerContext,
-    caller_project_permission,
     ConfirmationRequest,
     Services,
     ToolOutcome,
     ToolProblem,
     ToolRequest,
+    caller_project_permission,
 )
 
 _PROJECT_NAME_DESCRIPTION = "项目 ID（list_projects 返回的 name）"
@@ -153,12 +153,13 @@ def _edit_forbidden(project_name: str) -> ToolProblem:
 
 def _series_actor(caller: CallerContext) -> SeriesActor:
     """工具调用方对系列的身份：项目访问范围（没给出时表示宿主已在入口检查）与读系列授权的账号。"""
-    return SeriesActor(access=caller.access or FULL_ACCESS, account_id=caller.account_id or caller.user_id)
+    if caller.access is None:
+        return SeriesActor(access=FULL_ACCESS, account_id=caller.account_id or caller.user_id)
+    # 给出了访问范围时只认明确的账号：发送者不明就没有系列授权
+    return SeriesActor(access=caller.access, account_id=caller.account_id)
 
 
-async def _project_permission(
-    caller: CallerContext, services: Services, project_name: str
-) -> ProjectPermission | None:
+async def _project_permission(caller: CallerContext, services: Services, project_name: str) -> ProjectPermission | None:
     """项目存在且调用方看得到时给出权限；看不到与不存在同形（``None``），不暴露项目是否存在。"""
     if project_name not in await listed_project_names(services.projects):
         return None

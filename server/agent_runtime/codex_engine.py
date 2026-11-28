@@ -24,6 +24,7 @@ from server.agent_runtime.codex_client import CodexSessionConfig
 from server.agent_runtime.codex_file_tools import FILE_TOOL_NAMES, FILE_TOOL_SPECS, CodexFileTools
 from server.agent_runtime.codex_tools import build_arcreel_codex_tools
 from server.agent_runtime.models import AgentConnectionMissing
+from server.tool_runtime import Confirmer
 
 AgentEngine = Literal["claude", "codex", "grok"]
 AGENT_ENGINES: tuple[AgentEngine, ...] = get_args(AgentEngine)
@@ -87,12 +88,20 @@ async def build_codex_launch(
     connection: ProviderCredential,
     developer_instructions: str,
     resume_thread_id: str | None,
+    confirm: Confirmer | None = None,
+    sender: Callable[[], str | None] | None = None,
 ) -> CodexLaunch:
     """一个 Codex 会话的启动参数。ChatGPT 订阅用登录时存下的 CODEX_HOME；OpenAI API Key 连线用自己的持久 CODEX_HOME
     （恢复会话要读回 Codex 的对话纪录）并以 apiKey 登入。"""
     home = await asyncio.to_thread(_prepare_home, connection.provider, connection.id)
     specs, callers, arcreel_names = await build_session_tools(
-        project_name=project_name, project_cwd=project_cwd, data_root=data_root, user_id=user_id, policy=policy
+        project_name=project_name,
+        project_cwd=project_cwd,
+        data_root=data_root,
+        user_id=user_id,
+        policy=policy,
+        confirm=confirm,
+        sender=sender,
     )
     model = (settings.get(CODEX_MODEL_SETTING_KEY) or "").strip() or DEFAULT_CODEX_MODEL
     is_subscription = connection.provider == PROVIDER_CHATGPT_SUBSCRIPTION
@@ -117,11 +126,23 @@ async def build_codex_launch(
 
 
 async def build_session_tools(
-    *, project_name: str, project_cwd: Path, data_root: Path, user_id: str, policy: AgentAccessPolicy
+    *,
+    project_name: str,
+    project_cwd: Path,
+    data_root: Path,
+    user_id: str,
+    policy: AgentAccessPolicy,
+    confirm: Confirmer | None = None,
+    sender: Callable[[], str | None] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Callable[[str, Any], Awaitable[dict[str, Any]]]], frozenset[str]]:
     """一个会话的工具（Codex 与 Grok 引擎共用）：工具描述、名字 → 执行函数、ArcReel 工具名（其余是档案工具）。"""
     arcreel = await asyncio.to_thread(
-        build_arcreel_codex_tools, project_name=project_name, data_root=data_root, user_id=user_id
+        build_arcreel_codex_tools,
+        project_name=project_name,
+        data_root=data_root,
+        user_id=user_id,
+        confirm=confirm,
+        sender=sender,
     )
     files = CodexFileTools(policy=policy, project_cwd=project_cwd, user_id=user_id)
     callers: dict[str, Callable[[str, Any], Awaitable[dict[str, Any]]]] = dict.fromkeys(arcreel.names, arcreel.call)

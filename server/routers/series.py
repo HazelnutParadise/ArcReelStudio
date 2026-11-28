@@ -89,7 +89,9 @@ def _raise_http(exc: SeriesError, _t: Translator) -> NoReturn:
 
 @router.get("", response_model=SeriesListResponse)
 async def list_series(session: Session, user: CurrentUser) -> SeriesListResponse:
-    return SeriesListResponse(series=await series_service.list_series(session, get_project_manager(), await _actor(user)))
+    return SeriesListResponse(
+        series=await series_service.list_series(session, get_project_manager(), await _actor(user))
+    )
 
 
 @router.post("", response_model=SeriesView, status_code=201)
@@ -156,13 +158,9 @@ async def remove_project(
 
 
 @router.put("/{series_id}/assets/{asset_id}", response_model=SeriesView)
-async def add_asset(
-    series_id: int, asset_id: str, _t: Translator, session: Session, user: CurrentUser
-) -> SeriesView:
+async def add_asset(series_id: int, asset_id: str, _t: Translator, session: Session, user: CurrentUser) -> SeriesView:
     try:
-        return await series_service.add_asset(
-            session, get_project_manager(), await _actor(user), series_id, asset_id
-        )
+        return await series_service.add_asset(session, get_project_manager(), await _actor(user), series_id, asset_id)
     except SeriesError as exc:
         _raise_http(exc, _t)
 

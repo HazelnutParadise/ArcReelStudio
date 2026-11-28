@@ -43,6 +43,9 @@ from server.agent_runtime.message_serialization import (
     utc_now_iso,
 )
 from server.agent_runtime.models import (
+    CONFIRMATION_ANSWER_KEY,
+    CONFIRMATION_APPROVE,
+    CONFIRMATION_CANCEL,
     AgentConnectionMissing,
     Heartbeat,
     LiveMessage,
@@ -58,9 +61,12 @@ from server.agent_runtime.options_assembler import OptionsAssembler, agent_prici
 from server.agent_runtime.result_status import resolve_result_status
 from server.agent_runtime.sdk_frames import CommandLifecycle
 from server.agent_runtime.session_actor import SessionActor, SessionCommand
+from server.agent_runtime.session_scope import ensure_workspace_dir, is_workspace_scope
 from server.agent_runtime.session_store import SessionMetaStore
 from server.agent_runtime.usage_extraction import ModelTurnUsage, TurnUsageMeter
+from server.services.project_access import current_agent_driver
 from server.sse_channel import IDLE, EvictNonCriticalAndSignal, SseChannel
+from server.tool_runtime import ConfirmationRequest, Confirmer
 
 logger = logging.getLogger(__name__)
 
@@ -340,6 +346,8 @@ class ManagedSession:
     auth_source: AuthSource = "api_key"
     #: 跑这个会话的 Agent 引擎；新会话落库时写进 agent_sessions.engine
     engine: str = "claude"
+    #: 最近一条消息的发送者（账号 id）。工作台会话的工具每次调用都按他的权限执行（见 workspace_caller）
+    driver_id: str | None = None
     # 这段连接读到额度用完或认证失败：(读到过, 到期时间)；到期时间 None 表示要等重新配置。离开 running 时结算
     auth_failure: tuple[bool, float | None] = (False, None)
     # 本连接的用量计量：流内请求与 model_usage 的差分基线（docs/adr/0102）。
@@ -725,6 +733,7 @@ class SessionManager:
             resolve_project_cwd=self._resolve_project_cwd,
             session_factory_provider=lambda: getattr(self, "_session_factory", None),
             user_id_provider=lambda: getattr(self, "_user_id", DEFAULT_USER_ID),
+            agent_profile_root=self._agent_profile_root,
         )
 
     def configure_sandbox_runtime(self, *, in_docker: bool, sandbox_enabled: bool) -> None:
@@ -773,6 +782,8 @@ class SessionManager:
         locale: str = DEFAULT_LOCALE,
         stderr: Callable[[str], None] | None = None,
         session_id: str | None = None,
+        confirm: Confirmer | None = None,
+        sender: Callable[[], str | None] | None = None,
     ) -> Any:
         """委派给 ``OptionsAssembler.build``——SessionManager 不再直接构建 options 与
         hook，仅调用装配器；凭证注入、prompt 装配、hook 工厂均由装配器持有。"""
@@ -783,6 +794,8 @@ class SessionManager:
             locale=locale,
             stderr=stderr,
             session_id=session_id,
+            confirm=confirm,
+            sender=sender,
         )
 
     async def require_connection(self, engine: str) -> None:
@@ -799,12 +812,19 @@ class SessionManager:
         can_use_tool: Callable[[str, dict[str, Any], Any], Any] | None,
         locale: str,
         stderr: Callable[[str], None] | None,
+        confirm: Confirmer | None = None,
+        sender: Callable[[], str | None] | None = None,
     ) -> _SessionLaunch:
-        """按引擎装配会话 client：Claude 走 SDK options，Codex 走 :meth:`OptionsAssembler.build_codex`。"""
+        """按引擎装配会话 client：Claude 走 SDK options，Codex 走 :meth:`OptionsAssembler.build_codex`。
+
+        ``confirm`` 是危险操作的用户确认通道，三种引擎的工具都在本进程执行，同一个通道对它们都有效。
+        """
         if engine == "grok":
             if session_id is not None:
                 raise ValueError("the Grok engine cannot open a session under a preassigned id")
-            grok = await self._options_assembler.build_grok(project_name, resume_session_id=resume_id, locale=locale)
+            grok = await self._options_assembler.build_grok(
+                project_name, resume_session_id=resume_id, locale=locale, confirm=confirm, sender=sender
+            )
             grok_config = grok.config
             return _SessionLaunch(
                 client_factory=lambda: GrokAgentClient(grok_config, on_stderr=stderr),
@@ -815,7 +835,9 @@ class SessionManager:
         if engine == "codex":
             if session_id is not None:
                 raise ValueError("the Codex engine cannot open a session under a preassigned id")
-            launch = await self._options_assembler.build_codex(project_name, resume_thread_id=resume_id, locale=locale)
+            launch = await self._options_assembler.build_codex(
+                project_name, resume_thread_id=resume_id, locale=locale, confirm=confirm, sender=sender
+            )
             config = launch.config
             return _SessionLaunch(
                 client_factory=lambda: CodexAgentClient(config, on_stderr=stderr),
@@ -830,6 +852,8 @@ class SessionManager:
             locale=locale,
             stderr=stderr,
             session_id=session_id,
+            confirm=confirm,
+            sender=sender,
         )
         return _SessionLaunch(
             client_factory=lambda: ClaudeSDKClient(options=options),
@@ -844,7 +868,12 @@ class SessionManager:
         return self._options_assembler.build_session_store()
 
     def _resolve_project_cwd(self, project_name: str) -> Path:
-        """Resolve and validate per-session project working directory."""
+        """Resolve and validate per-session project working directory.
+
+        工作台会话（``project_name`` 为工作台作用域）的工作目录是当前用户的工作台目录，不存在时建出来。
+        """
+        if is_workspace_scope(project_name):
+            return ensure_workspace_dir(self.layout, getattr(self, "_user_id", DEFAULT_USER_ID))
         try:
             project_cwd = safe_join(self.layout.projects_dir, project_name)
         except PathTraversalError as exc:
@@ -997,6 +1026,8 @@ class SessionManager:
                 can_use_tool=await self._build_can_use_tool_callback(temp_id, managed_ref),
                 locale=locale,
                 stderr=startup_stderr,
+                confirm=self._build_tool_confirmer(managed_ref),
+                sender=lambda: managed_ref[0].driver_id if managed_ref[0] is not None else None,
             )
         except AgentConnectionMissing:
             # 没有连线：一个进程都没起，原样交给路由层提示去设置
@@ -1025,6 +1056,7 @@ class SessionManager:
             agent_pricing=launch.agent_pricing,
             auth_source=launch.auth_source,
             engine=launch.engine,
+            driver_id=current_agent_driver(),
         )
         if user_entry is not None:
             managed.pending_initial_user_entry = {"entry": user_entry, "client_key": client_key}
@@ -1401,6 +1433,8 @@ class SessionManager:
                 can_use_tool=await self._build_can_use_tool_callback(session_id, managed_ref),
                 locale=locale,
                 stderr=startup_stderr,
+                confirm=self._build_tool_confirmer(managed_ref),
+                sender=lambda: managed_ref[0].driver_id if managed_ref[0] is not None else None,
             )
         except AgentConnectionMissing:
             # 没有连线：一个进程都没起，原样交给路由层提示去设置
@@ -1502,6 +1536,8 @@ class SessionManager:
 
         managed = await self.get_or_connect(session_id, meta=meta, locale=locale, resumable=resumable)
         managed.last_activity = time.monotonic()
+        # 这条消息的发送者成为工作台工具此后按其权限执行的人（会话路由在受理前设定）
+        managed.driver_id = current_agent_driver() or managed.driver_id
 
         # 查重、登记、投递与失败回滚共用一个临界区；重试只认领已完成投递的消息。
         async with managed.send_lock:
@@ -1793,6 +1829,7 @@ class SessionManager:
         queued = managed.find_queued_message(message_id=message_id) if managed is not None else None
         if managed is None or queued is None:
             raise QueuedMessageNotFoundError(f"queued message {message_id} not found in session {session_id}")
+        managed.driver_id = current_agent_driver() or managed.driver_id
         if queued.state != "unsent":
             return queued
         if managed.actor_exited:
@@ -1800,6 +1837,7 @@ class SessionManager:
             managed = await self.get_or_connect(session_id, meta=meta, locale=locale)
             if managed.find_queued_message(message_id=message_id) is not queued or queued.state != "unsent":
                 raise QueuedMessageNotFoundError(f"queued message {message_id} not found in session {session_id}")
+        managed.driver_id = current_agent_driver() or managed.driver_id
 
         def _back_to_unsent(failed: QueuedMessage) -> None:
             failed.state = "unsent"
@@ -2343,6 +2381,46 @@ class SessionManager:
         merged_input = dict(input_data or {})
         merged_input["answers"] = answers
         return PermissionResultAllow(updated_input=merged_input)
+
+    def _build_tool_confirmer(self, managed_ref: list[ManagedSession | None]) -> Confirmer:
+        """危险操作的用户确认通道：沿用 AskUserQuestion 的待答问题机制（广播、重连快照、回答端点）。
+
+        问题载荷多带 ``confirmation``（动作与受影响对象），前端据此画确认卡片；用户的答复只认
+        ``{CONFIRMATION_ANSWER_KEY: CONFIRMATION_APPROVE}`` 为确认，其余答复、会话中断或关闭一律按取消处理。
+        ``managed_ref`` 同 can_use_tool：新会话的 temp_id → sdk_id 换键后仍指向同一会话。
+        """
+
+        async def _confirm(request: ConfirmationRequest) -> bool:
+            managed = managed_ref[0]
+            if managed is None:
+                return False
+            payload = {
+                "type": "ask_user_question",
+                "question_id": f"cf_{uuid4().hex}",
+                "tool_name": request.action,
+                "questions": [
+                    {
+                        "header": request.action,
+                        "question": request.summary,
+                        "options": [
+                            {"label": CONFIRMATION_APPROVE, "description": ""},
+                            {"label": CONFIRMATION_CANCEL, "description": ""},
+                        ],
+                        "multiSelect": False,
+                    }
+                ],
+                "confirmation": {"action": request.action, "summary": request.summary, "target": request.target},
+                "timestamp": utc_now_iso(),
+            }
+            pending = managed.add_pending_question(payload)
+            managed.channel.broadcast(payload)
+            try:
+                answers = await pending.answer_future
+            except Exception:
+                return False
+            return answers.get(CONFIRMATION_ANSWER_KEY) == CONFIRMATION_APPROVE
+
+        return _confirm
 
     async def _build_can_use_tool_callback(
         self,

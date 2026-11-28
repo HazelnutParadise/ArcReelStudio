@@ -4,11 +4,20 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
+
+from server.agent_runtime.session_scope import SessionKind, session_kind
 
 
 class AgentConnectionMissing(RuntimeError):
     """当前 Agent 引擎没有能用的连线（API Key 或订阅），会话不启动任何进程。"""
+
+
+#: 危险操作确认问题的答复：``{CONFIRMATION_ANSWER_KEY: CONFIRMATION_APPROVE}`` 为用户确认，其余一律按取消处理。
+#: 前端确认卡片按这两个值回答（``frontend/src/components/copilot/ConfirmationCard.tsx``）。
+CONFIRMATION_ANSWER_KEY = "confirmation"
+CONFIRMATION_APPROVE = "approve"
+CONFIRMATION_CANCEL = "cancel"
 
 
 SessionStatus = Literal["idle", "running", "completed", "error", "interrupted", "closed"]
@@ -109,3 +118,9 @@ class SessionMeta(BaseModel):
     """分叉锚点在 transcript 域的 entry uuid，与 fork_parent_session_id 同时写入。"""
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def kind(self) -> SessionKind:
+        """``workspace`` 为不绑定项目的工作台会话（``project_name`` 为空串），其余为项目会话。"""
+        return session_kind(self.project_name)

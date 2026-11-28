@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,7 @@ from server.agent_runtime.codex_engine import build_session_tools
 from server.agent_runtime.grok_client import GrokSessionConfig
 from server.agent_runtime.models import AgentConnectionMissing
 from server.agent_runtime.session_tool_endpoint import SESSION_TOOL_PATH
+from server.tool_runtime import Confirmer
 
 GROK_CREDENTIAL_SETTING_KEY = "agent_grok_credential_id"
 GROK_MODEL_SETTING_KEY = "agent_grok_model"
@@ -86,10 +87,18 @@ async def build_grok_launch(
     connection: ProviderCredential,
     rules: str,
     resume_session_id: str | None,
+    confirm: Confirmer | None = None,
+    sender: Callable[[], str | None] | None = None,
 ) -> GrokLaunch:
     home = await asyncio.to_thread(_prepare_home, connection.provider, connection.id)
     specs, callers, arcreel_names = await build_session_tools(
-        project_name=project_name, project_cwd=project_cwd, data_root=data_root, user_id=user_id, policy=policy
+        project_name=project_name,
+        project_cwd=project_cwd,
+        data_root=data_root,
+        user_id=user_id,
+        policy=policy,
+        confirm=confirm,
+        sender=sender,
     )
     model = (settings.get(GROK_MODEL_SETTING_KEY) or "").strip() or DEFAULT_GROK_MODEL
     is_subscription = connection.provider == PROVIDER_GROK_SUBSCRIPTION

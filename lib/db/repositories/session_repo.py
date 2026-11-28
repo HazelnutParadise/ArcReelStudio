@@ -76,8 +76,9 @@ class SessionRepository(BaseRepository):
         offset: int = 0,
     ) -> list[dict[str, Any]]:
         # 被分叉取代的会话不进列表；数据整行保留，按 sdk_session_id 仍可 get 到。
+        # project_name 为 None 时不按归属筛选；空串只列工作台会话（见 server/agent_runtime/session_scope.py）
         stmt = select(AgentSession).where(AgentSession.superseded_by.is_(None))
-        if project_name:
+        if project_name is not None:
             stmt = stmt.where(AgentSession.project_name == project_name)
         if status:
             stmt = stmt.where(AgentSession.status == status)

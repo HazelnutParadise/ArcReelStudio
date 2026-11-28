@@ -25,6 +25,8 @@ PROJECT_NAME_PATTERN = re.compile(r"^[A-Za-z0-9-]+$")
 PROJECT_FILENAME = "project.json"
 #: 全局资产库在数据根下的目录名；资产记录里的路径以数据根为基准，前缀即本目录名。
 GLOBAL_ASSETS_DIRNAME = "global_assets"
+#: 用户目录下工作台 Agent 会话的工作目录名
+WORKSPACE_DIRNAME = "workspace"
 
 
 def is_project_dir(path: Path) -> bool:
@@ -86,6 +88,15 @@ class DataRootLayout:
         if not is_valid_memory_user_id(user_id):
             raise ValueError(f"user_id 必须是单个路径段，不能为空或含路径分隔符 / 驱动器冒号 / NUL：{user_id!r}")
         return self.users_dir / user_id / MEMORY_DIRNAME
+
+    def user_workspace_dir(self, user_id: str) -> Path:
+        """工作台 Agent 会话的工作目录：每个用户一个，不在任何项目目录之下。
+
+        ``user_id`` 的要求同 :meth:`user_memory_dir`。
+        """
+        if not is_valid_memory_user_id(user_id):
+            raise ValueError(f"user_id 必须是单个路径段，不能为空或含路径分隔符 / 驱动器冒号 / NUL：{user_id!r}")
+        return self.users_dir / user_id / WORKSPACE_DIRNAME
 
     @property
     def sqlite_db_path(self) -> Path:

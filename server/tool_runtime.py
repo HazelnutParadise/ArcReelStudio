@@ -319,6 +319,14 @@ class CallerContext:
         return replace(self, batch_waiter=functools.partial(self.batch_waiter, **options))
 
 
+#: 每次工具调用时现取调用方（工作台会话按当前发送者取权限，见 server/agent_runtime/workspace_caller.py）。
+type CallerProvider = Callable[[], Awaitable[CallerContext]]
+
+
+async def resolve_caller(caller: CallerContext | CallerProvider) -> CallerContext:
+    return caller if isinstance(caller, CallerContext) else await caller()
+
+
 def caller_project_permission(caller: CallerContext, project_name: str) -> ProjectPermission | None:
     """调用方对项目的权限；没有访问范围（宿主已在入口检查）时视为 ``edit``。"""
     if caller.access is None:
@@ -3924,6 +3932,7 @@ __all__ = [
     "PROJECT_OVERVIEW_FIELDS",
     "PROJECT_SETTINGS",
     "CallerContext",
+    "CallerProvider",
     "CompleteScriptPlanRebuildRequest",
     "ConfirmScriptReviewRequest",
     "ConfirmationRequest",

@@ -1,0 +1,332 @@
+"""工作台 Agent 会话：不绑定项目启动与恢复、工作目录不在任何项目之下、只注入工作台工具、危险操作经用户确认（Spec #37）。
+
+Claude 引擎经假 SDK 客户端跑真实的会话装配；Codex 与 Grok 引擎走真实的装配路径（连线来自测试库）。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from claude_agent_sdk import ClaudeAgentOptions
+from mcp import types
+from mcp.client import Client
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from lib import PROJECT_ROOT
+from lib.backends.subscription_shared import PROVIDER_CHATGPT_SUBSCRIPTION, PROVIDER_GROK_SUBSCRIPTION
+from lib.db.base import DEFAULT_USER_ID
+from lib.db.repositories.credential_repository import CredentialRepository
+from lib.infra.data_root_layout import DataRootLayout
+from lib.project.project_manager import ProjectManager
+from server.agent_runtime.codex_engine import build_session_tools
+from server.agent_runtime.event_log import EventLogStore
+from server.agent_runtime.models import CONFIRMATION_ANSWER_KEY, CONFIRMATION_APPROVE, CONFIRMATION_CANCEL
+from server.agent_runtime.options_assembler import WORKSPACE_BUILTIN_TOOLS
+from server.agent_runtime.session_manager import ManagedSession, SessionManager
+from server.agent_runtime.session_scope import WORKSPACE_SCOPE
+from server.agent_runtime.session_store import SessionMetaStore
+from server.agent_toolset.declaration import ToolDeclaration
+from server.services.project_access import set_agent_driver
+from server.agent_toolset.toolset import AGENT_TOOLSET, WORKSPACE_TOOLSET
+from server.tool_runtime import ConfirmationRequest
+from tests.fakes import FakeSDKClient, result_frame, system_frame, use_sdk_client
+
+WORKSPACE_TOOL_NAMES = sorted(declaration.name for declaration in WORKSPACE_TOOLSET)
+PROJECT_TOOL_NAMES = {declaration.name for declaration in AGENT_TOOLSET if isinstance(declaration, ToolDeclaration)}
+
+
+@pytest.fixture
+def projects(tmp_path: Path) -> ProjectManager:
+    projects_root = ProjectManager(tmp_path / "data")
+    for name, title in (("demo", "长安夜"), ("other", "北境")):
+        projects_root.create_project(name)
+        projects_root.create_project_metadata(name, title, "Anime", "narration")
+    return projects_root
+
+
+@pytest.fixture
+def workspace_manager(
+    projects: ProjectManager, file_db_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
+) -> SessionManager:
+    # 工作台说明在仓库的 agent_runtime_profile 下，测试默认的最小 profile 里没有
+    monkeypatch.setenv("ARCREEL_PROFILE_DIR", str(PROJECT_ROOT / "agent_runtime_profile"))
+    session_manager = SessionManager(
+        project_root=PROJECT_ROOT,
+        data_root=projects.data_root,
+        meta_store=SessionMetaStore(session_factory=file_db_factory),
+        event_log_store=EventLogStore(session_factory=file_db_factory),
+    )
+    session_manager._session_factory = file_db_factory  # 装配器读连线与设定用的库
+    return session_manager
+
+
+def _workspace_dir(workspace_manager: SessionManager) -> Path:
+    return DataRootLayout(workspace_manager.data_root).user_workspace_dir(DEFAULT_USER_ID)
+
+
+def _turn(session_id: str, tag: str) -> FakeSDKClient:
+    return FakeSDKClient(
+        frames=[
+            system_frame("init", session_id=session_id, uuid=f"init-{tag}"),
+            result_frame(session_id=session_id, uuid=f"r-{tag}"),
+            system_frame("session_state_changed", state="idle", session_id=session_id),
+        ]
+    )
+
+
+@pytest.fixture
+def sdk_options(monkeypatch: pytest.MonkeyPatch) -> list[ClaudeAgentOptions]:
+    seen: list[ClaudeAgentOptions] = []
+
+    def sdk_client(options: ClaudeAgentOptions) -> FakeSDKClient:
+        seen.append(options)
+        return _turn("sdk-workspace", str(len(seen)))
+
+    use_sdk_client(monkeypatch, sdk_client)
+    return seen
+
+
+async def _until_idle(workspace_manager: SessionManager, session_id: str) -> ManagedSession:
+    for _ in range(250):
+        managed = workspace_manager.sessions.get(session_id)
+        if managed is not None and managed.status != "running":
+            return managed
+        await asyncio.sleep(0.02)
+    raise AssertionError(f"{session_id} 的一轮没有结束")
+
+
+def _arcreel_server(options: ClaudeAgentOptions) -> Any:
+    servers = options.mcp_servers
+    assert isinstance(servers, dict)
+    config = servers["arcreel"]
+    assert "type" in config
+    assert config["type"] == "sdk"
+    return config["instance"]
+
+
+async def _listed_tools(options: ClaudeAgentOptions) -> list[str]:
+    async with Client(_arcreel_server(options)) as client:
+        return sorted(tool.name for tool in (await client.list_tools()).tools)
+
+
+async def _call(options: ClaudeAgentOptions, name: str, arguments: dict[str, Any]) -> types.CallToolResult:
+    async with Client(_arcreel_server(options)) as client:
+        return await client.call_tool(name, arguments)
+
+
+def _payload(result: types.CallToolResult) -> dict[str, Any]:
+    text = result.content[-1]
+    assert isinstance(text, types.TextContent)
+    return json.loads(text.text)
+
+
+async def _pending_confirmation(managed: ManagedSession) -> dict[str, Any]:
+    for _ in range(250):
+        if managed.pending_questions:
+            [pending] = managed.pending_questions.values()
+            return pending.payload
+        await asyncio.sleep(0.02)
+    raise AssertionError("没有出现确认问题")
+
+
+# ---------------------------------------------------------------------------
+# 会话启动与恢复（Claude 引擎）
+# ---------------------------------------------------------------------------
+
+
+async def test_a_workspace_session_starts_outside_every_project_with_only_workspace_tools(
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions]
+) -> None:
+    set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "帮我想一个题材")
+    try:
+        await _until_idle(workspace_manager, session_id)
+        [options] = sdk_options
+
+        meta = await workspace_manager.meta_store.get(session_id)
+        assert meta is not None
+        assert (meta.project_name, meta.kind) == ("", "workspace")
+
+        cwd = Path(str(options.cwd))
+        assert cwd == _workspace_dir(workspace_manager)
+        assert await asyncio.to_thread(cwd.is_dir)
+        assert not cwd.is_relative_to(workspace_manager.layout.projects_dir)
+
+        assert options.tools == list(WORKSPACE_BUILTIN_TOOLS)
+        assert set(options.allowed_tools) == {*WORKSPACE_BUILTIN_TOOLS, "mcp__arcreel__*"}
+        listed = await _listed_tools(options)
+        assert listed == WORKSPACE_TOOL_NAMES
+        assert PROJECT_TOOL_NAMES.isdisjoint(listed)
+
+        prompt = options.system_prompt
+        assert isinstance(prompt, dict)
+        append = str(prompt.get("append", ""))
+        assert "# 工作台 Agent" in append
+        assert "## 当前项目上下文" not in append
+        assert "## 所属系列的共用设定" not in append
+    finally:
+        await workspace_manager.close_session(session_id)
+
+
+async def test_a_workspace_session_resumes_in_its_workspace(
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions]
+) -> None:
+    set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "帮我想一个题材")
+    await _until_idle(workspace_manager, session_id)
+    await workspace_manager.close_session(session_id)
+
+    await workspace_manager.send_message(session_id, "换一个方向")
+    try:
+        await _until_idle(workspace_manager, session_id)
+        resumed = sdk_options[-1]
+        assert resumed.resume == session_id
+        assert Path(str(resumed.cwd)) == _workspace_dir(workspace_manager)
+        assert await _listed_tools(resumed) == WORKSPACE_TOOL_NAMES
+    finally:
+        await workspace_manager.close_session(session_id)
+
+
+async def test_project_and_workspace_sessions_are_listed_apart(workspace_manager: SessionManager) -> None:
+    await workspace_manager.meta_store.create("demo", "project-session")
+    await workspace_manager.meta_store.create(WORKSPACE_SCOPE, "workspace-session")
+
+    workspace = await workspace_manager.meta_store.list(project_name=WORKSPACE_SCOPE)
+    project = await workspace_manager.meta_store.list(project_name="demo")
+
+    assert [(meta.id, meta.kind) for meta in workspace] == [("workspace-session", "workspace")]
+    assert [(meta.id, meta.kind) for meta in project] == [("project-session", "project")]
+
+
+# ---------------------------------------------------------------------------
+# 危险操作经对话界面确认（沿用待答问题机制）
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "executed"),
+    [(CONFIRMATION_APPROVE, True), (CONFIRMATION_CANCEL, False)],
+    ids=["confirmed", "cancelled"],
+)
+async def test_deleting_a_project_in_a_workspace_session_waits_for_the_users_answer(
+    workspace_manager: SessionManager,
+    sdk_options: list[ClaudeAgentOptions],
+    projects: ProjectManager,
+    answer: str,
+    executed: bool,
+) -> None:
+    set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "把 demo 删掉")
+    try:
+        managed = await _until_idle(workspace_manager, session_id)
+        call = asyncio.create_task(_call(sdk_options[0], "delete_project", {"project_name": "demo"}))
+
+        payload = await _pending_confirmation(managed)
+        assert payload["type"] == "ask_user_question"
+        assert payload["confirmation"]["action"] == "delete_project"
+        assert payload["confirmation"]["target"] == {"project_name": "demo", "title": "长安夜"}
+        assert workspace_manager.sessions[session_id].get_pending_question_payloads() == [payload]
+        await asyncio.sleep(0.05)
+        assert not call.done()
+        assert projects.project_exists("demo")
+
+        await workspace_manager.answer_user_question(
+            session_id, payload["question_id"], {CONFIRMATION_ANSWER_KEY: answer}
+        )
+        result = await call
+
+        assert result.is_error is False
+        body = _payload(result)["deleted_project"]
+        assert (body["confirmed"], body["executed"]) == (executed, executed)
+        assert projects.project_exists("demo") is not executed
+        assert projects.project_exists("other")
+    finally:
+        await workspace_manager.close_session(session_id)
+
+
+async def test_a_pending_confirmation_is_cancelled_when_the_session_closes(
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], projects: ProjectManager
+) -> None:
+    set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "把 demo 删掉")
+    managed = await _until_idle(workspace_manager, session_id)
+    call = asyncio.create_task(_call(sdk_options[0], "delete_project", {"project_name": "demo"}))
+    await _pending_confirmation(managed)
+
+    await workspace_manager.close_session(session_id)
+    result = await call
+
+    assert _payload(result)["deleted_project"]["executed"] is False
+    assert projects.project_exists("demo")
+
+
+# ---------------------------------------------------------------------------
+# Codex 与 Grok 引擎
+# ---------------------------------------------------------------------------
+
+
+async def _connect(factory: async_sessionmaker[AsyncSession], provider: str) -> None:
+    async with factory() as session:
+        await CredentialRepository(session).create(provider=provider, name="me", api_key="secret")
+        await session.commit()
+
+
+async def test_a_codex_workspace_launch_has_only_workspace_tools(
+    workspace_manager: SessionManager, file_db_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await _connect(file_db_factory, PROVIDER_CHATGPT_SUBSCRIPTION)
+
+    launch = await workspace_manager._options_assembler.build_codex(WORKSPACE_SCOPE)
+
+    config = launch.config
+    assert config.project_cwd == _workspace_dir(workspace_manager)
+    assert sorted(config.arcreel_tool_names) == WORKSPACE_TOOL_NAMES
+    assert "# 工作台 Agent" in str(config.developer_instructions)
+    assert "## 当前项目上下文" not in str(config.developer_instructions)
+
+
+async def test_a_grok_workspace_launch_has_only_workspace_tools(
+    workspace_manager: SessionManager, file_db_factory: async_sessionmaker[AsyncSession]
+) -> None:
+    await _connect(file_db_factory, PROVIDER_GROK_SUBSCRIPTION)
+
+    launch = await workspace_manager._options_assembler.build_grok(WORKSPACE_SCOPE)
+
+    config = launch.config
+    assert config.project_cwd == _workspace_dir(workspace_manager)
+    assert sorted(config.arcreel_tool_names) == WORKSPACE_TOOL_NAMES
+    assert "# 工作台 Agent" in str(config.rules)
+
+
+async def test_codex_and_grok_workspace_tools_ask_the_same_confirmation_channel(
+    workspace_manager: SessionManager, projects: ProjectManager
+) -> None:
+    asked: list[ConfirmationRequest] = []
+
+    async def refuse(request: ConfirmationRequest) -> bool:
+        asked.append(request)
+        return False
+
+    workspace = workspace_manager._resolve_project_cwd(WORKSPACE_SCOPE)
+    _, callers, names = await build_session_tools(
+        project_name=WORKSPACE_SCOPE,
+        project_cwd=workspace,
+        data_root=projects.data_root,
+        user_id=DEFAULT_USER_ID,
+        policy=workspace_manager.access_policy,
+        confirm=refuse,
+        sender=lambda: DEFAULT_USER_ID,
+    )
+
+    result = await callers["delete_project"]("delete_project", {"project_name": "demo"})
+
+    assert sorted(names) == WORKSPACE_TOOL_NAMES
+    assert result["success"] is True
+    assert [request.action for request in asked] == ["delete_project"]
+    assert projects.project_exists("demo")
+    read = await callers["Read"]("Read", {"file_path": str(projects.get_project_path("demo") / "project.json")})
+    assert read["success"] is False

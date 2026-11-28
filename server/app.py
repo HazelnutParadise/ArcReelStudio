@@ -864,8 +864,16 @@ app.include_router(
 app.include_router(
     assistant.router,
     prefix="/api/v1/projects/{project_name}/assistant",
-    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(assistant.project_path_param)],
     tags=["Agent 会话"],
+)
+# 同一组会话端点的工作台挂载：不绑定项目的工作台 Agent 会话（docs/adr/0137）。所有登录成员都能用：工作台工具
+# 按发送者的项目权限逐次过滤。项目权限依赖在这里没有项目可查，只拦下限定在项目里的内嵌 Agent 令牌。
+app.include_router(
+    assistant.router,
+    prefix="/api/v1/workspace/assistant",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["工作台 Agent 会话"],
 )
 app.include_router(
     project_events.router,
