@@ -26,20 +26,27 @@ export function endMediaSession(): void {
   }
 }
 
+/** 补发媒体 Cookie 的结果：`issued` 服务端已应答，`rejected` 令牌被拒（401），`failed` 网络错误、超时或中断。 */
+export type MediaSessionResult = "issued" | "rejected" | "failed";
+
 /**
  * 按本地保存的会话令牌补发媒体 Cookie：升级前就已登录、或浏览器清掉了 Cookie 的会话靠它恢复媒体显示。
- * 返回 `false` 表示令牌已被服务端拒绝（401），其余失败按成功处理，不挡住进入应用。
+ * 每次尝试最多等 `timeoutMs`。
  */
-export async function refreshMediaSession(token: string, signal?: AbortSignal): Promise<boolean> {
+export async function refreshMediaSession(token: string, timeoutMs: number): Promise<MediaSessionResult> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch("/api/v1/auth/media-session", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` },
-      signal,
+      signal: controller.signal,
     });
-    return response.status !== 401;
+    return response.status === 401 ? "rejected" : "issued";
   } catch {
-    return true;
+    return "failed";
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

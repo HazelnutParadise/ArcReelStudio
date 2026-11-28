@@ -85,7 +85,22 @@ describe("媒体 Cookie 的会话同步", () => {
     expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, token: null });
   });
 
-  it("补发失败（网络错误）不挡住进入应用", async () => {
+  it("第一次补发失败时在载入画面内重试一次，成功后进入应用", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("network down"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ issued: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    setToken(fakeJwt({ sub: "alice", uid: "u-alice" }));
+
+    useAuthStore.getState().initialize();
+
+    await vi.waitFor(() => expect(useAuthStore.getState().isLoading).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it("补发两次都失败（网络错误）不挡住进入应用", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -97,6 +112,29 @@ describe("媒体 Cookie 的会话同步", () => {
     useAuthStore.getState().initialize();
 
     await vi.waitFor(() => expect(useAuthStore.getState().isLoading).toBe(false));
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it("第一次补发超时被中断后重试一次", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+          }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ issued: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    setToken(fakeJwt({ sub: "alice", uid: "u-alice" }));
+
+    useAuthStore.getState().initialize();
+    await vi.advanceTimersByTimeAsync(5000);
+    vi.useRealTimers();
+
+    await vi.waitFor(() => expect(useAuthStore.getState().isLoading).toBe(false));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
   });
 
