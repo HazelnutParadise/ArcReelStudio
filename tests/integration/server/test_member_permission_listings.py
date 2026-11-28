@@ -318,3 +318,27 @@ def test_public_media_404_does_not_reveal_whether_a_project_exists(member_app_cl
 
     assert existing.status_code == missing.status_code == 404
     assert existing.json() == missing.json()
+
+
+def test_grants_are_stored_under_the_project_directory_name(member_app_client, listing_world, tmp_path):
+    """不区分大小写的文件系统上，用另一种大小写授权也落成目录的实际名字，成员按实际名字访问得到。"""
+    probe = tmp_path / "CaseProbe"
+    probe.mkdir()
+    if not (tmp_path / "caseprobe").exists():
+        pytest.skip("文件系统区分大小写：大小写不同就是不同的项目")
+    admin = auth_module.create_token("admin", user_id="default", token_version=0)
+
+    async def member_id(session):
+        from lib.db.repositories.user_repo import UserRepository
+
+        return (await UserRepository(session).get_by_username(f"lister-{listing_world['a'].split('-')[-1]}")).id
+
+    uid = _run(member_id)
+    response = member_app_client.put(
+        f"/api/v1/users/{uid}/grants/projects/{listing_world['b'].upper()}",
+        json={"permission": "view"},
+        headers={"Authorization": f"Bearer {admin}"},
+    )
+    assert response.status_code == 200
+    assert {"project_name": listing_world["b"], "permission": "view"} in response.json()["projects"]
+    assert _get(member_app_client, f"/api/v1/projects/{listing_world['b']}", listing_world["member"]).status_code == 200

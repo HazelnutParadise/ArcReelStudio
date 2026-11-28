@@ -135,6 +135,23 @@ def _grants_of(projects, series) -> UserGrants:
     )
 
 
+def _canonical_project_name(project_name: str) -> str | None:
+    """授权以项目目录的实际名字存储。
+
+    项目名只允许英文字母、数字与中划线（``ProjectManager.normalize_project_name``），没有 Unicode 组合形式的差异；
+    但在不区分大小写的文件系统上 ``Demo`` 与 ``demo`` 指向同一个目录。权限判断按原文比对（不放宽大小写，免得在
+    区分大小写的系统上把授权套到另一个项目），所以存储时就要落成目录的实际名字，之后的请求与列表才对得上。
+    """
+    manager = get_project_manager()
+    if not manager.project_exists(project_name):
+        return None
+    names = manager.list_projects()
+    if project_name in names:
+        return project_name
+    folded = [name for name in names if name.casefold() == project_name.casefold()]
+    return folded[0] if len(folded) == 1 else None
+
+
 @router.get("/users/{user_id}/grants", response_model=UserGrants)
 async def get_user_grants(user_id: str, _admin: AdminUser) -> UserGrants:
     async with async_session_factory() as session:
@@ -145,12 +162,13 @@ async def get_user_grants(user_id: str, _admin: AdminUser) -> UserGrants:
 
 @router.put("/users/{user_id}/grants/projects/{project_name}", response_model=UserGrants)
 async def set_project_grant(user_id: str, project_name: str, body: SetGrantRequest, _admin: AdminUser) -> UserGrants:
-    if not await asyncio.to_thread(get_project_manager().project_exists, project_name):
+    canonical = await asyncio.to_thread(_canonical_project_name, project_name)
+    if canonical is None:
         raise NotFoundError("grant_target_not_found")
     async with async_session_factory() as session, session.begin():
         await _require_user(session, user_id)
         repo = ProjectGrantRepository(session)
-        await repo.set_project_grant(user_id=user_id, project_name=project_name, permission=body.permission)
+        await repo.set_project_grant(user_id=user_id, project_name=canonical, permission=body.permission)
         return _grants_of(await repo.project_grants_of_user(user_id), await repo.series_grants_of_user(user_id))
 
 
