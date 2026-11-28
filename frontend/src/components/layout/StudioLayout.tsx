@@ -297,15 +297,7 @@ export function StudioLayout({ children }: StudioLayoutProps) {
               overlay && agentOpen && "w-[calc(100%+var(--workspace-agent-width))]",
             )}
           >
-            {viewOnly && <ViewOnlyNotice />}
-            {viewOnly ? (
-              // 只有检视权限：画布里的输入框与按钮统一停用（原生 disabled 传给其中全部表单控件），连结与播放照常
-              <fieldset disabled className="contents">
-                {children}
-              </fieldset>
-            ) : (
-              children
-            )}
+            <CanvasContent viewOnly={viewOnly}>{children}</CanvasContent>
           </main>
         </ResizablePanel>
         {/* 面板收起时手柄贴在分栏右缘，命中区会伸出外壳，因此隐藏；手柄仍留在 DOM 里并禁用，库就不在这条边界上生成拖动区域 */}
@@ -342,12 +334,30 @@ export function StudioLayout({ children }: StudioLayoutProps) {
               !agentOpen && "invisible opacity-0",
             )}
           >
-            {demoMode ? <DemoAssistantPanel /> : viewOnly ? <ViewOnlyNotice /> : <AgentCopilot />}
+            <AgentPanelContent demoMode={demoMode} viewOnly={viewOnly} />
           </aside>
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>
   );
+}
+
+/** 画布内容：只有检视权限时前面放说明，输入框与按钮统一停用（原生 disabled 传给其中全部表单控件），连结与播放照常。 */
+function CanvasContent({ viewOnly, children }: { viewOnly: boolean; children: React.ReactNode }) {
+  if (!viewOnly) return children;
+  return (
+    <>
+      <ViewOnlyNotice />
+      <fieldset disabled className="contents">
+        {children}
+      </fieldset>
+    </>
+  );
+}
+
+function AgentPanelContent({ demoMode, viewOnly }: { demoMode: boolean; viewOnly: boolean }) {
+  if (demoMode) return <DemoAssistantPanel />;
+  return viewOnly ? <ViewOnlyNotice /> : <AgentCopilot />;
 }
 
 function ViewOnlyNotice() {

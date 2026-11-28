@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,7 @@ import { TruncatedText } from "@/components/shared/TruncatedText";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAppStore } from "@/stores/app-store";
 import type { MemberInfo, ProjectMemberGrant, ProjectPermission } from "@/types";
-import { errMsg } from "@/utils/async";
+import { errMsg, voidCall } from "@/utils/async";
 
 const NONE = "none";
 type GrantValue = ProjectPermission | typeof NONE;
@@ -25,36 +25,57 @@ type Loaded =
  */
 export function ProjectMembersTab({ projectName }: { projectName: string }) {
   const { t } = useTranslation("dashboard");
-  const [state, setState] = useState<Loaded>({ status: "loading" });
+  // 结果连同它属于哪个项目一起存：切换项目后旧结果立刻视为未载入，不会短暂显示上个项目的授权
+  const [result, setResult] = useState<{ project: string; state: Loaded } | null>(null);
+  const state: Loaded = result?.project === projectName ? result.state : { status: "loading" };
+  const currentProject = useRef(projectName);
+  useEffect(() => {
+    currentProject.current = projectName;
+  }, [projectName]);
 
   useEffect(() => {
     const controller = new AbortController();
-    void (async () => {
+    let cancelled = false;
+    const load = async () => {
       try {
         const me = await API.getMe({ signal: controller.signal });
+        if (cancelled) return;
         if (me.role !== "admin") {
-          if (!controller.signal.aborted) setState({ status: "not_admin" });
+          setResult({ project: projectName, state: { status: "not_admin" } });
           return;
         }
         const [members, grants] = await Promise.all([
           API.listMembers({ signal: controller.signal }),
           API.listProjectMembers(projectName, { signal: controller.signal }),
         ]);
-        if (!controller.signal.aborted) {
-          setState({ status: "ready", members: members.filter((m) => m.role === "member"), grants });
-        }
+        if (cancelled) return;
+        setResult({
+          project: projectName,
+          state: { status: "ready", members: members.filter((m) => m.role === "member"), grants },
+        });
       } catch (err) {
-        if (!controller.signal.aborted) setState({ status: "error", message: errMsg(err) });
+        if (!cancelled) setResult({ project: projectName, state: { status: "error", message: errMsg(err) } });
       }
-    })();
-    return () => controller.abort();
+    };
+    voidCall(load());
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [projectName]);
 
   const change = async (member: MemberInfo, value: GrantValue) => {
+    const project = projectName;
     try {
-      await API.setMemberProjectGrant(member.id, projectName, value === NONE ? null : value);
-      const grants = await API.listProjectMembers(projectName);
-      setState((prev) => (prev.status === "ready" ? { ...prev, grants } : prev));
+      await API.setMemberProjectGrant(member.id, project, value === NONE ? null : value);
+      const grants = await API.listProjectMembers(project);
+      // 等待期间切到别的项目：这份授权属于旧项目，丢弃
+      if (currentProject.current !== project) return;
+      setResult((prev) =>
+        prev?.project === project && prev.state.status === "ready"
+          ? { project, state: { ...prev.state, grants } }
+          : prev,
+      );
     } catch (err) {
       useAppStore.getState().pushToast(t("members_grants_update_failed", { message: errMsg(err) }), "error");
     }

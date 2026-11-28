@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAppStore } from "@/stores/app-store";
 import type { MemberGrants, MemberInfo, ProjectPermission, ProjectSummary } from "@/types";
 import type { Series } from "@/types/series";
-import { errMsg } from "@/utils/async";
+import { errMsg, voidCall } from "@/utils/async";
 
 const NONE = "none";
 type GrantValue = ProjectPermission | typeof NONE;
@@ -47,29 +47,50 @@ export function MemberGrantsDialog({ member, onClose }: { member: MemberInfo | n
 
 function MemberGrantsBody({ member }: { member: MemberInfo }) {
   const { t } = useTranslation(["dashboard", "common"]);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // 结果连同它属于哪位成员一起存：换成另一位成员后旧结果立刻视为未载入
+  const [result, setResult] = useState<
+    { memberId: string; loaded: Loaded } | { memberId: string; error: string } | null
+  >(null);
+  const mine = result?.memberId === member.id ? result : null;
+  const loaded = mine && "loaded" in mine ? mine.loaded : null;
+  const error = mine && "error" in mine ? mine.error : null;
+  const currentMemberId = useRef(member.id);
+  useEffect(() => {
+    currentMemberId.current = member.id;
+  }, [member.id]);
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([
-      API.listProjects({ signal: controller.signal }),
-      API.listSeries(),
-      API.getMemberGrants(member.id, { signal: controller.signal }),
-    ])
-      .then(([projects, series, grants]) => {
-        if (!controller.signal.aborted) setLoaded({ projects: projects.projects, series: series.series, grants });
-      })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setError(errMsg(err));
-      });
-    return () => controller.abort();
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [projects, series, grants] = await Promise.all([
+          API.listProjects({ signal: controller.signal }),
+          API.listSeries({ signal: controller.signal }),
+          API.getMemberGrants(member.id, { signal: controller.signal }),
+        ]);
+        if (cancelled) return;
+        setResult({ memberId: member.id, loaded: { projects: projects.projects, series: series.series, grants } });
+      } catch (err) {
+        if (!cancelled) setResult({ memberId: member.id, error: errMsg(err) });
+      }
+    };
+    voidCall(load());
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [member.id]);
 
   const apply = async (change: () => Promise<MemberGrants>) => {
+    const memberId = member.id;
     try {
       const grants = await change();
-      setLoaded((prev) => (prev ? { ...prev, grants } : prev));
+      // 等待期间换成另一位成员：这份授权属于上一位，丢弃
+      if (currentMemberId.current !== memberId) return;
+      setResult((prev) =>
+        prev?.memberId === memberId && "loaded" in prev ? { memberId, loaded: { ...prev.loaded, grants } } : prev,
+      );
     } catch (err) {
       useAppStore.getState().pushToast(t("dashboard:members_grants_update_failed", { message: errMsg(err) }), "error");
     }

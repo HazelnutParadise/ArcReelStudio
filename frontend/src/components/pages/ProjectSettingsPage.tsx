@@ -298,6 +298,45 @@ function basicsInvalid(value: ProjectSettingsForm, facts: ProjectFacts): boolean
   );
 }
 
+/** 只有检视权限时：内容前放说明，内容整体停用（原生 disabled 会传给其中所有输入框、选择器与按钮）。 */
+function ViewOnlyGate({ viewOnly, children }: { viewOnly: boolean; children: ReactNode }) {
+  const { t } = useTranslation("dashboard");
+  if (!viewOnly) return children;
+  return (
+    <>
+      <p
+        role="status"
+        className="mb-4 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
+      >
+        {t("project_view_only_notice")}
+      </p>
+      <fieldset disabled className="contents">
+        {children}
+      </fieldset>
+    </>
+  );
+}
+
+/** 不属于编辑单元的分页：项目记忆、Agent 配置与成员，各自管理自己的保存。 */
+function ManagementTab({ tab, projectName }: { tab: ProjectSettingsTab; projectName: string }) {
+  const { t } = useTranslation("dashboard");
+  switch (tab) {
+    case "memory":
+      return (
+        <div className="flex flex-col gap-6">
+          <TabHeader title={t("agent_memory_project_title")} description={t("agent_memory_project_desc")} />
+          <ProjectMemoryFiles projectName={projectName} />
+        </div>
+      );
+    case "agent":
+      return <AgentProfileTab projectName={projectName} />;
+    case "members":
+      return <ProjectMembersTab projectName={projectName} />;
+    default:
+      return null;
+  }
+}
+
 function LoadedProjectSettings({ projectName, loaded }: { projectName: string; loaded: LoadedSettings }) {
   const { t } = useTranslation("dashboard");
   const tab = parseTab(useSearch());
@@ -503,19 +542,8 @@ function LoadedProjectSettings({ projectName, loaded }: { projectName: string; l
         />
       );
       break;
-    case "memory":
-      content = (
-        <div className="flex flex-col gap-6">
-          <TabHeader title={t("agent_memory_project_title")} description={t("agent_memory_project_desc")} />
-          <ProjectMemoryFiles projectName={projectName} />
-        </div>
-      );
-      break;
-    case "agent":
-      content = <AgentProfileTab projectName={projectName} />;
-      break;
-    case "members":
-      content = <ProjectMembersTab projectName={projectName} />;
+    default:
+      content = <ManagementTab tab={tab} projectName={projectName} />;
       break;
   }
 
@@ -525,22 +553,7 @@ function LoadedProjectSettings({ projectName, loaded }: { projectName: string; l
       title={getProjectDisplayName(loaded.title, t("untitled_project"))}
       badges={badges}
     >
-      {loaded.viewOnly ? (
-        <>
-          <p
-            role="status"
-            className="mb-4 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
-          >
-            {t("project_view_only_notice")}
-          </p>
-          {/* 原生 disabled 会传给其中所有输入框、选择器与按钮 */}
-          <fieldset disabled className="contents">
-            {content}
-          </fieldset>
-        </>
-      ) : (
-        content
-      )}
+      <ViewOnlyGate viewOnly={loaded.viewOnly}>{content}</ViewOnlyGate>
       {isFormTab(tab) && !loaded.viewOnly && (
         <PageShellFooter>
           <SaveBar unit={unit} />
