@@ -217,9 +217,15 @@ async def test_embedded_agent_token_cannot_purge_a_deleted_project(tmp_path, mon
     with build_projects_client(monkeypatch, manager, session_factory=db_factory) as client:
         assert client.delete("/api/v1/projects/demo").status_code == 200
         [entry] = client.get(DELETED).json()["projects"]
-        override(client, get_current_user, lambda: CurrentUserInfo(id="default", sub=EMBEDDED_AGENT_SUB, role="admin"))
+        # 内嵌 Agent 的身份限定在会话项目（见 server.auth._embedded_agent_user）
+        override(
+            client,
+            get_current_user,
+            lambda: CurrentUserInfo(id="default", sub=EMBEDDED_AGENT_SUB, role="member", agent_project="demo"),
+        )
 
         assert client.delete(f"{DELETED}/{quote(entry['id'], safe='')}").status_code == 403
+        override(client, get_current_user, lambda: CurrentUserInfo(id="default", sub="testuser", role="admin"))
         assert [p["id"] for p in client.get(DELETED).json()["projects"]] == [entry["id"]]
 
 
