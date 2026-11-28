@@ -10,7 +10,7 @@ ADR 0071 让静态媒体维持匿名可读，前提是「单管理员自托管�
 
 **未登录 401，看不到的项目与文件不存在同形 404。** 没有凭据、凭据无效或账号已失效时返回 401。它在查找项目与文件之前返回，对任何路径都一样，不泄露项目或文件是否存在；401 还让前端与外部客户端知道该重新登录，比 404 好排查。登录了但看不到项目时返回与文件不存在逐字节相同的 404，而且先于路径越界检查：看不到的项目里，越界路径也是 404，403 只会出现在调用者看得到的项目里，不成为别人项目的存在性探针。
 
-**媒体 Cookie 的形状。** 名称 `arcreel_media`，`HttpOnly`、`SameSite=Strict`，经 HTTPS 到达（直连或反向代理的 `X-Forwarded-Proto`）时加 `Secure`；`Path` 一个是 `/api/v1/files`，一个是 `/api/v1/global-assets`，两个媒体端点各下发一份同值 Cookie，其他接口的请求不会带上它。值是 `purpose=media` 的 JWT，带账号 id、令牌版本与会话 JWT 相同的到期时刻：
+**媒体 Cookie 的形状。** 名称 `arcreel_media`，`HttpOnly`、`SameSite=Strict`，经 HTTPS 到达时加 `Secure`。是否 HTTPS 只看 `request.url.scheme`，不自己读客户端可伪造的 `X-Forwarded-Proto`：反向代理终止 TLS 时由 uvicorn 按 `FORWARDED_ALLOW_IPS` 只信任代理送来的头并改写 scheme，也可以设 `AUTH_COOKIE_SECURE=true` 一律加 `Secure`；`Path` 一个是 `/api/v1/files`，一个是 `/api/v1/global-assets`，两个媒体端点各下发一份同值 Cookie，其他接口的请求不会带上它。值是 `purpose=media` 的 JWT，带账号 id、令牌版本与会话 JWT 相同的到期时刻：
 
 - 改密码、管理员停用或改角色会让令牌版本变化，Cookie 与会话 JWT 同时失效，不需要服务端记录黑名单。
 - `verify_token` 拒收带 `purpose` 的令牌，Cookie 被窃取也当不了 Bearer；它只被两个媒体端点接受，两处都只有 GET，因此不存在 CSRF 面。测试把它发给其余全部操作，断言一律 401。
@@ -34,4 +34,6 @@ ADR 0071 让静态媒体维持匿名可读，前提是「单管理员自托管�
 - 词汇表新增「媒体 Cookie」，「浏览器原生请求」的成因改为媒体 Cookie 与下载 token。
 - `docs/security/threat-model.md` 的公开路由、令牌影响与重审触发条件随之更新；部署文档不再说「媒体以网址公开读取，权限不等于媒体隔离」，并提醒不要为媒体路径开启共享缓存。
 - 认证覆盖测试不再把媒体端点列为公开端点：匿名请求它们与其他受保护端点一样断言 401。
+- 看不到的项目与缺文件的 404 内容逐字节相同，但耗时有细微差别：看不到的项目在权限检查后立即返回，存在的项目还要解析路径、查看文件。要靠这个差别探测项目是否存在，需要大量重复请求与稳定的网络计时，我们不为此加入人为延迟。
+- 公开的 `POST /auth/logout` 能被其他网站跨站触发，后果只是删掉媒体 Cookie；会话令牌不受影响，下次载入页面时 `media-session` 会重新下发。
 - 远程 MCP 工具返回的媒体地址（如成片的下载地址）需要客户端带 API Key 作 Bearer 读取，读取范围与 MCP 工具相同。
