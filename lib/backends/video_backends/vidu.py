@@ -48,6 +48,7 @@ from lib.backends.vidu_shared import (
     vidu_failure_reason,
 )
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppFileNotFoundError, AppRuntimeError
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
 
@@ -360,9 +361,9 @@ class ViduVideoBackend(EntryBoundCapabilities):
     def _select_endpoint(self, request: VideoGenerationRequest) -> str:
         # 若用户显式传了 start/end_image 但文件不存在，应直接失败而不是静默降级到 text2video。
         if request.start_image is not None and not Path(request.start_image).exists():
-            raise FileNotFoundError(f"start_image 文件不存在: {request.start_image}")
+            raise AppFileNotFoundError("video_start_image_missing", path=str(request.start_image))
         if request.end_image is not None and not Path(request.end_image).exists():
-            raise FileNotFoundError(f"end_image 文件不存在: {request.end_image}")
+            raise AppFileNotFoundError("video_end_image_missing", path=str(request.end_image))
         return _endpoint_for(request)
 
     @classmethod
@@ -412,7 +413,7 @@ class ViduVideoBackend(EntryBoundCapabilities):
         resp = await submit_post(lambda: client.post(endpoint, json=body), provider=PROVIDER_VIDU, request=request)
         data = resp.json()
         if not data.get("task_id"):
-            raise RuntimeError(f"Vidu 视频任务创建响应缺少 task_id: {data}")
+            raise AppRuntimeError("provider_submit_no_task_id", vendor="Vidu", detail=str(data))
         return data
 
     async def _download_video(self, url: str, output_path: Path) -> None:

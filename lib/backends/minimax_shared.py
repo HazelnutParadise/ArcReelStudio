@@ -19,7 +19,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.data_uri import image_to_data_uri as _image_to_data_uri
+from lib.infra.app_failures import AppRuntimeError
 
 # 国内站默认 base（含 /v1）；国际站经配置覆盖 base_url 指向 MINIMAX_INTL_BASE_URL。
 MINIMAX_BASE_URL = "https://api.minimaxi.com/v1"
@@ -63,7 +65,7 @@ _IMAGE_MIME_TYPES: dict[str, str] = {
 
 def resolve_minimax_api_key(api_key: str | None = None) -> str:
     if api_key is None or not api_key.strip():
-        raise ValueError("请到系统配置页填写 MiniMax API Key")
+        raise ProviderCredentialMissingError.api_key("minimax")
     return api_key.strip()
 
 
@@ -142,7 +144,7 @@ def extract_image_base64(payload: object) -> str | None:
     return None
 
 
-def minimax_failure_reason(payload: object) -> str | None:
+def minimax_failure_reason(payload: object) -> AppRuntimeError | None:
     """base_resp.status_code 非零时返回错误描述；成功（0）或缺失 base_resp 返回 None。
 
     MiniMax 业务错误以 HTTP 200 + base_resp.status_code 非零承载（鉴权失败等可能另走 4xx，
@@ -152,7 +154,7 @@ def minimax_failure_reason(payload: object) -> str | None:
     status = base.get("status_code")
     if status is not None and status != 0:
         msg = base.get("status_msg") or ""
-        return f"MiniMax 图像生成失败 status_code={status}: {msg}".strip()
+        return AppRuntimeError("provider_task_failed", vendor="MiniMax", tag=f"status_code={status}", reason=str(msg))
     return None
 
 
@@ -183,7 +185,7 @@ def safe_body_for_log(body: dict) -> dict:
 # ── 视频两步取 URL 状态机工具 ──────────────────────────────────────────────────
 
 
-def _base_resp_error(payload: dict) -> str | None:
+def _base_resp_error(payload: dict) -> AppRuntimeError | None:
     """``base_resp.status_code != 0`` → 错误描述；0 或缺失 → None。
 
     MiniMax 所有响应带 ``base_resp``（``{status_code, status_msg}``），0 表成功。
@@ -192,7 +194,9 @@ def _base_resp_error(payload: dict) -> str | None:
     base = _as_dict(payload.get("base_resp"))
     code = base.get("status_code")
     if code is not None and code != 0:
-        return f"MiniMax base_resp status_code={code}: {base.get('status_msg', '')}".strip()
+        return AppRuntimeError(
+            "provider_task_failed", vendor="MiniMax", tag=f"status_code={code}", reason=str(base.get("status_msg", ""))
+        )
     return None
 
 
@@ -201,7 +205,7 @@ def extract_minimax_video_task_id(submit_payload: dict) -> str:
     task_id = submit_payload.get("task_id")
     if not task_id:
         reason = _base_resp_error(submit_payload)
-        raise RuntimeError(reason or f"MiniMax 视频提交响应缺少 task_id: {submit_payload}")
+        raise reason or AppRuntimeError("provider_submit_no_task_id", vendor="MiniMax", detail=str(submit_payload))
     return str(task_id)
 
 
@@ -215,17 +219,19 @@ def is_minimax_video_terminal(payload: dict) -> bool:
     return minimax_video_status(payload) in _TERMINAL_VIDEO_STATES
 
 
-def minimax_video_failure_reason(payload: dict) -> str | None:
+def minimax_video_failure_reason(payload: dict) -> AppRuntimeError | None:
     """status=Fail 或查询接口顶层 base_resp 硬错误 → 错误描述；否则 None。
 
     status=Success / 中间态返回 None（中间态由 is_terminal 判定为未完成继续轮询）。
     """
     if minimax_video_status(payload) == MINIMAX_STATUS_FAIL:
         base = _as_dict(payload.get("base_resp"))
-        return (
-            f"MiniMax 视频任务失败 task_id={payload.get('task_id')} "
-            f"status_code={base.get('status_code')}: {base.get('status_msg', '')}"
-        ).strip()
+        return AppRuntimeError(
+            "provider_task_failed",
+            vendor="MiniMax",
+            tag=f"task_id={payload.get('task_id')} status_code={base.get('status_code')}",
+            reason=str(base.get("status_msg", "")),
+        )
     # 顶层 base_resp 硬错误（如 task_id 不存在 / 鉴权失败），非 0 即失败。
     return _base_resp_error(payload)
 
@@ -234,7 +240,7 @@ def extract_minimax_file_id(query_payload: dict) -> str:
     """从 status=Success 的查询响应提取 file_id。"""
     file_id = query_payload.get("file_id")
     if not file_id:
-        raise RuntimeError(f"MiniMax 视频任务完成但缺少 file_id: {query_payload}")
+        raise AppRuntimeError("provider_result_no_video", vendor="MiniMax", detail=f"file_id: {query_payload}")
     return str(file_id)
 
 
@@ -243,7 +249,9 @@ def extract_minimax_download_url(retrieve_payload: dict) -> str:
     url = _as_dict(retrieve_payload.get("file")).get("download_url")
     if not url:
         reason = _base_resp_error(retrieve_payload)
-        raise RuntimeError(reason or f"MiniMax files/retrieve 响应缺少 download_url: {retrieve_payload}")
+        raise reason or AppRuntimeError(
+            "provider_result_no_video", vendor="MiniMax", detail=f"download_url: {retrieve_payload}"
+        )
     return url
 
 
@@ -260,7 +268,7 @@ def is_minimax_v2_video_terminal(payload: dict) -> bool:
     return minimax_v2_video_status(payload) in _TERMINAL_V2_VIDEO_STATES
 
 
-def minimax_v2_video_failure_reason(payload: dict) -> str | None:
+def minimax_v2_video_failure_reason(payload: dict) -> AppRuntimeError | None:
     """status=failed/cancelled 或顶层 base_resp 硬错误 → 错误描述；否则 None。
 
     取消态一并按失败处理：任务不会再产出视频，继续轮询只会等到超时。
@@ -269,7 +277,9 @@ def minimax_v2_video_failure_reason(payload: dict) -> str | None:
     if status in (MINIMAX_V2_STATUS_FAILED, MINIMAX_V2_STATUS_CANCELLED):
         task = _as_dict(payload.get("task"))
         detail = task.get("error") or task.get("status_msg") or ""
-        return f"MiniMax 视频任务{status} task_id={task.get('id')}: {detail}".strip()
+        return AppRuntimeError(
+            "provider_task_failed", vendor="MiniMax", tag=f"{status} task_id={task.get('id')}", reason=str(detail)
+        )
     return _base_resp_error(payload)
 
 
@@ -277,5 +287,5 @@ def extract_minimax_v2_download_url(query_payload: dict) -> str:
     """从 status=succeeded 的查询响应提取 task.content.url（限时下载地址）。"""
     url = _as_dict(_as_dict(query_payload.get("task")).get("content")).get("url")
     if not url:
-        raise RuntimeError(f"MiniMax 视频任务完成但缺少 content.url: {query_payload}")
+        raise AppRuntimeError("provider_result_no_video", vendor="MiniMax", detail=f"content.url: {query_payload}")
     return str(url)

@@ -434,4 +434,6 @@ export default {
     "The image version file no longer matches its record; nothing was submitted.",
   "provider_asset_link_failure_relay_upload_failed":
     "Uploading to object storage failed; nothing was submitted. Check the object storage connection, then unlink and upload again.",
+  "sheet_batch_clause_separator": "; ",
+  "provider_asset_account_label": "{{name}} ({{site}}, {{project}})",
 };

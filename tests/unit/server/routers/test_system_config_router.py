@@ -392,6 +392,25 @@ class TestPatchSystemConfig:
             )
         assert res.status_code == 200
 
+    @pytest.mark.parametrize(
+        ("language", "message"),
+        [
+            ("zh", "agent_max_concurrent_sessions 应在 1～20 之间"),
+            ("zh-TW", "agent_max_concurrent_sessions 應在 1～20 之間"),
+            ("en", "agent_max_concurrent_sessions must be between 1 and 20"),
+        ],
+    )
+    def test_patch_out_of_range_integer_follows_request_language(self, language, message):
+        mock_svc = _make_mock_svc()
+        with TestClient(self._make_patch_app(mock_svc)) as client:
+            res = client.patch(
+                "/api/v1/system/config",
+                json={"agent_max_concurrent_sessions": 99},
+                headers={"Accept-Language": language},
+            )
+        assert res.status_code == 422
+        assert res.json()["detail"] == message
+
     def test_patch_sets_backend(self):
         mock_svc = _make_mock_svc()
         with TestClient(self._make_patch_app(mock_svc)) as client:

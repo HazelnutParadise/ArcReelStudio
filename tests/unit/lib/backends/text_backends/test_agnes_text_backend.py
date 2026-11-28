@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pydantic import BaseModel
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.providers import PROVIDER_AGNES
 from lib.backends.text_backends.base import TextCapability, TextGenerationRequest
 from tests.fakes import captured_openai_clients, patched_instructor_from_openai
@@ -79,7 +80,7 @@ class TestConstruction:
         with captured_openai_clients():
             from lib.backends.text_backends.agnes import AgnesTextBackend
 
-            with pytest.raises(ValueError, match="Agnes API Key"):
+            with pytest.raises(ProviderCredentialMissingError, match="agnes 的 API Key"):
                 AgnesTextBackend(api_key=None)
 
     def test_base_url_normalized_to_v1(self):

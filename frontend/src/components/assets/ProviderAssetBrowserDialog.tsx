@@ -297,7 +297,7 @@ function BrowserBody({
 
   const accountItems = accounts.accounts.map((a) => ({
     value: String(a.id),
-    label: `${a.name}（${t(siteLabelKey(a.site))}，${a.project_name}）`,
+    label: t("provider_asset_account_label", { name: a.name, site: t(siteLabelKey(a.site)), project: a.project_name }),
   }));
   const pages = page.status === "ready" ? Math.max(1, Math.ceil(page.page.total / PAGE_SIZE)) : 1;
 

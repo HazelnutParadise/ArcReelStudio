@@ -688,7 +688,7 @@ async def _admit_units_batch(
         refused_ticket(
             unit_id,
             code=GenerationProblemCode.UNIT_NOT_FOUND,
-            detail=f"unit {unit_id} 不在 video_units 中",
+            detail=_t("ref_unit_not_found", unit_id=unit_id),
             action=GenerationAction.FIX_INPUT,
         )
         for unit_id in selection.unmatched_ids

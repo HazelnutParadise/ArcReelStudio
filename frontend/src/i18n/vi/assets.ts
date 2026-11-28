@@ -430,4 +430,6 @@ export default {
   "provider_asset_link_failure_content_changed": "Tệp phiên bản ảnh không còn khớp với bản ghi nên chưa gửi gì.",
   "provider_asset_link_failure_relay_upload_failed":
     "Tải lên lưu trữ đối tượng thất bại nên chưa gửi gì. Kiểm tra kết nối lưu trữ đối tượng, rồi gỡ liên kết và tải lên lại.",
+  "sheet_batch_clause_separator": "; ",
+  "provider_asset_account_label": "{{name}} ({{site}}, {{project}})",
 } satisfies Record<keyof typeof enAssets, string>;

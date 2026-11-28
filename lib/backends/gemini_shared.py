@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 
 import httpx2
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.transport_layer import TransportLayer, layer_async_client, layer_sync_client
 from lib.infra.retry import BASE_RETRYABLE_ERRORS, with_retry_async
 
@@ -194,7 +195,7 @@ GEMINI_DEFAULT_VIDEO_MODEL = "veo-3.1-fast-generate-001"
 
 def resolve_gemini_api_key(api_key: str | None = None) -> str:
     if api_key is None or not api_key.strip():
-        raise ValueError("请到系统配置页填写 Gemini API Key")
+        raise ProviderCredentialMissingError.api_key("gemini-aistudio")
     return api_key.strip()
 
 

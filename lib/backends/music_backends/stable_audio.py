@@ -16,6 +16,7 @@ from lib.backends.artifact_download_guard import artifact_http_client
 from lib.backends.backend_runtime import should_retry_submit, submit_post
 from lib.backends.music_backends.base import MusicGenerationRequest, MusicGenerationResult
 from lib.backends.transport_layer import TransportLayer
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.retry import with_retry_async
 
@@ -86,8 +87,12 @@ class StableAudioBackend:
                 result.raise_for_status()
                 if _is_audio(result):
                     return result.content
-                raise RuntimeError(f"音乐生成失败: Stable Audio 回应不是音频（{result.headers.get('content-type')}）")
-        raise RuntimeError("音乐生成失败: Stable Audio 等待逾时")
+                raise AppRuntimeError(
+                    "provider_audio_format_unsupported",
+                    vendor="Stable Audio",
+                    format=str(result.headers.get("content-type")),
+                )
+        raise AppRuntimeError("provider_wait_timeout", vendor="Stable Audio")
 
     @with_retry_async(retry_if=should_retry_submit)
     async def _submit(self, client: Any, prompt: str, seconds: int, fmt: str) -> Any:
@@ -112,8 +117,8 @@ def _job_id(response: Any) -> str:
     try:
         body = response.json()
     except ValueError as exc:
-        raise RuntimeError("音乐生成失败: Stable Audio 回应无法解析") from exc
+        raise AppRuntimeError("provider_response_unparsable", vendor="Stable Audio") from exc
     job_id = body.get("id") if isinstance(body, dict) else None
     if not isinstance(job_id, str) or not job_id:
-        raise RuntimeError("音乐生成失败: Stable Audio 没有返回任务 id")
+        raise AppRuntimeError("provider_submit_no_task_id", vendor="Stable Audio", detail="-")
     return job_id

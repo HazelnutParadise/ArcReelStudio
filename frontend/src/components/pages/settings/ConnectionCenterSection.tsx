@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { Check, Loader2, LogIn, Plus, Settings2, Trash2 } from "lucide-react";
 
 import { API } from "@/api";
@@ -36,6 +36,9 @@ export function ConnectionCenterSection() {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [deleting, setDeleting] = useState<ProviderCredential | null>(null);
   const [signingIn, setSigningIn] = useState<ProviderInfo | null>(null);
+  // 地址参数 `provider=<供应商 id>`：从别处链接过来时滚动并聚焦到这个供应商的连线组
+  const focusProvider = new URLSearchParams(useSearch()).get("provider");
+  const focusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +54,18 @@ export function ConnectionCenterSection() {
       cancelled = true;
     };
   }, [refresh]);
+
+  const hasFocusGroup = loaded && connections.some((connection) => connection.provider === focusProvider);
+  // 要定位的是订阅类供应商、却还没有它的连线：在列表前给出该供应商的登录入口，并聚焦到这里
+  const missingTarget =
+    loaded && !hasFocusGroup ? providers.find((p) => p.id === focusProvider && p.login_kind) : undefined;
+  const focusReady = hasFocusGroup || missingTarget !== undefined;
+  useEffect(() => {
+    if (focusReady) {
+      focusedRef.current?.scrollIntoView({ block: "start" });
+      focusedRef.current?.focus({ preventScroll: true });
+    }
+  }, [focusReady, focusProvider]);
 
   const providerName = (id: string) => providers.find((provider) => provider.id === id)?.display_name ?? id;
   const isLoginBased = (id: string) => Boolean(providers.find((provider) => provider.id === id)?.login_kind);
@@ -107,6 +122,22 @@ export function ConnectionCenterSection() {
         </DropdownMenu>
       </header>
 
+      {missingTarget && (
+        <section
+          ref={focusedRef}
+          tabIndex={-1}
+          aria-label={missingTarget.display_name}
+          className="flex flex-wrap items-center gap-3 rounded-md border border-dashed border-border px-3 py-3 outline-none"
+        >
+          <p className="min-w-0 flex-1 text-sm">
+            {t("connection_center_provider_missing", { name: missingTarget.display_name })}
+          </p>
+          <Button size="sm" onClick={() => setSigningIn(missingTarget)}>
+            <LogIn aria-hidden data-icon="inline-start" />
+            {t("connection_center_add_subscription")}
+          </Button>
+        </section>
+      )}
       {!loaded ? (
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 aria-hidden className="size-4 animate-spin" />
@@ -118,7 +149,13 @@ export function ConnectionCenterSection() {
         </p>
       ) : (
         groups.map(([provider, own]) => (
-          <section key={provider} aria-label={providerName(provider)} className="flex flex-col gap-2">
+          <section
+            key={provider}
+            ref={provider === focusProvider ? focusedRef : undefined}
+            tabIndex={provider === focusProvider ? -1 : undefined}
+            aria-label={providerName(provider)}
+            className="flex flex-col gap-2 outline-none"
+          >
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-medium">{providerName(provider)}</h3>
               <span className="text-xs text-muted-foreground">

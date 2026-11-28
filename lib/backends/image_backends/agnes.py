@@ -30,6 +30,7 @@ from lib.backends.image_backends.base import (
 )
 from lib.backends.providers import PROVIDER_AGNES
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
@@ -254,7 +255,7 @@ class AgnesImageBackend:
             sorted(str(key) for key in data),
             len(data_items) if isinstance(data_items, list) else None,
         )
-        raise RuntimeError("Agnes 图像响应缺少 url/b64_json")
+        raise AppRuntimeError("provider_result_no_image", vendor="Agnes", detail="url/b64_json")
 
     async def _download_result(self, url: str, output_path: Path) -> None:
         """下载已签发的结果图 URL（幂等 GET），走共用的产物下载预算。

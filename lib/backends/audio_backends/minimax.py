@@ -22,6 +22,7 @@ from lib.backends.backend_runtime import should_retry_submit, submit_post
 from lib.backends.minimax_shared import minimax_headers, minimax_text_base_url, resolve_minimax_api_key
 from lib.backends.providers import PROVIDER_MINIMAX
 from lib.backends.transport_layer import TransportLayer
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.retry import with_retry_async
 
@@ -63,16 +64,18 @@ def _decode_audio(payload: object) -> bytes:
     base = base if isinstance(base, dict) else {}
     code = base.get("status_code")
     if code not in (None, 0):
-        raise RuntimeError(f"MiniMax 语音合成失败 status_code={code}: {base.get('status_msg', '')}".strip())
+        raise AppRuntimeError(
+            "provider_task_failed", vendor="MiniMax", tag=f"status_code={code}", reason=str(base.get("status_msg", ""))
+        )
     data = body.get("data")
     data = data if isinstance(data, dict) else {}
     audio_hex = data.get("audio")
     if not isinstance(audio_hex, str) or not audio_hex:
-        raise RuntimeError("MiniMax 语音合成响应缺少 data.audio")
+        raise AppRuntimeError("provider_result_no_audio", vendor="MiniMax")
     try:
         return bytes.fromhex(audio_hex)
     except ValueError as exc:
-        raise RuntimeError("MiniMax 语音合成响应的 data.audio 不是合法 hex") from exc
+        raise AppRuntimeError("provider_response_unparsable", vendor="MiniMax") from exc
 
 
 class MiniMaxAudioBackend:

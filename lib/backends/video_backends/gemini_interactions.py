@@ -35,6 +35,7 @@ from lib.backends.providers import PROVIDER_GEMINI
 from lib.backends.video_backends.gemini import GeminiVideoBackend, write_atomically
 from lib.backends.video_backends.metering import video_usage
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.logging_utils import format_kwargs_for_log
 
@@ -118,7 +119,7 @@ class GeminiInteractionsVideoBackend(GeminiVideoBackend):
         interaction_id = getattr(interaction, "id", None)
         if not interaction_id:
             # 没有 ID 就无法持久化 provider_job_id，进程中断后会走重新提交，造成重复扣费。
-            raise RuntimeError("Gemini Interactions 提交成功但未返回 interaction ID，无法持久化 provider_job_id")
+            raise AppRuntimeError("provider_submit_no_task_id", vendor="Gemini", detail="interaction ID")
         await self._persist_provider_job_id(
             request, interaction_id, provider=PROVIDER_GEMINI, endpoint=self._request_base_url
         )
@@ -239,7 +240,7 @@ class GeminiInteractionsVideoBackend(GeminiVideoBackend):
         data = getattr(video, "data", None)
         if not data:
             logger.error("Interactions 视频完成但没有成片数据: interaction=%s", interaction.id)
-            raise RuntimeError("视频生成失败: API 未返回视频数据")
+            raise AppRuntimeError("provider_result_no_video", vendor="Gemini", detail="no video data")
 
         await run_noninterruptible_sync(request.output_path.parent.mkdir, parents=True, exist_ok=True)
         # 字节已在内存里：解码与写盘不可中断，落盘经 .part 再改名。
@@ -273,13 +274,18 @@ def _image_part(path: Path) -> dict[str, Any]:
     }
 
 
-def _failure_message(interaction: Any) -> str | None:
+def _failure_message(interaction: Any) -> AppRuntimeError | None:
     status = interaction.status
     if status in _RUNNING_STATUSES or status == "completed":
         return None
     errors = [f"{getattr(e, 'code', '')}: {getattr(e, 'message', '')}" for e in (interaction.errors or [])]
-    detail = "; ".join(errors) if errors else "无错误详情"
-    return f"视频生成失败: interaction {interaction.id} 状态为 {status}（{detail}）"
+    detail = "; ".join(errors) if errors else "-"
+    return AppRuntimeError(
+        "provider_task_failed",
+        vendor="Gemini",
+        tag=f"interaction {interaction.id} status={status}",
+        reason=detail,
+    )
 
 
 def _output_video_tokens(interaction: Any) -> int | None:

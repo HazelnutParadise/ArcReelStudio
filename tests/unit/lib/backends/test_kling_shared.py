@@ -8,6 +8,7 @@ from __future__ import annotations
 import jwt
 import pytest
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.kling_shared import (
     KLING_BASE_URL,
     KlingJWTManager,
@@ -127,11 +128,11 @@ class TestCredentialResolution:
 
     @pytest.mark.parametrize(("ak", "sk"), [(None, "sk"), ("ak", None), ("", "sk"), ("  ", "sk")])
     def test_jwt_credentials_missing_raises(self, ak, sk):
-        with pytest.raises(ValueError, match=r"请到系统配置页填写可灵 Kling 的 Access Key 与 Secret Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"Access Key 与 Secret Key"):
             resolve_kling_jwt_credentials(ak, sk)
 
     def test_api_key_missing_raises(self):
-        with pytest.raises(ValueError, match=r"请填写可灵 Kling 的 API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"kling 的 API Key"):
             resolve_kling_api_key("  ")
 
 
@@ -193,8 +194,8 @@ class TestResponseParsing:
         payload = {"code": 0, "data": {"task_id": "t-1", "task_status": "failed", "task_status_msg": "nsfw"}}
         reason = kling_task_failure_reason(payload)
         assert reason is not None
-        assert "t-1" in reason
-        assert "nsfw" in reason
+        assert "t-1" in str(reason)
+        assert "nsfw" in str(reason)
 
     def test_failure_reason_none_on_success(self):
         assert kling_task_failure_reason({"code": 0, "data": {"task_status": "succeed"}}) is None
@@ -207,7 +208,7 @@ class TestResponseParsing:
         assert kling_response_error({"code": 5, "message": None}) == "Kling API code=5:"
         reason = kling_task_failure_reason({"code": 0, "data": {"task_id": "t-2", "task_status": "failed"}})
         assert reason is not None
-        assert "None" not in reason
+        assert "None" not in str(reason)
 
     def test_extract_video_url(self):
         payload = {
@@ -249,9 +250,9 @@ class TestResponseParsing:
             {"code": 0, "data": {"task_id": "t-9", "task_status": "failed", "task_status_msg": "boom"}}
         )
         assert reason is not None
-        assert "视频" not in reason
-        assert "t-9" in reason
-        assert "boom" in reason
+        assert "视频" not in str(reason)
+        assert "t-9" in str(reason)
+        assert "boom" in str(reason)
 
 
 def _tasks(**task) -> dict:
@@ -283,8 +284,8 @@ class TestModelPathResponses:
     def test_failure_reason_reads_task_message(self):
         reason = kling_model_path_failure_reason(_tasks(id="t-9", status="failed", message="risk control"))
         assert reason is not None
-        assert "t-9" in reason
-        assert "risk control" in reason
+        assert "t-9" in str(reason)
+        assert "risk control" in str(reason)
         assert kling_model_path_failure_reason(_tasks(id="t-9", status="processing")) is None
 
     def test_video_url_skips_non_video_outputs(self):
@@ -296,7 +297,7 @@ class TestModelPathResponses:
         assert extract_kling_model_path_video_url(payload) == "https://x/v.mp4"
 
     def test_video_url_missing_raises(self):
-        with pytest.raises(RuntimeError, match="缺少视频 URL"):
+        with pytest.raises(RuntimeError, match="没有可用的视频"):
             extract_kling_model_path_video_url(_tasks(id="t", status="succeeded", outputs=[]))
 
     @pytest.mark.parametrize(

@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from lib.backends.ark_shared import ARK_BASE_URL, ark_base_url, create_ark_client, resolve_ark_api_key
+from lib.backends.credential_errors import ProviderCredentialMissingError
 
 
 class TestBaseUrlNormalization:
@@ -45,11 +46,11 @@ class TestApiKeyResolution:
         assert resolve_ark_api_key("  sk-abc  ") == "sk-abc"
 
     def test_missing_raises(self):
-        with pytest.raises(ValueError, match=r"请到系统配置页填写 Ark API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"ark 的 API Key"):
             resolve_ark_api_key(None)
 
     def test_blank_raises(self):
-        with pytest.raises(ValueError, match=r"请到系统配置页填写 Ark API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"ark 的 API Key"):
             resolve_ark_api_key("   ")
 
 

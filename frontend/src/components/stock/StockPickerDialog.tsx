@@ -195,12 +195,16 @@ export function StockPickerDialog({ kind, onPick, onClose }: StockPickerDialogPr
               <div className="flex flex-col gap-1 text-xs text-muted-foreground">
                 <p>
                   {usable.length > 0
-                    ? t("stock_sources_ready", { sources: usable.map((source) => source.display_name).join("、") })
+                    ? t("stock_sources_ready", {
+                        sources: usable.map((source) => source.display_name).join(t("list_separator")),
+                      })
                     : t("stock_sources_none_ready")}
                 </p>
                 {locked.length > 0 && (
                   <p>
-                    {t("stock_sources_locked", { sources: locked.map((source) => source.display_name).join("、") })}
+                    {t("stock_sources_locked", {
+                      sources: locked.map((source) => source.display_name).join(t("list_separator")),
+                    })}
                   </p>
                 )}
               </div>

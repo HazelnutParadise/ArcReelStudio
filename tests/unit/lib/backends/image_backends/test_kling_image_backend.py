@@ -21,6 +21,7 @@ import jwt
 import pytest
 import respx
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.image_backends.base import (
     ImageCapability,
     ImageCapabilityError,
@@ -107,11 +108,11 @@ class TestConstructionAndCapabilities:
         assert b.model == "kling-v3-omni-image"
 
     def test_jwt_missing_credentials_raises(self):
-        with pytest.raises(ValueError, match=r"请到系统配置页填写可灵 Kling 的 Access Key 与 Secret Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"Access Key 与 Secret Key"):
             KlingImageBackend(auth_mode="jwt", access_key="ak", secret_key=None)
 
     def test_bearer_missing_api_key_raises(self):
-        with pytest.raises(ValueError, match=r"请填写可灵 Kling 的 API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"kling 的 API Key"):
             KlingImageBackend(auth_mode="bearer", api_key=None)
 
     def test_unknown_auth_mode_raises(self):

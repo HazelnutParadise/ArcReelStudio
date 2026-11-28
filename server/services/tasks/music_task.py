@@ -21,6 +21,7 @@ from lib.billing.ledger import Ledger
 from lib.billing.metering import Usage
 from lib.config.resolver import ConfigResolver, ProviderModel
 from lib.db.base import DEFAULT_USER_ID
+from lib.infra.app_failures import AppValueError
 
 MUSIC_TASK_TYPE = "music"
 #: 一次生成没给长度时的预设秒数
@@ -83,7 +84,7 @@ async def generate_prompted_audio(
         credential_id=resolved.credential_id,
     )
     if not hasattr(backend, "generate"):
-        raise ValueError(f"{resolved.provider_id}/{resolved.model_id} 不是能按提示词生成音频的模型")
+        raise AppValueError("music_model_not_prompt_audio", provider=resolved.provider_id, model=resolved.model_id)
     tmp = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix=temp_prefix))
     try:
         output_path = tmp / f"audio-{secrets.token_hex(4)}.mp3"

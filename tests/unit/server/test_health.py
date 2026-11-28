@@ -35,3 +35,16 @@ def test_health_commit_is_null_when_image_built_without_commit(app_client, monke
     monkeypatch.setenv("ARCREEL_BUILD_COMMIT", "")
 
     assert app_client.get("/health").json()["commit"] is None
+
+
+@pytest.mark.parametrize(
+    ("language", "message"),
+    [
+        ("zh-TW", "影片專案管理 WebUI 運作正常"),
+        ("en", "The video project management WebUI is running normally"),
+    ],
+)
+def test_health_message_follows_request_language(app_client, language, message):
+    resp = app_client.get("/health", headers={"Accept-Language": language})
+
+    assert resp.json()["message"] == message

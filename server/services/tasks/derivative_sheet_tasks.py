@@ -36,6 +36,7 @@ from lib.artifacts.generation_input import (
 )
 from lib.db.base import DEFAULT_USER_ID
 from lib.generation.generation_queue import ensure_dispatch_provider
+from lib.infra.app_failures import AppKeyError
 from lib.project.asset_derivatives import (
     DERIVATIVE_ASSET_TYPE,
     DerivativeSheetTarget,
@@ -72,12 +73,12 @@ def _locate_derivative(project: Mapping[str, Any], owner_name: str, derivative_n
     owner_key = resolve_asset_key(bucket, owner_name)
     entry = bucket[owner_key] if isinstance(bucket, dict) and owner_key is not None else None
     if not isinstance(entry, dict):
-        raise KeyError(f"{_SPEC.label_zh} '{owner_name}' 不存在")
+        raise AppKeyError("asset_target_missing", asset_kind=_SPEC.asset_type, name=owner_name)
     table = entry.get(DERIVATIVES_FIELD)
     derivative_key = resolve_asset_key(table, derivative_name)
     derivative = table[derivative_key] if isinstance(table, dict) and derivative_key is not None else None
     if not isinstance(derivative, dict):
-        raise KeyError(f"衍生 '{derivative_name}' 不存在")
+        raise AppKeyError("asset_derivative_not_found", name=derivative_name)
     return derivative
 
 

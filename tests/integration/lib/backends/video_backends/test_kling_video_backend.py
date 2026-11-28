@@ -28,6 +28,7 @@ from arcreel_market_core.video_backend_contract import (
 )
 from lib.backends.artifact_download_guard import ArtifactDestinationRejectedError
 from lib.backends.backend_assembly.specs import builtin_model_endpoint
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.http_status_errors import ArtifactDownloadError
 from lib.backends.providers import PROVIDER_KLING
 from lib.backends.video_backends.kling import KLING_BACKENDS, KlingVideoBackend
@@ -112,11 +113,11 @@ class TestConstructionAndCapabilities:
         assert b.model == "kling-v2-5-turbo"
 
     def test_jwt_missing_credentials_raises(self):
-        with pytest.raises(ValueError, match=r"请到系统配置页填写可灵 Kling 的 Access Key 与 Secret Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"Access Key 与 Secret Key"):
             KlingVideoBackend(auth_mode="jwt", access_key="ak", secret_key=None)
 
     def test_bearer_missing_api_key_raises(self):
-        with pytest.raises(ValueError, match=r"请填写可灵 Kling 的 API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"kling 的 API Key"):
             KlingVideoBackend(auth_mode="bearer", api_key=None)
 
     def test_unknown_auth_mode_raises(self):

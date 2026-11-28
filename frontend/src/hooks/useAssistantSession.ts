@@ -536,7 +536,7 @@ export function useAssistantSession(projectName: string | null) {
           const newSession: SessionMeta = {
             id: returnedSessionId,
             project_name: projectName!,
-            title: content.trim().slice(0, 30) || "图片消息",
+            title: content.trim().slice(0, 30) || t("assistant_image_message_title"),
             status: "running",
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString(),
@@ -593,7 +593,7 @@ export function useAssistantSession(projectName: string | null) {
         if (err instanceof AgentFailureError) {
           store.getState().setStartupFailure(err.failure);
         } else {
-          await reportSendError(store, err, "发送失败", t);
+          await reportSendError(store, err, t("assistant_send_failed"), t);
         }
         store.getState().setSending(false);
         return false;
@@ -614,12 +614,12 @@ export function useAssistantSession(projectName: string | null) {
         await API.answerAssistantQuestion(projectName, sessionId, questionId, answers);
         store.getState().setPendingQuestion(null);
       } catch (err) {
-        store.getState().setError(errMsg(err, "回答失败"));
+        store.getState().setError(errMsg(err, t("assistant_answer_failed")));
       } finally {
         store.getState().setAnsweringQuestion(false);
       }
     },
-    [projectName, store],
+    [projectName, store, t],
   );
 
   // 编辑或删除一条排队消息：服务端先向 Agent 撤回。编辑撤回成功时内容追加到输入框；
@@ -695,10 +695,10 @@ export function useAssistantSession(projectName: string | null) {
       await API.interruptAssistantSession(projectName, sessionId);
     } catch (err) {
       if (projectAbortOwnerRef.current !== projectName || store.getState().currentSessionId !== sessionId) return;
-      store.getState().setError(errMsg(err, "中断失败"));
+      store.getState().setError(errMsg(err, t("assistant_interrupt_failed")));
       store.getState().setInterrupting(false);
     }
-  }, [projectName, store]);
+  }, [projectName, store, t]);
 
   // 创建新会话（懒创建：仅清空状态，实际创建延迟到首次发消息时）
   const createNewSession = useCallback(() => {

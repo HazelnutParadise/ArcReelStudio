@@ -21,9 +21,11 @@ from pathlib import Path
 import httpx2
 
 from lib.backends.artifact_download_guard import artifact_http_client
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.data_uri import image_to_data_uri as _image_to_data_uri
 from lib.backends.http_status_errors import raise_for_status_redacted
 from lib.backends.transport_layer import TransportLayer
+from lib.infra.app_failures import AppRuntimeError, AppValueError
 from lib.infra.retry import BASE_RETRYABLE_ERRORS
 
 logger = logging.getLogger(__name__)
@@ -51,7 +53,7 @@ _IMAGE_MIME_TYPES: dict[str, str] = {
 
 def resolve_vidu_api_key(api_key: str | None = None) -> str:
     if api_key is None or not api_key.strip():
-        raise ValueError("请到系统配置页填写 Vidu API Key")
+        raise ProviderCredentialMissingError.api_key("vidu")
     return api_key.strip()
 
 
@@ -103,10 +105,10 @@ def assert_vidu_body_size(body: dict) -> None:
     """Vidu 单次请求体硬上限 20MB；这里在序列化后估算并提前拒绝（留 2MB 余量）。"""
     encoded = json.dumps(body, ensure_ascii=False).encode("utf-8")
     if len(encoded) > VIDU_MAX_BODY_BYTES:
-        raise ValueError(
-            f"Vidu 请求体大小 {len(encoded) / 1024 / 1024:.1f}MB 超过上限 "
-            f"{VIDU_MAX_BODY_BYTES / 1024 / 1024:.0f}MB（base64 编码自带 ~33% 膨胀，"
-            f"请减少参考图数量或压缩图片后重试）。"
+        raise AppValueError(
+            "vidu_body_too_large",
+            size=f"{len(encoded) / 1024 / 1024:.1f}",
+            limit=f"{VIDU_MAX_BODY_BYTES / 1024 / 1024:.0f}",
         )
 
 
@@ -126,10 +128,10 @@ def is_vidu_done(payload: dict) -> bool:
     return payload.get("state") == _DONE_STATE
 
 
-def vidu_failure_reason(payload: dict) -> str | None:
+def vidu_failure_reason(payload: dict) -> AppRuntimeError | None:
     if payload.get("state") == _FAILED_STATE:
         err = payload.get("err_code") or "unknown"
-        return f"Vidu 任务失败: err_code={err}"
+        return AppRuntimeError("provider_task_failed", vendor="Vidu", tag=f"err_code={err}", reason=str(err))
     return None
 
 
@@ -137,10 +139,12 @@ def extract_vidu_url(payload: dict) -> str:
     """从 success 响应中提取生成物 URL。"""
     creations = payload.get("creations") or []
     if not creations:
-        raise RuntimeError(f"Vidu 任务无 creations: task_id={payload.get('id')}")
+        raise AppRuntimeError("provider_result_no_video", vendor="Vidu", detail=f"task_id={payload.get('id')}")
     url = creations[0].get("url")
     if not url:
-        raise RuntimeError(f"Vidu creations[0].url 为空: task_id={payload.get('id')}")
+        raise AppRuntimeError(
+            "provider_result_no_video", vendor="Vidu", detail=f"creations[0].url, task_id={payload.get('id')}"
+        )
     return url
 
 
@@ -166,5 +170,5 @@ def test_vidu_connection(config: dict[str, str]) -> None:
     if resp.status_code == 404:
         return
     if resp.status_code in (401, 403):
-        raise RuntimeError(f"HTTP {resp.status_code}: 凭证无效")
-    raise RuntimeError(f"HTTP {resp.status_code}: 连接测试无法判定（{resp.text[:200]}）")
+        raise AppRuntimeError("provider_credentials_invalid", status=resp.status_code)
+    raise AppRuntimeError("provider_check_undetermined", status=resp.status_code, detail=resp.text[:200])

@@ -30,6 +30,7 @@ from lib.backends.providers import PROVIDER_GEMINI
 from lib.backends.transport_layer import TransportLayer
 from lib.billing.metering import Usage
 from lib.config.url_utils import normalize_base_url
+from lib.infra.app_failures import AppRuntimeError, AppValueError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.logging_utils import format_kwargs_for_log
 
@@ -69,7 +70,7 @@ class GeminiImageBackend:
             from google.oauth2 import service_account
 
             if not credentials_path:
-                raise ValueError("Vertex AI 后端需要连线的凭证文件路径（credentials_path）")
+                raise AppValueError("vertex_connection_missing")
             credentials_file = Path(credentials_path)
 
             with open(credentials_file, encoding="utf-8") as f:
@@ -185,4 +186,4 @@ class GeminiImageBackend:
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 image.save(output_path)
                 return image
-        raise RuntimeError("API 未返回图片")
+        raise AppRuntimeError("provider_result_no_image", vendor="Gemini", detail="-")

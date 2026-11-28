@@ -14,6 +14,7 @@ from lib.backends.music_backends.base import MusicGenerationRequest, MusicGenera
 from lib.backends.providers import PROVIDER_GEMINI
 from lib.backends.transport_layer import TransportLayer
 from lib.config.url_utils import normalize_base_url
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 
 logger = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ class LyriaMusicBackend:
         audio = getattr(interaction, "output_audio", None)
         data = getattr(audio, "data", None)
         if not data:
-            raise RuntimeError("音乐生成失败: Lyria 没有返回音频")
+            raise AppRuntimeError("provider_result_no_audio", vendor="Lyria")
         # 供应商已计费返回：解码与写盘不可被取消打断
         await run_noninterruptible_sync(request.output_path.write_bytes, base64.b64decode(data))
         return MusicGenerationResult(provider=PROVIDER_GEMINI, model=self._model, output_path=request.output_path)

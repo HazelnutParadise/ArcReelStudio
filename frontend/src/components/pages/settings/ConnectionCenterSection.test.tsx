@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Router } from "wouter";
@@ -87,5 +87,57 @@ describe("ConnectionCenterSection", () => {
 
     expect(await screen.findByText("ABCD-1234")).toBeInTheDocument();
     expect(start).toHaveBeenCalledWith("chatgpt-subscription");
+  });
+});
+
+describe("ConnectionCenterSection deep link", () => {
+  function renderAt(path: string) {
+    const { hook, searchHook } = memoryLocation({ path });
+    return render(
+      <Router hook={hook} searchHook={searchHook}>
+        <ConnectionCenterSection />
+      </Router>,
+    );
+  }
+
+  it("scrolls to and focuses the provider group named by the provider parameter", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    renderAt("/app/settings?section=connections&provider=chatgpt-subscription");
+
+    const group = await screen.findByRole("region", { name: "ChatGPT 订阅" });
+    await vi.waitFor(() => expect(group).toHaveFocus());
+    expect(scroll.mock.contexts).toContain(group);
+    expect(screen.getByRole("region", { name: "OpenAI" })).not.toHaveFocus();
+  });
+
+  it("does nothing when the provider has no connection", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    renderAt("/app/settings?section=connections&provider=claude-subscription");
+
+    await screen.findByRole("region", { name: "OpenAI" });
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("offers the sign-in for a login provider that has no connection yet, without starting a login", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const start = vi.spyOn(API, "startSubscriptionLogin");
+    vi.mocked(API.getProviders).mockResolvedValue({
+      providers: [provider("openai", "OpenAI"), provider("claude-subscription", "Claude 订阅", "code_paste")],
+    });
+    renderAt("/app/settings?section=connections&provider=claude-subscription");
+
+    const entry = await screen.findByRole("region", { name: "Claude 订阅" });
+    await vi.waitFor(() => expect(entry).toHaveFocus());
+    expect(scroll.mock.contexts).toContain(entry);
+    expect(entry).toHaveTextContent("还没有 Claude 订阅 连线");
+    expect(start).not.toHaveBeenCalled();
+    expect(within(entry).getByRole("button", { name: "登录订阅账号" })).toBeInTheDocument();
+  });
+
+  it("does not offer a sign-in for a provider that is not login based", async () => {
+    renderAt("/app/settings?section=connections&provider=gemini-aistudio");
+
+    await screen.findByRole("region", { name: "OpenAI" });
+    expect(screen.queryByRole("button", { name: "登录订阅账号" })).not.toBeInTheDocument();
   });
 });

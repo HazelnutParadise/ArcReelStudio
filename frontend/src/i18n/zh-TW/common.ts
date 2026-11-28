@@ -91,4 +91,6 @@ export default {
   'item_internal_id': '內部編號 {{id}}',
   'item_agent_ref': '{{label}}（ID {{id}}）',
   'error_details': '詳情',
+  'brand_tagline': 'Agent 驅動的 AI 影片創作工作台',
+  'brand_description': 'AI 影片創作工作台，統一管理專案、腳本、分鏡、影片生成與 Agent 對話。',
 } satisfies Record<keyof typeof enCommon, string>;

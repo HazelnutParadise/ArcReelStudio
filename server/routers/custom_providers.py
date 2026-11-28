@@ -69,7 +69,7 @@ from lib.db.repositories.custom_endpoint_repo import CustomEndpointRepository
 from lib.db.repositories.custom_provider_repo import CustomProviderRepository
 from lib.infra.api_errors import BadRequestError
 from lib.infra.async_thread import run_sync_transaction
-from server.i18n import Translator
+from server.i18n import Translator, describe_error
 
 
 def _validate_endpoint(value: str) -> str:
@@ -1621,7 +1621,7 @@ async def _run_discover(
         # 入口校验拒绝的地址不是上游故障：与 /discover-anthropic 同样 422，文案不回显输入。
         raise HTTPException(status_code=422, detail=_t("agent_base_url_invalid")) from exc
     except Exception as exc:
-        err_msg = str(exc)
+        err_msg = describe_error(exc, _t)
         if len(err_msg) > 200:
             err_msg = err_msg[:200] + "..."
         logger.warning("模型发现失败: %s", err_msg)
@@ -1667,7 +1667,7 @@ async def _run_connectivity_check(
             message=_t("connectivity_check_timeout"),
         )
     except Exception as exc:
-        err_msg = str(exc)
+        err_msg = describe_error(exc, _t)
         if len(err_msg) > 200:
             err_msg = err_msg[:200] + "..."
         logger.warning("连通性检查失败 [%s]: %s", discovery_format, err_msg)

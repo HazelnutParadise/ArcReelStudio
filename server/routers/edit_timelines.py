@@ -146,7 +146,7 @@ def final_cut_api_error(exc: FinalCutError) -> ApiError:
     """成片错误的摘要只列出阻断的视频单元；结构化的问题清单与片段 ID 挂在诊断上。"""
     params = exc.params
     issues = params.get("issues") or []
-    units = "、".join(dict.fromkeys(str(issue.get("unit_id")) for issue in issues if issue.get("unit_id")))
+    units = list(dict.fromkeys(str(issue.get("unit_id")) for issue in issues if issue.get("unit_id")))
     values = {key: value for key, value in params.items() if key != "issues"}
     error = ApiError(exc.code, status_code=_FINAL_CUT_STATUS[exc.code], **values, units=units)
     if params:
@@ -544,9 +544,7 @@ def jianying_draft_api_error(exc: JianyingDraftError) -> ApiError:
     params = dict(exc.params)
     issues = params.pop("issues", None)
     if issues is not None:
-        params["units"] = "、".join(
-            dict.fromkeys(str(issue.get("unit_id")) for issue in issues if issue.get("unit_id"))
-        )
+        params["units"] = list(dict.fromkeys(str(issue.get("unit_id")) for issue in issues if issue.get("unit_id")))
     error = ApiError(exc.code, status_code=_JIANYING_DRAFT_STATUS[exc.code], **params)
     if issues is not None:
         error.with_diagnostic({"issues": issues})

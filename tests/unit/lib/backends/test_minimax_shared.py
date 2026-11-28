@@ -6,6 +6,7 @@ import base64
 
 import pytest
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.minimax_shared import (
     MINIMAX_BASE_URL,
     MINIMAX_INTL_BASE_URL,
@@ -58,12 +59,12 @@ class TestApiKeyResolution:
         assert resolve_minimax_api_key("  sk-abc  ") == "sk-abc"
 
     def test_missing_raises(self):
-        with pytest.raises(ValueError, match=r"请到系统配置页填写 MiniMax API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"minimax 的 API Key"):
             resolve_minimax_api_key(None)
 
     def test_blank_raises(self):
         # 不走 env fallback：缺失即明确报错
-        with pytest.raises(ValueError, match=r"请到系统配置页填写 MiniMax API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"minimax 的 API Key"):
             resolve_minimax_api_key("   ")
 
 
@@ -128,8 +129,8 @@ class TestFailureReason:
     def test_nonzero_status_returns_reason(self):
         reason = minimax_failure_reason({"base_resp": {"status_code": 1004, "status_msg": "invalid api key"}})
         assert reason is not None
-        assert "1004" in reason
-        assert "invalid api key" in reason
+        assert "1004" in str(reason)
+        assert "invalid api key" in str(reason)
 
 
 class TestSafeBodyForLog:
@@ -210,7 +211,7 @@ class TestVideoStateMachine:
         assert is_minimax_video_terminal(payload) is True
         reason = minimax_video_failure_reason(payload)
         assert reason is not None
-        assert "2013" in reason
+        assert "2013" in str(reason)
 
     def test_query_base_resp_hard_error_is_failure(self):
         # 查询接口本身失败（如 task_id 不存在）：base_resp 非 0 即终态失败

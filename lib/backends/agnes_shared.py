@@ -11,6 +11,8 @@ apihub 网关提供 OpenAI 风格端点，单 `/v1` base，Bearer 单 key 鉴权
 
 from __future__ import annotations
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
+
 # 默认 base（含 /v1）；用户可经配置覆盖 base_url 指向自建中转。
 AGNES_BASE_URL = "https://apihub.agnes-ai.com/v1"
 
@@ -20,7 +22,7 @@ _V1_SUFFIX = "/v1"
 
 def resolve_agnes_api_key(api_key: str | None = None) -> str:
     if api_key is None or not api_key.strip():
-        raise ValueError("请到系统配置页填写 Agnes API Key")
+        raise ProviderCredentialMissingError.api_key("agnes")
     return api_key.strip()
 
 

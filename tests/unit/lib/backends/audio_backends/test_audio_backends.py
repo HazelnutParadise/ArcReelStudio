@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import AsyncGenerator, Generator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
@@ -66,7 +65,7 @@ class TestExtractAudioUrl:
         assert extract_audio_url({"output": {"audio": {"url": "https://x/y.wav"}}}) == "https://x/y.wav"
 
     def test_missing_raises(self):
-        with pytest.raises(RuntimeError, match=re.escape("audio.url")):
+        with pytest.raises(RuntimeError, match="没有可用的音频"):
             extract_audio_url({"output": {}})
 
     def test_failure_reason_surfaced(self):
@@ -237,7 +236,7 @@ class TestDashScopeAudioBackend:
         with _dashscope_audio_routes(download=httpx2.Response(200, content=b"")) as routes:
             b = DashScopeAudioBackend(api_key="sk")
             out = tmp_path / "empty.wav"
-            with pytest.raises(RuntimeError, match="空内容"):
+            with pytest.raises(RuntimeError, match="没有可用的音频"):
                 await b.synthesize(AudioSynthesisRequest(text="hi", output_path=out, voice="Cherry"))
 
         assert routes.synthesize.call_count == 1
@@ -491,7 +490,7 @@ class TestOpenAIAudioBackend:
 
             b = OpenAIAudioBackend(api_key="sk", model="tts-1")
             out = tmp_path / "empty.wav"
-            with pytest.raises(RuntimeError, match="空响应体"):
+            with pytest.raises(RuntimeError, match="没有可用的音频"):
                 await b.synthesize(AudioSynthesisRequest(text="hi", output_path=out, voice="alloy"))
 
         assert len(mock_client.requests) == 1

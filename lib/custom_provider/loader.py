@@ -24,6 +24,7 @@ from lib.custom_provider.endpoint_resolution import resolve_endpoint_spec
 from lib.custom_provider.factory import create_custom_backend
 from lib.custom_provider.model_facts import text_model_facts
 from lib.db.repositories.custom_provider_repo import CustomProviderRepository
+from lib.infra.app_failures import AppValueError
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,7 +71,7 @@ async def select_custom_model(
     db_id = parse_provider_id(provider_id)
     provider = await CustomProviderRepository(session).get_provider(db_id)
     if provider is None:
-        raise ValueError(f"自定义供应商 {provider_id} 不存在")
+        raise AppValueError("custom_provider_not_found", provider_id=provider_id)
 
     if model_id:
         model = await requested_model(

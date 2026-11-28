@@ -14,6 +14,7 @@ from lib.backends.artifact_download_guard import IMAGE_ARTIFACT_MAX_BYTES, artif
 from lib.backends.backend_runtime import stream_to_file
 from lib.backends.data_uri import image_to_data_uri as _image_to_data_uri
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppValueError
 from lib.infra.async_thread import run_noninterruptible_sync
 
 if TYPE_CHECKING:
@@ -55,7 +56,7 @@ async def save_image_from_response_item(item, output_path: Path) -> None:
     if url:
         await download_image_to_path(url, output_path)
         return
-    raise ValueError("图片生成响应既无 b64_json 也无 url")
+    raise AppValueError("provider_result_no_image", vendor="API", detail="b64_json/url")
 
 
 class ImageCapability(StrEnum):

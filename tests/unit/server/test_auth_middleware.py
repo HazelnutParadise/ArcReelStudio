@@ -95,3 +95,46 @@ class TestAuthIntegration:
         """前端路径（非 /api/ 开头）不需要认证"""
         resp = middleware_client.get("/app/projects")
         assert resp.status_code != 401
+
+
+class TestAuthErrorsFollowRequestLanguage:
+    """401 的 detail 按 Accept-Language 渲染，WWW-Authenticate 头保留。"""
+
+    @pytest.mark.parametrize(
+        ("language", "expected"),
+        [
+            ("zh", "未认证"),
+            ("zh-TW", "未驗證"),
+            ("en", "Not authenticated"),
+        ],
+    )
+    def test_missing_token(self, middleware_client, language, expected):
+        resp = middleware_client.get("/api/v1/projects", headers={"Accept-Language": language})
+        assert resp.status_code == 401
+        assert resp.json() == {"detail": expected}
+        assert resp.headers["www-authenticate"] == "Bearer"
+
+    @pytest.mark.parametrize(
+        ("language", "expected"),
+        [
+            ("zh", "token 无效或已过期"),
+            ("zh-TW", "token 無效或已過期"),
+            ("en", "The token is invalid or has expired"),
+        ],
+    )
+    def test_invalid_token(self, middleware_client, language, expected):
+        resp = middleware_client.get(
+            "/api/v1/projects",
+            headers={"Authorization": "Bearer not-a-jwt", "Accept-Language": language},
+        )
+        assert resp.status_code == 401
+        assert resp.json() == {"detail": expected}
+        assert resp.headers["www-authenticate"] == "Bearer"
+
+    def test_invalid_api_key(self, middleware_client):
+        resp = middleware_client.get(
+            "/api/v1/projects",
+            headers={"Authorization": "Bearer arc-unknown-key", "Accept-Language": "zh-TW"},
+        )
+        assert resp.status_code == 401
+        assert resp.json() == {"detail": "API Key 無效、已過期或不存在"}

@@ -67,6 +67,7 @@ from server.auth import ensure_token_secret, get_current_user, warn_if_auth_disa
 from server.cors_config import resolve_cors_policy
 from server.dependencies import require_project_migration_ok, require_valid_project_name
 from server.error_handlers import register_error_handlers
+from server.i18n import Translator
 from server.remote_mcp import mount_remote_mcp, remote_mcp_host
 from server.routers import (
     ad_script,
@@ -893,17 +894,17 @@ def create_generation_worker() -> GenerationWorker:
 
 
 @app.get("/health")
-async def health_check():
+async def health_check(_t: Translator):
     """健康检查；commit 为镜像构建时注入的 commit sha，源码运行时为 null。"""
     return {
         "status": "ok",
-        "message": "视频项目管理 WebUI 运行正常",
+        "message": _t("health_ok"),
         "commit": os.environ.get("ARCREEL_BUILD_COMMIT") or None,
     }
 
 
 @app.get("/agent-installation-guide.md", include_in_schema=False)
-async def serve_agent_installation_guide(request: Request) -> Response:
+async def serve_agent_installation_guide(request: Request, _t: Translator) -> Response:
     """动态渲染 Agent 安装指引，将 {{BASE_URL}} 替换为实际服务地址（无需认证）。"""
     from fastapi.responses import PlainTextResponse
 
@@ -916,7 +917,7 @@ async def serve_agent_installation_guide(request: Request) -> Response:
 
     exists, template = await asyncio.to_thread(_read)
     if not exists:
-        return PlainTextResponse("Agent 安装指引不存在", status_code=404)
+        return PlainTextResponse(_t("agent_guide_missing"), status_code=404)
 
     # 从请求推断 base URL；仅信任 x-forwarded-proto（反向代理标准头），
     # host 使用连接实际目标地址，不接受可被用户伪造的 x-forwarded-host。

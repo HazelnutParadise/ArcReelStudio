@@ -30,6 +30,7 @@ from lib.backends.image_backends.base import (
 from lib.backends.openai_shared import OPENAI_RETRYABLE_ERRORS, create_openai_client
 from lib.backends.providers import PROVIDER_OPENAI
 from lib.backends.transport_layer import TransportLayer
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.retry import with_retry_async
 
@@ -119,9 +120,7 @@ class OpenAIChatImageBackend:
         message = response.choices[0].message if response.choices else None
         url = _extract_image_url(message) if message is not None else None
         if not url:
-            raise RuntimeError(
-                f"Chat Completions 出图响应中没有图片 (model={self._model})，可能触发内容安全过滤或模型不支持出图"
-            )
+            raise AppRuntimeError("provider_image_empty_response", vendor="Chat Completions", model=str(self._model))
         await _save_image(url, request.output_path)
         logger.info("Chat Completions 出图完成: %s", request.output_path)
 

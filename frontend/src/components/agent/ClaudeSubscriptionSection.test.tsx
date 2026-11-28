@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { API } from "@/api";
+import { settingsSectionPath } from "@/app-routes";
 import { useConnectionsStore } from "@/stores/connections-store";
 import type { CurrentAccount, ProviderCredential } from "@/types";
 import type { ClaudeSubscriptionStatus } from "@/types/agent-credential";
@@ -55,26 +56,19 @@ describe("ClaudeSubscriptionSection", () => {
     expect(await screen.findByText("Claude 2026-11-08")).toBeInTheDocument();
   });
 
-  it("lets an admin sign in a Claude account from here", async () => {
+  it.each([
+    ["signed in", connected],
+    ["signed out", none],
+  ])("links to the connection center instead of offering a login when %s", async (_state, status) => {
     asRole("admin");
-    vi.spyOn(API, "getClaudeSubscription").mockResolvedValue(none);
-    const start = vi.spyOn(API, "startSubscriptionLogin").mockResolvedValue({
-      login_id: "L1",
-      provider_id: "claude-subscription",
-      kind: "code_paste",
-      url: "https://claude.com/cai/oauth/authorize?state=x",
-      user_code: null,
-      expires_at: "2026-11-08T01:00:00Z",
-      status: "pending",
-      credential_id: null,
-      error: null,
-    });
+    vi.spyOn(API, "getClaudeSubscription").mockResolvedValue(status);
+    const start = vi.spyOn(API, "startSubscriptionLogin");
     render(<ClaudeSubscriptionSection />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /Claude/ }));
-
-    await waitFor(() => expect(start).toHaveBeenCalledWith("claude-subscription"));
-    expect(await screen.findByRole("link")).toHaveAttribute("href", "https://claude.com/cai/oauth/authorize?state=x");
+    const link = await screen.findByRole("link", { name: /连线中心/ });
+    expect(link).toHaveAttribute("href", settingsSectionPath("connections", { provider: "claude-subscription" }));
+    expect(screen.queryByRole("button", { name: /登录/ })).not.toBeInTheDocument();
+    expect(start).not.toHaveBeenCalled();
   });
 
   it("lets an admin pick another Claude connection for the agent", async () => {
@@ -105,7 +99,13 @@ describe("ClaudeSubscriptionSection", () => {
     render(<ClaudeSubscriptionSection />);
 
     expect(await screen.findByText("Claude 2026-11-08")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Claude|帳號|账号|account/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /登录/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, element) => element?.tagName === "P" && /订阅连线在连线中心登录与管理/.test(element.textContent ?? ""),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /连线中心/ })).not.toBeInTheDocument();
   });
 });

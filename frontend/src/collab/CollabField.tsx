@@ -68,7 +68,7 @@ function PeerCarets({ live, path, peers }: { live: LiveEditing; path: string; pe
   // 量到之前（或找不到输入框时）先只标名字，不画光标
   const points = element ? measured : peers.map((peer) => ({ peer, caret: null }));
 
-  const names = peers.map((peer) => peer.name).join("、");
+  const names = peers.map((peer) => peer.name).join(t("list_separator"));
   return (
     <>
       {/* 外框：对方在这个字段里时，框线用对方的颜色 */}

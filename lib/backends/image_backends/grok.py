@@ -20,6 +20,7 @@ from lib.backends.image_backends.base import (
 )
 from lib.backends.providers import PROVIDER_GROK
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
 
@@ -129,7 +130,7 @@ class GrokImageBackend:
 
         # 审核检查
         if not response.respect_moderation:
-            raise RuntimeError("Grok 图片生成被内容审核拒绝")
+            raise AppRuntimeError("provider_content_moderated", vendor="Grok")
 
         # 下载图片到本地
         await download_image_to_path(response.url, request.output_path)

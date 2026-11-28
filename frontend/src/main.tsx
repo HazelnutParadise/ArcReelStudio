@@ -1,8 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { AppRoutes } from "./router";
 import { useAuthStore } from "@/stores/auth-store";
-import { i18nReady } from "@/i18n";
-import { BRAND, BRAND_DOCUMENT_TITLE } from "@/branding";
+import i18n, { i18nReady } from "@/i18n";
+import { applyBrandMetadata } from "@/brand-metadata";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { initTheme } from "@/theme";
 
@@ -15,14 +15,6 @@ import "driver.js/dist/driver.css";
 import "./index.css";
 // driver 默认皮肤之后加载，覆盖生效
 import "./css/onboarding.css";
-
-// 启动时按 BRAND 设置文档标题与 meta description（index.html 中的
-// <title> 与 <meta name="description"> 仅作为加载阶段的占位）。
-document.title = BRAND_DOCUMENT_TITLE;
-const metaDescription = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-if (metaDescription) {
-  metaDescription.content = BRAND.description;
-}
 
 initTheme();
 
@@ -41,8 +33,16 @@ if (root) {
         <AppRoutes />
       </TooltipProvider>,
     );
-  i18nReady.then(render, (err) => {
-    console.error("i18n initialization failed", err);
-    render();
-  });
+  i18nReady.then(
+    () => {
+      // 文档标题与 meta description 的默认文案按界面语言取，i18n 就绪后设置，切换语言时跟着更新
+      applyBrandMetadata(i18n);
+      i18n.on("languageChanged", () => applyBrandMetadata(i18n));
+      render();
+    },
+    (err) => {
+      console.error("i18n initialization failed", err);
+      render();
+    },
+  );
 }

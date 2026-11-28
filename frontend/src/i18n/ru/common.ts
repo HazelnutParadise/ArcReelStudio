@@ -93,4 +93,7 @@ export default {
   'item_internal_id': 'Внутренний ID {{id}}',
   'item_agent_ref': '{{label}} (ID {{id}})',
   'error_details': 'Подробности',
+  'brand_tagline': 'Студия создания AI-видео под управлением Agent',
+  'brand_description':
+    'Студия создания AI-видео: проекты, сценарии, раскадровки, генерация видео и диалоги с Agent в одном месте.',
 } satisfies Record<keyof typeof enCommon, string> & Record<string, string>;

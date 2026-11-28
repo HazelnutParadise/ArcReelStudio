@@ -28,6 +28,7 @@ from lib.custom_provider.endpoint_resolution import resolve_endpoint_spec
 from lib.custom_provider.model_facts import model_entry
 from lib.db.repositories.custom_endpoint_repo import CustomEndpointRepository
 from lib.db.repositories.custom_provider_repo import CustomProviderRepository
+from lib.infra.app_failures import AppValueError
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -142,8 +143,10 @@ async def resolve_default_model(
     candidates = await filter_by_bucket(session, callable_models(candidates, media_type), generation_type)
     label = f"{generation_type} {media_type}" if generation_type is not None else media_type
     if not candidates:
-        raise ValueError(f"自定义供应商 {provider_id} 没有默认 {label} 模型")
+        raise AppValueError("custom_provider_no_default_model", provider_id=provider_id, label=label)
     if len(candidates) > 1:
         conflict = ", ".join(model.model_id for model in candidates)
-        raise ValueError(f"自定义供应商 {provider_id} 有多个默认 {label} 模型：{conflict}")
+        raise AppValueError(
+            "custom_provider_multiple_default_models", provider_id=provider_id, label=label, conflict=conflict
+        )
     return candidates[0]

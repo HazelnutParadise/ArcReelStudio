@@ -39,6 +39,7 @@ from lib.backends.providers import PROVIDER_ARK
 from lib.backends.transport_layer import TransportLayer
 from lib.backends.video_backends.metering import video_usage
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
 
@@ -206,7 +207,7 @@ def _input_image_rejection(
     )
 
 
-def _task_failure(task: Any, request: VideoGenerationRequest) -> str | None:
+def _task_failure(task: Any, request: VideoGenerationRequest) -> AppRuntimeError | None:
     """轮询到的终态失败：输入图片被拒时抛结构化错误，其余失败返回原因文本，未失败返回 None。"""
     if task.status not in ("failed", "expired"):
         return None
@@ -214,7 +215,9 @@ def _task_failure(task: Any, request: VideoGenerationRequest) -> str | None:
     rejection = _input_image_rejection(request, getattr(error, "code", None), getattr(error, "message", None))
     if rejection is not None:
         raise rejection
-    return f"Ark 视频生成失败(status={task.status}): {error or 'Unknown error'}"
+    return AppRuntimeError(
+        "provider_task_failed", vendor="Ark", tag=f"status={task.status}", reason=str(error or "Unknown error")
+    )
 
 
 class ArkVideoBackend(ProviderJobIdPersistenceMixin):

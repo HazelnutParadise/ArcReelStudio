@@ -25,6 +25,7 @@ from lib.artifacts.generation_input import ASSET_SHEET_CANVAS_RATIO, FrozenGener
 from lib.artifacts.image_reference_snapshot import FrozenImageReferences
 from lib.artifacts.video_visual_provenance import resolve_video_aspect_ratio
 from lib.generation.generation_queue import ensure_dispatch_provider
+from lib.infra.app_failures import AppKeyError
 from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
 from lib.material.formal_objects import formal_commit
 from lib.material.storage import ContentVersion
@@ -249,7 +250,7 @@ def _asset_sheet_metadata_mutator(
         bucket = project.get(spec.bucket_key)
         key = resolve_asset_key(bucket, resource_id)
         if not isinstance(bucket, dict) or key is None:
-            raise KeyError(f"{spec.label_zh} '{resource_id}' 不存在")
+            raise AppKeyError("asset_target_missing", asset_kind=spec.asset_type, name=resource_id)
         entry = bucket[key]
         if not isinstance(entry, dict):
             raise ValueError(f"{spec.label_zh} '{resource_id}' metadata must be an object")
@@ -273,7 +274,7 @@ def _write_storyboard_image_metadata(
         items, id_field, _char_field, _scene_field, _prop_field = get_storyboard_items(script)
         resolved = find_storyboard_item(items, id_field, resource_id)
         if resolved is None:
-            raise KeyError(f"场景 '{resource_id}' 不存在")
+            raise AppKeyError("scene_target_missing", name=resource_id)
         item, _index = resolved
         pm._set_scene_asset_in_script(script, resource_id, "storyboard_image", artifact_path)
         if not isinstance(item.get("generated_assets"), Mapping):

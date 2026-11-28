@@ -21,6 +21,7 @@ from typing import Any, TypeGuard
 from lib.custom_provider.comfyui.artifacts import expected_suffixes_text
 from lib.i18n import render_generation_input_error, render_message
 from lib.i18n.display_names import DisplayNames
+from lib.infra.app_failures import APP_FAILURE_ACTIONS
 
 # Backend capability rejections (``ImageCapabilityError`` / ``VideoCapabilityError`` /
 # ``ReferencePayloadFloorError``). Their ``.code`` is already an ``errors`` catalog key,
@@ -135,6 +136,8 @@ FAILURE_CODE_KEYS: dict[str, str] = {
     **{code: code for code in GENERATION_INPUT_FAILURE_CODES},
     **{code: code for code in VIDEO_REQUEST_FACTS_FAILURE_CODES},
     **{code: code for code in PROVIDER_ASSET_FAILURE_CODES},
+    # 应用自己抛出的失败（``lib.infra.app_failures``）：失败码即文案键。
+    **{code: code for code in APP_FAILURE_ACTIONS},
     "provider_unsupported_media": "task_fail_provider_unsupported_media",
     # 内置供应商的模型引用不在模型清单中（已改名或从未收录）：引用原样保留，由用户重新选择。
     "model_not_in_provider_catalog": "model_not_in_provider_catalog",
@@ -154,6 +157,10 @@ FAILURE_CODE_KEYS: dict[str, str] = {
     # Vertex 连线没有自己的凭证文件（或根本没有连线）：不拿 vertex_keys/ 里别的文件顶替，由用户重新上传。
     "vertex_credential_file_missing": "vertex_credential_file_missing",
     "vertex_connection_missing": "vertex_connection_missing",
+    # 连线缺 API Key 或 Access Key 与 Secret Key（``lib.backends.credential_errors``）：到连线中心补上，不换账号顶替。
+    "provider_api_key_missing": "provider_api_key_missing",
+    "kling_access_secret_missing": "kling_access_secret_missing",
+    "kling_api_key_only": "kling_api_key_only",
     # 项目在任务执行期间被删除：任务放弃落盘，见 lib.project.task_project_claim。
     "project_deleted_during_task": "task_fail_project_deleted_during_task",
     "restart_lost_image": "task_fail_restart_lost_image",
@@ -437,6 +444,11 @@ def render_failure(error_message: str | None, translate: Callable[..., str], nam
         nested_reason = params.get("reason")
         if isinstance(nested_reason, str):
             params = {**params, "reason": render_failure(nested_reason, translate, names)}
+    if code == "provider_poll_failed":
+        # 最后一次轮询错误本身可能是应用自己的失败（嵌套存成结构化编码），渲染时一并按请求语言展开
+        nested_error = params.get("error")
+        if isinstance(nested_error, str):
+            params = {**params, "error": render_failure(nested_error, translate, names)}
     if code in {"declarative_template_render_failed", "declarative_response_extract_failed"}:
         detail = params.get("detail")
         if _is_validation_message(detail):

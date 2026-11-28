@@ -148,9 +148,33 @@ _GENERATION_INPUT_LIST_CODES = frozenset(
 )
 
 
+#: 值是一串条目 ID 的参数名：存列表，渲染时按语言的列举分隔符连成一句话里的并列项。
+LIST_PARAMS = frozenset({"units"})
+#: 值是资产类型（``character`` 等）的参数名：渲染时换成该语言的类型名（``asset_type_<类型>`` 文案）。
+ASSET_KIND_PARAM = "asset_kind"
+
+
+def join_list_params(params: Mapping[str, Any], translate: Callable[..., str]) -> dict[str, Any]:
+    """返回按语言渲染前的参数副本：``LIST_PARAMS`` 的列表按 ``list_separator`` 连成文本，资产类型换成类型名。
+
+    其余参数原样保留；存库的参数仍是机器值，换算只发生在渲染时。
+    """
+    separator = translate("list_separator")
+    rendered = {
+        key: separator.join(str(item) for item in value)
+        if key in LIST_PARAMS and isinstance(value, list | tuple)
+        else value
+        for key, value in params.items()
+    }
+    kind = rendered.get(ASSET_KIND_PARAM)
+    if isinstance(kind, str) and f"asset_type_{kind}" in MESSAGES[DEFAULT_LOCALE]:
+        rendered[ASSET_KIND_PARAM] = translate(f"asset_type_{kind}")
+    return rendered
+
+
 def render_message(key: str, params: Mapping[str, Any], translate: Callable[..., str], names: DisplayNames) -> str:
     """按请求语言渲染一条带参数的失败文案，供应商与模型 ID 换成 ``names`` 里的显示名。"""
-    return translate(key, **names.apply(params))
+    return translate(key, **join_list_params(names.apply(params), translate))
 
 
 def render_generation_input_error(
@@ -160,7 +184,7 @@ def render_generation_input_error(
 
     Provider and model IDs in ``params`` render as display names from ``names``.
     """
-    params = names.apply(params)
+    params = join_list_params(names.apply(params), translate)
     gaps = params.get("gaps")
     if not isinstance(gaps, list):
         return translate(key, **params)

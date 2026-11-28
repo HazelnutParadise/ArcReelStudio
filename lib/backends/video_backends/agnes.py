@@ -52,6 +52,7 @@ from lib.backends.video_capabilities import entry_video_facts
 from lib.billing.metering import Usage
 from lib.catalog import query as catalog
 from lib.db.repositories.usage_repo import MAX_BILLED_DURATION_SECONDS
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import (
     DEFAULT_BACKOFF_SECONDS,
@@ -222,7 +223,7 @@ def _extract_task_id(body: dict, *, prefer_video_id: bool) -> str:
         if isinstance(value, str) and value:
             return value
     # 仅暴露字段名，不回显整串响应（可能含 prompt / 签名 URL 等敏感字段，与 _safe_body_for_log 同口径）。
-    raise RuntimeError(f"Agnes 视频提交返回体缺少 task_id（字段: {sorted(body)}）")
+    raise AppRuntimeError("provider_submit_no_task_id", vendor="Agnes", detail=f"fields={sorted(body)}")
 
 
 def _extract_duration_seconds(final: dict, queried: dict | None, fallback: int) -> int:
@@ -257,7 +258,7 @@ def _coerce_duration(value: object) -> int | None:
         return None
 
 
-def _failure_reason(state: dict) -> str | None:
+def _failure_reason(state: dict) -> AppRuntimeError | None:
     """失败终态（failed / error / cancelled / canceled）→ 错误描述；其余 → None。
 
     不止认 ``failed``：上游若以其他失败态收尾，仅认 completed/failed 会把它当「仍在进行」轮询到
@@ -267,7 +268,7 @@ def _failure_reason(state: dict) -> str | None:
         return None
     err = state.get("error")
     message = (err.get("message") or err.get("code") or "unknown") if isinstance(err, dict) else (err or "unknown")
-    return f"Agnes 视频生成失败: {message}"
+    return AppRuntimeError("provider_task_failed_plain", vendor="Agnes", reason=str(message))
 
 
 class AgnesVideoBackend(EntryBoundCapabilities, ProviderJobIdPersistenceMixin):
@@ -615,9 +616,9 @@ class AgnesVideoBackend(EntryBoundCapabilities, ProviderJobIdPersistenceMixin):
             video_url = _first_url_field(queried)
             if video_url is not None:
                 return video_url, queried
-            raise RuntimeError(f"Agnes 任务完成但 video_id 查询响应缺少成片 URL（字段: {sorted(queried)}）")
+            raise AppRuntimeError("provider_result_no_video", vendor="Agnes", detail=f"fields={sorted(queried)}")
 
-        raise RuntimeError(f"Agnes 任务完成但缺少成片 URL 与 video_id（字段: {sorted(final)}）")
+        raise AppRuntimeError("provider_result_no_video", vendor="Agnes", detail=f"fields={sorted(final)}")
 
     async def _poll_and_build(
         self,
