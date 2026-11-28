@@ -88,7 +88,7 @@ async def build_grok_launch(
     rules: str,
     resume_session_id: str | None,
     confirm: Confirmer | None = None,
-    sender: Callable[[], str | None] | None = None,
+    sender: Callable[[], tuple[str | None, ...]] | None = None,
 ) -> GrokLaunch:
     home = await asyncio.to_thread(_prepare_home, connection.provider, connection.id)
     specs, callers, arcreel_names = await build_session_tools(

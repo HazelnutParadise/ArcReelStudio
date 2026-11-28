@@ -30,7 +30,7 @@ def build_arcreel_mcp_server(
     data_root: Path,
     user_id: str = DEFAULT_USER_ID,
     confirm: Confirmer | None = None,
-    sender: Callable[[], str | None] | None = None,
+    sender: Callable[[], tuple[str | None, ...]] | None = None,
 ) -> McpSdkServerConfig:
     """以会话项目构建暴露全部 ArcReel 工具的 in-process MCP server；生成类工具等到批次终态再返回。
 

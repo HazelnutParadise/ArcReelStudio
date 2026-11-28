@@ -347,8 +347,9 @@ class ManagedSession:
     auth_source: AuthSource = "api_key"
     #: 跑这个会话的 Agent 引擎；新会话落库时写进 agent_sessions.engine
     engine: str = "claude"
-    #: 最近一条消息的发送者（账号 id）。工作台会话的工具每次调用都按他的权限执行（见 workspace_caller）
-    driver_id: str | None = None
+    #: 正在执行（或最近一轮）的发送者，一轮开始时定下；CLI 把后来的消息并入这一轮时追加。
+    #: 工作台会话的工具按他们的权限执行（见 workspace_caller），别人在这一轮进行中发来的消息不改变它
+    turn_senders: tuple[str | None, ...] = ()
     # 这段连接读到额度用完或认证失败：(读到过, 到期时间)；到期时间 None 表示要等重新配置。离开 running 时结算
     auth_failure: tuple[bool, float | None] = (False, None)
     # 本连接的用量计量：流内请求与 model_usage 的差分基线（docs/adr/0102）。
@@ -786,7 +787,7 @@ class SessionManager:
         stderr: Callable[[str], None] | None = None,
         session_id: str | None = None,
         confirm: Confirmer | None = None,
-        sender: Callable[[], str | None] | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> Any:
         """委派给 ``OptionsAssembler.build``——SessionManager 不再直接构建 options 与
         hook，仅调用装配器；凭证注入、prompt 装配、hook 工厂均由装配器持有。"""
@@ -816,7 +817,7 @@ class SessionManager:
         locale: str,
         stderr: Callable[[str], None] | None,
         confirm: Confirmer | None = None,
-        sender: Callable[[], str | None] | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> _SessionLaunch:
         """按引擎装配会话 client：Claude 走 SDK options，Codex 走 :meth:`OptionsAssembler.build_codex`。
 
@@ -1030,7 +1031,7 @@ class SessionManager:
                 locale=locale,
                 stderr=startup_stderr,
                 confirm=self._build_tool_confirmer(managed_ref),
-                sender=lambda: managed_ref[0].driver_id if managed_ref[0] is not None else None,
+                sender=lambda: managed_ref[0].turn_senders if managed_ref[0] is not None else (),
             )
         except AgentConnectionMissing:
             # 没有连线：一个进程都没起，原样交给路由层提示去设置
@@ -1059,7 +1060,7 @@ class SessionManager:
             agent_pricing=launch.agent_pricing,
             auth_source=launch.auth_source,
             engine=launch.engine,
-            driver_id=current_agent_driver(),
+            turn_senders=(current_agent_driver(),),
         )
         if user_entry is not None:
             managed.pending_initial_user_entry = {"entry": user_entry, "client_key": client_key}
@@ -1437,7 +1438,7 @@ class SessionManager:
                 locale=locale,
                 stderr=startup_stderr,
                 confirm=self._build_tool_confirmer(managed_ref),
-                sender=lambda: managed_ref[0].driver_id if managed_ref[0] is not None else None,
+                sender=lambda: managed_ref[0].turn_senders if managed_ref[0] is not None else (),
             )
         except AgentConnectionMissing:
             # 没有连线：一个进程都没起，原样交给路由层提示去设置
@@ -1539,8 +1540,6 @@ class SessionManager:
 
         managed = await self.get_or_connect(session_id, meta=meta, locale=locale, resumable=resumable)
         managed.last_activity = time.monotonic()
-        # 这条消息的发送者成为工作台工具此后按其权限执行的人（会话路由在受理前设定）
-        managed.driver_id = current_agent_driver() or managed.driver_id
 
         # 查重、登记、投递与失败回滚共用一个临界区；重试只认领已完成投递的消息。
         async with managed.send_lock:
@@ -1553,7 +1552,14 @@ class SessionManager:
                 user_entry = build_user_entry(
                     [{"type": "text", "text": content}] if isinstance(content, str) else content
                 )
-            queued = QueuedMessage(entry=user_entry, cli_uuid=str(uuid4()), content=content, client_key=client_key)
+            queued = QueuedMessage(
+                entry=user_entry,
+                cli_uuid=str(uuid4()),
+                content=content,
+                client_key=client_key,
+                # 会话路由在受理前设定发送者；消息被接纳、开始一轮时才成为这一轮的发送者
+                sender_id=current_agent_driver(),
+            )
             managed.queued_messages.append(queued)
             if client_key is not None:
                 managed.sent_client_keys[client_key] = queued.id
@@ -1654,6 +1660,10 @@ class SessionManager:
         if lifecycle.state == "started":
             # 用量按轮次记账：送入时它可能还排在进行中的轮次之后，被接纳时才计入本轮的 prompt
             text = _content_text(queued.entry.get("content", []))
+            # 一轮的发送者在它开始时定下；并入进行中的一轮的消息让这一轮同时代表它的发送者（权限取交集）
+            managed.turn_senders = (
+                (queued.sender_id,) if managed.turn_usage_recorded else (*managed.turn_senders, queued.sender_id)
+            )
             managed.last_user_prompt = text if managed.turn_usage_recorded else f"{managed.last_user_prompt}\n{text}"
             managed.turn_usage_recorded = False
             if managed.entry_pipeline is not None:
@@ -1832,7 +1842,6 @@ class SessionManager:
         queued = managed.find_queued_message(message_id=message_id) if managed is not None else None
         if managed is None or queued is None:
             raise QueuedMessageNotFoundError(f"queued message {message_id} not found in session {session_id}")
-        managed.driver_id = current_agent_driver() or managed.driver_id
         if queued.state != "unsent":
             return queued
         if managed.actor_exited:
@@ -1840,7 +1849,6 @@ class SessionManager:
             managed = await self.get_or_connect(session_id, meta=meta, locale=locale)
             if managed.find_queued_message(message_id=message_id) is not queued or queued.state != "unsent":
                 raise QueuedMessageNotFoundError(f"queued message {message_id} not found in session {session_id}")
-        managed.driver_id = current_agent_driver() or managed.driver_id
 
         def _back_to_unsent(failed: QueuedMessage) -> None:
             failed.state = "unsent"

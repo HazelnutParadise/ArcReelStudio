@@ -73,6 +73,8 @@ class QueuedMessage:
     content: str | list[dict[str, Any]] = ""
     """送入 CLI 的消息内容。「未发送」消息重发、立即发送或被 CLI 丢弃后重排时，原样再送一次。"""
     client_key: str | None = None
+    #: 发送这条消息的账号；它被接纳、开始一轮时成为这一轮的发送者（工作台工具按他的权限执行）
+    sender_id: str | None = None
     state: QueuedMessageState = "queued"
     withdrawal: WithdrawalIntent | Literal["send_now"] | None = None
     """用户要求撤回时的意图，``send_now`` 是立即发送：撤回后以 ``now`` 优先级重新送入。CLI 答复撤回失败后

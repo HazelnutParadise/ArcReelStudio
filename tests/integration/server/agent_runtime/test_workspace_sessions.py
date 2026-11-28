@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -19,8 +20,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lib import PROJECT_ROOT
 from lib.backends.subscription_shared import PROVIDER_CHATGPT_SUBSCRIPTION, PROVIDER_GROK_SUBSCRIPTION
+from lib.db import async_session_factory
 from lib.db.base import DEFAULT_USER_ID
 from lib.db.repositories.credential_repository import CredentialRepository
+from lib.db.repositories.project_grant_repo import ProjectGrantRepository
+from lib.db.repositories.user_repo import UserRepository
 from lib.infra.data_root_layout import DataRootLayout
 from lib.project.project_manager import ProjectManager
 from server.agent_runtime import session_tool_endpoint
@@ -34,9 +38,9 @@ from server.agent_runtime.session_store import SessionMetaStore
 from server.agent_runtime.session_tool_endpoint import SessionTools, session_tool_registry
 from server.agent_toolset.declaration import ToolDeclaration
 from server.agent_toolset.toolset import AGENT_TOOLSET, WORKSPACE_TOOLSET
-from server.services.project_access import set_agent_driver
+from server.services.project_access import current_agent_driver, set_agent_driver
 from server.tool_runtime import ConfirmationRequest
-from tests.fakes import FakeSDKClient, result_frame, system_frame, use_sdk_client
+from tests.fakes import FakeSDKClient, command_lifecycle_frame, result_frame, system_frame, use_sdk_client
 
 WORKSPACE_TOOL_NAMES = sorted(declaration.name for declaration in WORKSPACE_TOOLSET)
 PROJECT_TOOL_NAMES = {declaration.name for declaration in AGENT_TOOLSET if isinstance(declaration, ToolDeclaration)}
@@ -121,6 +125,10 @@ async def _listed_tools(options: ClaudeAgentOptions) -> list[str]:
 async def _call(options: ClaudeAgentOptions, name: str, arguments: dict[str, Any]) -> types.CallToolResult:
     async with Client(_arcreel_server(options)) as client:
         return await client.call_tool(name, arguments)
+
+
+def _listed(payload: dict[str, Any]) -> list[str]:
+    return [project["name"] for project in payload["projects"]]
 
 
 def _payload(result: types.CallToolResult) -> dict[str, Any]:
@@ -324,7 +332,7 @@ async def test_codex_and_grok_workspace_tools_ask_the_same_confirmation_channel(
         user_id=DEFAULT_USER_ID,
         policy=workspace_manager.access_policy,
         confirm=refuse,
-        sender=lambda: DEFAULT_USER_ID,
+        sender=lambda: (DEFAULT_USER_ID,),
     )
 
     result = await callers["delete_project"]("delete_project", {"project_name": "demo"})
@@ -369,7 +377,7 @@ async def test_a_grok_tool_call_dropped_by_the_client_is_never_executed_after_ap
         user_id=DEFAULT_USER_ID,
         policy=workspace_manager.access_policy,
         confirm=confirm,
-        sender=lambda: DEFAULT_USER_ID,
+        sender=lambda: (DEFAULT_USER_ID,),
     )
     token = session_tool_registry.register(SessionTools(specs=specs, callers=callers))
     app = FastAPI()
@@ -492,19 +500,85 @@ async def test_workspace_usage_is_recorded_under_the_workspace_key(
     assert [call["project_name"] for call in recorded] == [WORKSPACE_USAGE_PROJECT]
 
 
-async def test_the_latest_sender_drives_the_workspace_tools(
-    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions]
+async def _member_with_view(project_name: str) -> str:
+    async with async_session_factory() as session, session.begin():
+        user = await UserRepository(session).create(
+            username=f"ws-{uuid.uuid4().hex[:8]}", password_hash="x", role="member"
+        )
+        await ProjectGrantRepository(session).set_project_grant(
+            user_id=user.id, project_name=project_name, permission="view"
+        )
+        return user.id
+
+
+@pytest.mark.parametrize("merged", [False, True], ids=["next_turn", "merged_into_turn"])
+async def test_a_turn_keeps_the_permissions_of_its_own_sender(
+    workspace_manager: SessionManager, monkeypatch: pytest.MonkeyPatch, merged: bool
 ) -> None:
-    """工作台工具按最近一条消息的发送者执行：会话开始者之后换人发言，记下的发送者随之更新。"""
-    set_agent_driver(DEFAULT_USER_ID)
-    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "想个题材")
+    """管理员的一轮还在跑时成员发来消息：这一轮的工具仍按管理员执行；成员的消息开始下一轮后才按成员执行。
+
+    CLI 把成员的消息并入管理员这一轮时，这一轮同时代表两人，权限取交集（只剩成员能看的项目）。
+    """
+    member = await _member_with_view("demo")
+    client = FakeSDKClient(frames=[system_frame("init", session_id="sdk-race", uuid="init-race")])
+    seen: list[ClaudeAgentOptions] = []
+
+    def sdk_client(options: ClaudeAgentOptions) -> FakeSDKClient:
+        seen.append(options)
+        return client
+
+    use_sdk_client(monkeypatch, sdk_client)
+    set_agent_driver(DEFAULT_USER_ID)  # 管理员开始这一轮
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "列出项目")
     try:
-        await _until_idle(workspace_manager, session_id)
-        assert workspace_manager.sessions[session_id].driver_id == DEFAULT_USER_ID
+        set_agent_driver(member)  # 管理员这一轮还没结束，成员发来消息
+        await workspace_manager.send_message(session_id, "我也看看")
 
-        set_agent_driver("another-member")
-        await workspace_manager.send_message(session_id, "换我来说")
-
-        assert workspace_manager.sessions[session_id].driver_id == "another-member"
+        during = _listed(_payload(await _call(seen[0], "list_projects", {})))
+        if not merged:
+            client.push_frame(result_frame(session_id="sdk-race", uuid="r-admin"))
+        client.push_frame(command_lifecycle_frame(client.sent_messages[-1]["uuid"], "started", session_id="sdk-race"))
+        managed = workspace_manager.sessions[session_id]
+        for _ in range(250):
+            if member in managed.turn_senders:
+                break
+            await asyncio.sleep(0.02)
+        after = _listed(_payload(await _call(seen[0], "list_projects", {})))
+        created = _payload(await _call(seen[0], "create_series", {"name": f"系列-{uuid.uuid4().hex[:6]}"}))
     finally:
         await workspace_manager.close_session(session_id)
+
+    assert during == ["demo", "other"]
+    assert after == ["demo"]
+    assert created["problem"]["code"] == "series_edit_forbidden"
+
+
+async def test_an_unknown_sender_reads_nothing_and_writes_nothing(
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], workspace_projects: ProjectManager
+) -> None:
+    """发送者不明的一轮（没有会话路由设定的发送者）：读取看不到项目，写入工具一律拒绝，包括建立项目。"""
+    # 没有经过会话路由，没有设定发送者
+    assert current_agent_driver() is None
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "自主开启的一轮")
+    try:
+        await _until_idle(workspace_manager, session_id)
+        options = sdk_options[0]
+        listed = _payload(await _call(options, "list_projects", {}))
+        series = _payload(await _call(options, "list_series", {}))
+        writes = {
+            name: _payload(await _call(options, name, arguments))["problem"]["code"]
+            for name, arguments in (
+                ("create_project", {"name": "ghost"}),
+                ("update_project_card", {"project_name": "demo", "title": "x"}),
+                ("delete_project", {"project_name": "demo"}),
+                ("create_series", {"name": "幽灵"}),
+            )
+        }
+    finally:
+        await workspace_manager.close_session(session_id)
+
+    assert listed == {"projects": []}
+    assert all(item["project_names"] == [] for item in series["series"])
+    assert set(writes.values()) == {"sender_unknown"}
+    assert not workspace_projects.project_exists("ghost")
+    assert workspace_projects.project_exists("demo")

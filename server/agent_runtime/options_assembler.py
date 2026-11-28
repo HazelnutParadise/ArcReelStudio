@@ -400,7 +400,7 @@ class OptionsAssembler:
         resume_thread_id: str | None = None,
         locale: str = DEFAULT_LOCALE,
         confirm: Confirmer | None = None,
-        sender: Callable[[], str | None] | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> Any:
         """Codex 引擎会话的启动参数（:class:`server.agent_runtime.codex_engine.CodexLaunch`）：与 :meth:`build` 共用
         访问规则、系统提示附加段、项目目录与用户。"""
@@ -436,7 +436,7 @@ class OptionsAssembler:
         resume_session_id: str | None = None,
         locale: str = DEFAULT_LOCALE,
         confirm: Confirmer | None = None,
-        sender: Callable[[], str | None] | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> Any:
         """Grok 引擎会话的启动参数（:class:`server.agent_runtime.grok_engine.GrokLaunch`）：与 :meth:`build` 共用访问规则、
         系统提示附加段（交给 Grok 的 ``--rules``）、项目目录与用户。"""
@@ -474,7 +474,7 @@ class OptionsAssembler:
         stderr: Callable[[str], None] | None = None,
         session_id: str | None = None,
         confirm: Confirmer | None = None,
-        sender: Callable[[], str | None] | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> Any:
         """Build ClaudeAgentOptions for a session.
 

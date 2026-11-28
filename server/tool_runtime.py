@@ -311,6 +311,8 @@ class CallerContext:
     #: 危险操作的用户确认：内嵌 Agent 会话经对话界面的确认卡片取得答复；没有确认通道的宿主为 None，
     #: 需要确认的工具此时拒绝执行。
     confirm: Confirmer | None = None
+    #: 工作台会话这一轮的发送者不明：写入类的无 scope 工具一律拒绝，读取类看不到任何项目（访问范围为空）
+    sender_unknown: bool = False
 
     def waiting_with(self, **options: Any) -> CallerContext:
         """给等待器绑定额外选项（如 ``on_enqueued`` / ``stop_on_failure``）；没有等待器时原样返回。"""

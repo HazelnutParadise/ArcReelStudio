@@ -60,7 +60,7 @@ class _ClaudeTools:
             project_name=WORKSPACE_SCOPE,
             data_root=member_projects.data_root,
             confirm=_approve,
-            sender=lambda: self.sender,
+            sender=lambda: (self.sender,),
         )["instance"]
 
     async def call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -83,7 +83,7 @@ async def _codex_tools(member_projects: ProjectManager, sender: str | None):
             project_root=root, data_root=member_projects.data_root, agent_profile_root=root / "profile"
         ),
         confirm=_approve,
-        sender=lambda: sender,
+        sender=lambda: (sender,),
     )
 
     async def call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -149,7 +149,7 @@ async def test_full_access_roles_manage_projects_and_series(member_projects: Pro
     assert deleted["deleted_series"]["executed"] is True
 
 
-async def test_each_call_runs_as_the_current_sender(member_projects: ProjectManager) -> None:
+async def test_each_call_runs_as_the_turns_sender(member_projects: ProjectManager) -> None:
     """同一个会话的工具：发送者换人后，下一次调用就按新的发送者；发送者不明时什么都看不到。"""
     tools = _ClaudeTools(member_projects)
     member = await _account("member", {"alpha": "view"})
@@ -161,8 +161,11 @@ async def test_each_call_runs_as_the_current_sender(member_projects: ProjectMana
     as_admin = _listed(await tools.call("list_projects", {}))
     tools.sender = None
     as_nobody = _listed(await tools.call("list_projects", {}))
+    nobody_creates = await tools.call("create_project", {"name": "ghost"})
 
     assert (as_member, as_admin, as_nobody) == (["alpha"], ["alpha", "beta"], [])
+    assert _problem(nobody_creates) == "sender_unknown"
+    assert not member_projects.project_exists("ghost")
 
 
 async def test_codex_and_grok_tools_apply_the_same_rules(member_projects: ProjectManager) -> None:

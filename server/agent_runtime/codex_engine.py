@@ -89,7 +89,7 @@ async def build_codex_launch(
     developer_instructions: str,
     resume_thread_id: str | None,
     confirm: Confirmer | None = None,
-    sender: Callable[[], str | None] | None = None,
+    sender: Callable[[], tuple[str | None, ...]] | None = None,
 ) -> CodexLaunch:
     """一个 Codex 会话的启动参数。ChatGPT 订阅用登录时存下的 CODEX_HOME；OpenAI API Key 连线用自己的持久 CODEX_HOME
     （恢复会话要读回 Codex 的对话纪录）并以 apiKey 登入。"""
@@ -133,7 +133,7 @@ async def build_session_tools(
     user_id: str,
     policy: AgentAccessPolicy,
     confirm: Confirmer | None = None,
-    sender: Callable[[], str | None] | None = None,
+    sender: Callable[[], tuple[str | None, ...]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Callable[[str, Any], Awaitable[dict[str, Any]]]], frozenset[str]]:
     """一个会话的工具（Codex 与 Grok 引擎共用）：工具描述、名字 → 执行函数、ArcReel 工具名（其余是档案工具）。"""
     arcreel = await asyncio.to_thread(

@@ -73,6 +73,7 @@ LIST_SERIES = UnscopedToolDeclaration(
     request_model=NoArguments,
     domain_key="series",
     handler=list_series,
+    read_only=True,
 )
 
 GET_SERIES = UnscopedToolDeclaration(
@@ -81,6 +82,7 @@ GET_SERIES = UnscopedToolDeclaration(
     request_model=SeriesIdRequest,
     domain_key="series",
     handler=get_series,
+    read_only=True,
 )
 
 CREATE_SERIES = UnscopedToolDeclaration(

@@ -24,7 +24,7 @@ def build_arcreel_codex_tools(
     data_root: Path,
     user_id: str = DEFAULT_USER_ID,
     confirm: Confirmer | None = None,
-    sender: Callable[[], str | None] | None = None,
+    sender: Callable[[], tuple[str | None, ...]] | None = None,
 ) -> CodexDynamicTools:
     """工作台作用域时只给工作台工具集，没有会话项目。"""
     workspace = is_workspace_scope(project_name)
