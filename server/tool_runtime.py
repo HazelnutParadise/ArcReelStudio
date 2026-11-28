@@ -13,7 +13,7 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Awaitable, Callable, Generator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Generator, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, is_dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, Generic, Literal, Self, TypeVar
@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from lib.access.project_access import ProjectAccess, ProjectPermission, grant_project_creator
 from lib.agent.profile_manifest import ContentMode
 from lib.artifacts.artifact_activation import ArtifactCurrencyResolver, active_artifact_currency_resolver
 from lib.backends.text_backends.base import TextOutputTruncatedError
@@ -276,12 +277,33 @@ class CallerContext:
     user_id: str
     source: Literal["embedded", "mcp", "webui"]
     batch_waiter: BatchWaiter | None = None
+    #: 调用方对项目的访问范围（Spec #43）。``None`` 表示宿主已在入口确认过权限（Web 路由挂着项目权限依赖）；
+    #: 内嵌 Agent、远程 MCP 与工作台 Agent 一律给出，由 :func:`caller_project_permission` 统一判断。
+    access: ProjectAccess | None = None
+    #: 发起调用的账号（远程 MCP 是 API Key 的持有者）；新项目的建立者授权记在它名下，缺省同 ``user_id``。
+    #: ``user_id`` 另有任务队列归属的用途（远程调用固定记在 default 名下），两者因此分开。
+    account_id: str | None = None
 
     def waiting_with(self, **options: Any) -> CallerContext:
         """给等待器绑定额外选项（如 ``on_enqueued`` / ``stop_on_failure``）；没有等待器时原样返回。"""
         if self.batch_waiter is None:
             return self
         return replace(self, batch_waiter=functools.partial(self.batch_waiter, **options))
+
+
+def caller_project_permission(caller: CallerContext, project_name: str) -> ProjectPermission | None:
+    """调用方对项目的权限；没有访问范围（宿主已在入口检查）时视为 ``edit``。"""
+    if caller.access is None:
+        return "edit"
+    return caller.access.permission(project_name)
+
+
+def caller_visible_projects(caller: CallerContext, project_names: Iterable[str]) -> list[str]:
+    """按原顺序保留调用方看得到的项目名：``list_projects`` 与工作台 Agent 的无 scope 工具共用这一个过滤。"""
+    names = list(project_names)
+    if caller.access is None:
+        return names
+    return caller.access.visible(names)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1771,7 +1793,7 @@ async def list_projects(
 ) -> ToolOutcome[list[dict[str, Any]]]:
     def _list() -> list[dict[str, Any]]:
         result = []
-        for name in sorted(services.projects.list_projects()):
+        for name in caller_visible_projects(_caller, sorted(services.projects.list_projects())):
             try:
                 project = services.projects.load_project(name)
             except FileNotFoundError, ValueError:
@@ -1844,13 +1866,21 @@ async def create_project(
         return {"name": name, "project": project}
 
     try:
-        return ToolOutcome(value=await _run_sync_transaction(_create))
+        created = await _run_sync_transaction(_create)
     except FileExistsError as exc:
         return ToolOutcome(problem=ToolProblem("project_exists", str(exc)))
     except ValueError as exc:
         return ToolOutcome(problem=ToolProblem("invalid_request", str(exc)))
     except Exception as exc:
         return ToolOutcome(problem=ToolProblem("internal_error", f"create_project 失败: {exc}"))
+    # 建立者获得 edit（Spec #43）；记不上授权时项目已建好，由管理员补授权
+    try:
+        await grant_project_creator(
+            services.sessions, user_id=_caller.account_id or _caller.user_id, project_name=created["name"]
+        )
+    except Exception as exc:
+        return ToolOutcome(problem=ToolProblem("internal_error", f"create_project 建立者授权失败: {exc}"))
+    return ToolOutcome(value=created)
 
 
 class SourceReplacement(BaseModel):

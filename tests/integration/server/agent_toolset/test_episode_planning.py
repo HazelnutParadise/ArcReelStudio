@@ -288,7 +288,10 @@ async def test_remote_plan_episodes_returns_the_generation_batch_handle(tmp_path
         queue=queue,
     )
     tool = remote_tool(
-        PLAN_EPISODES, projects=projects, services=services, caller=lambda: CallerContext(user_id="u1", source="mcp")
+        PLAN_EPISODES,
+        projects=projects,
+        services=services,
+        caller=_fixed_caller(CallerContext(user_id="u1", source="mcp")),
     )
 
     result = await tool.run({"project": "demo"}, None)
@@ -429,3 +432,12 @@ async def test_reset_episode_planning_rejects_bad_arguments_before_resetting(
     assert outcome.problem.params is not None
     assert outcome.problem.params["errors"][0]["loc"][0] == field
     assert captured == {}
+
+
+def _fixed_caller(caller):
+    """远程 adapter 的 caller 按请求解析（读 API Key 持有者的权限）；这里固定成同一个调用方。"""
+
+    async def resolve(_services):
+        return caller
+
+    return resolve

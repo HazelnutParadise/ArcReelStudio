@@ -1309,7 +1309,7 @@ async def _remote(services: Services, name: str, arguments: dict[str, Any]) -> t
         _agent_tool(name),
         projects=services.projects,
         services=services,
-        caller=lambda: CallerContext(user_id="default", source="mcp"),
+        caller=_fixed_caller(CallerContext(user_id="default", source="mcp")),
     )
     result = await tool.run({"project": "demo", **arguments}, None)
     assert isinstance(result, types.CallToolResult)
@@ -1465,3 +1465,12 @@ _LOCAL_FAILURES_CONTRACT = (
 
 def test_local_failure_codes_match_the_frontend_contract():
     assert sorted(ingest.LOCAL_FAILURE_CODES) == json.loads(_LOCAL_FAILURES_CONTRACT.read_text(encoding="utf-8"))
+
+
+def _fixed_caller(caller):
+    """远程 adapter 的 caller 按请求解析（读 API Key 持有者的权限）；这里固定成同一个调用方。"""
+
+    async def resolve(_services):
+        return caller
+
+    return resolve

@@ -60,6 +60,7 @@ LIST_PROVIDER_LIBRARY_ASSETS = ToolDeclaration(
     ),
     request_model=ListProviderLibraryAssetsRequest,
     migration=Exempt("只读供应商素材库，不读写项目数据。"),
+    read_only=True,
     domain_key="provider_library_assets",
     handler=list_provider_library_assets,
 )

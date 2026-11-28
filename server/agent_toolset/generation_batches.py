@@ -14,6 +14,7 @@ GET_GENERATION_BATCH = ToolDeclaration(
     ),
     request_model=GenerationBatchToolRequest,
     migration=Exempt("只读：批次状态存于任务队列而非项目产物；迁移失败前已提交的批次仍须可查询。"),
+    read_only=True,
     domain_key="generation_batch",
     handler=get_generation_batch,
 )
