@@ -94,7 +94,7 @@ from lib.workflow.workflow_state import (
 )
 from server.auth import CurrentUser, create_download_token, reject_embedded_agent, verify_download_token
 from server.dependencies import require_project_migration_ok
-from server.i18n import DisplayNamesCatalog, Locale, Translator
+from server.i18n import DisplayNamesCatalog, Locale, Translator, describe_error
 from server.routers._coalesce import RequestCoalescer
 from server.routers._episode_source_errors import episode_source_http_error
 from server.routers._script_edits import (
@@ -1720,7 +1720,7 @@ async def update_episode(name: str, episode: int, req: UpdateEpisodeRequest, _t:
                     raise HTTPException(status_code=409, detail=_t("ref_script_rebound")) from exc
                 except ValueError as exc:
                     raise HTTPException(
-                        status_code=422, detail=_t("script_validation_failed", details=str(exc))
+                        status_code=422, detail=_t("script_validation_failed", details=describe_error(exc, _t))
                     ) from exc
 
             # 返回刚写入的值（前端保存后整体 refreshProject，不强依赖此返回）。

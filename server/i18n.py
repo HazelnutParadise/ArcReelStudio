@@ -19,6 +19,7 @@ from lib.db.repositories.display_names import build_display_names, load_display_
 from lib.i18n import DEFAULT_LOCALE, SUPPORTED_LOCALES, _, join_list_params
 from lib.i18n.display_names import DisplayNames
 from lib.infra.api_errors import ApiError
+from lib.infra.app_failures import AppFailure
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +71,9 @@ def describe_error(exc: BaseException, translate: Callable[..., str], names: Dis
     ``str(exc)`` 对 ``ApiError`` 只给默认语言，直接插进译文会在 en、zh-TW 等界面混进简体中文。
     ``names`` 给出时，参数里的供应商与模型 ID 换成显示名。
     """
+    if isinstance(exc, AppFailure):
+        params = names.apply(exc.params) if names is not None else dict(exc.params)
+        return exc.describe(translate, join_list_params(params, translate))
     if isinstance(exc, ApiError):
         params = names.apply(exc.params) if names is not None else dict(exc.params)
         return translate(exc.key, **join_list_params(params, translate))

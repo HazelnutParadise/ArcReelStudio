@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable, Mapping
 from typing import Any, Literal
 
 from lib.i18n import _
@@ -76,11 +77,19 @@ class AppFailure(ApiError):
         super().__init__(key, status_code=422, **params)
 
     def __str__(self) -> str:
-        params: dict[str, Any] = dict(self.params)
-        nested = params.get("error")
+        return self.describe(_)
+
+    def describe(self, translate: Callable[..., str], params: Mapping[str, Any] | None = None) -> str:
+        """按 ``translate`` 的语言渲染本失败；参数里嵌套的结构化失败（轮询失败的最后错误）一并展开。
+
+        ``params`` 给出时替代 ``self.params``（调用方先把供应商 ID 换成显示名等）。解码嵌套失败的逻辑只在这里，
+        ``__str__`` 与 ``server.i18n.describe_error`` 共用。
+        """
+        rendered: dict[str, Any] = dict(self.params if params is None else params)
+        nested = rendered.get("error")
         if isinstance(nested, str) and (parsed := _decode(nested)) is not None:
-            params["error"] = _(parsed[0], **parsed[1])
-        return _(self.key, **params)
+            rendered["error"] = translate(parsed[0], **parsed[1])
+        return translate(self.key, **rendered)
 
     def encoded(self) -> str:
         """存成任务失败的结构化编码（``[code] {params}``），嵌进别的失败的参数里，由读侧按请求语言展开。

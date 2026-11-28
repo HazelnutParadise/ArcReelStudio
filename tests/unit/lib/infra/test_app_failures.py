@@ -158,3 +158,17 @@ def test_encoded_matches_the_task_failure_encoding():
 
     assert exc.encoded() == encode_failure("provider_poll_failed", prefix="Kling ", count=3, error="boom")
     assert plain.encoded() == encode_failure("provider_wait_timeout", vendor="Kling")
+
+
+@pytest.mark.parametrize(("locale", "expected"), [("en", "has no usable audio"), ("zh-TW", "沒有可用的音訊")])
+def test_describe_error_expands_a_nested_failure_like_the_other_renderers(locale, expected):
+    from server.i18n import describe_error
+
+    nested = AppRuntimeError("provider_result_no_audio", vendor="DashScope")
+    exc = AppRuntimeError("provider_poll_failed", prefix="DashScope ", count=10, error=nested.encoded())
+
+    described = describe_error(exc, lambda key, **params: _(key, locale=locale, **params))
+
+    assert expected in described
+    assert "[provider_result_no_audio]" not in described
+    assert described.count("DashScope") == 2
