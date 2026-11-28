@@ -1075,6 +1075,7 @@ class TaskRepository(BaseRepository):
         source: str | None = None,
         page: int = 1,
         page_size: int = 50,
+        project_names: Collection[str] | None = None,
     ) -> dict[str, Any]:
         page = max(1, page)
         page_size = max(1, min(500, page_size))
@@ -1083,6 +1084,9 @@ class TaskRepository(BaseRepository):
         filters = []
         if project_name:
             filters.append(Task.project_name == project_name)
+        if project_names is not None:
+            # 只看这些项目的任务（成员权限，Spec #43）；空集合表示一个都看不到
+            filters.append(Task.project_name.in_(list(project_names)))
         if status:
             filters.append(Task.status == status)
         if task_type:
@@ -1131,10 +1135,14 @@ class TaskRepository(BaseRepository):
         for task_id, model in (await self.session.execute(stmt)).all():
             running[task_id]["model"] = model
 
-    async def get_stats(self, *, project_name: str | None = None) -> dict[str, int]:
+    async def get_stats(
+        self, *, project_name: str | None = None, project_names: Collection[str] | None = None
+    ) -> dict[str, int]:
         filters = []
         if project_name:
             filters.append(Task.project_name == project_name)
+        if project_names is not None:
+            filters.append(Task.project_name.in_(list(project_names)))
 
         # Group by status
         stmt = select(Task.status, func.count().label("cnt")).where(*filters).group_by(Task.status)

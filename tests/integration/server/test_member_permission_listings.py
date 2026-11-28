@@ -1,0 +1,230 @@
+"""按项目汇总的列表与统计只显示有权限的项目（Spec #43 / #46）。
+
+只被授权项目 A 的成员，在任务、用量、已删除项目与系列列表里都看不到项目 B 的名称与内容；
+按 id 直取项目 B 的任务、用量记录、用量会话时与不存在同形。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import uuid
+from datetime import UTC, datetime
+from unittest.mock import patch
+from urllib.parse import quote
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+import server.auth as auth_module
+from lib.db.models.api_call import ApiCall
+from lib.db.models.task import Task
+from lib.db.repositories.project_grant_repo import ProjectGrantRepository
+from lib.db.repositories.series_repo import SeriesRepository
+from lib.project.project_manager import get_project_manager
+from server.services import accounts
+
+
+async def _with_session(work):
+    engine = create_async_engine(os.environ["DATABASE_URL"])
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session, session.begin():
+            return await work(session)
+    finally:
+        await engine.dispose()
+
+
+def _run(work):
+    return asyncio.run(_with_session(work))
+
+
+@pytest.fixture(scope="module", autouse=True)
+def auth_env():
+    auth_module._cached_token_secret = None
+    with patch.dict(
+        os.environ,
+        {"AUTH_ENABLED": "true", "AUTH_TOKEN_SECRET": "test-member-listing-secret-key-at-least-32-bytes"},
+    ):
+        yield
+    auth_module._cached_token_secret = None
+
+
+@pytest.fixture(scope="module")
+def client():
+    from server.app import app
+
+    return TestClient(app, raise_server_exceptions=False)
+
+
+@pytest.fixture
+def world():
+    """两个项目 A、B 各有一个任务与一笔 Agent 用量；成员只被授权 A（view），编辑者能看全部。"""
+    suffix = uuid.uuid4().hex[:8]
+    project_a, project_b = f"list-a-{suffix}", f"list-b-{suffix}"
+    manager = get_project_manager()
+    for name in (project_a, project_b):
+        manager.create_project(name, content_mode="narration")
+        manager.create_project_metadata(name, f"Title {name}", "", "narration")
+    now = datetime.now(UTC)
+    task_ids = {project_a: f"task-a-{suffix}", project_b: f"task-b-{suffix}"}
+    sessions = {project_a: f"sess-a-{suffix}", project_b: f"sess-b-{suffix}"}
+
+    async def seed(session):
+        member = await accounts.create_account(
+            session, username=f"lister-{suffix}", password="listing-pass-123", role="member"
+        )
+        editor = await accounts.create_account(
+            session, username=f"editor-{suffix}", password="listing-pass-123", role="editor_all"
+        )
+        await ProjectGrantRepository(session).set_project_grant(
+            user_id=member.id, project_name=project_a, permission="view"
+        )
+        record_ids = {}
+        for name in (project_a, project_b):
+            session.add(
+                Task(
+                    task_id=task_ids[name],
+                    project_name=name,
+                    task_type="storyboard",
+                    media_type="image",
+                    resource_id="E1S01",
+                    status="succeeded",
+                    source="webui",
+                    queued_at=now,
+                    updated_at=now,
+                )
+            )
+            call = ApiCall(
+                project_name=name,
+                call_type="text",
+                model="m",
+                provider="anthropic",
+                status="success",
+                purpose="assistant_session",
+                session_id=sessions[name],
+                started_at=now,
+            )
+            session.add(call)
+            await session.flush()
+            record_ids[name] = call.id
+        series = await SeriesRepository(session).create(name=f"Series {suffix}")
+        await SeriesRepository(session).set_project(series.id, project_a)
+        await SeriesRepository(session).set_project(series.id, project_b)
+        return member, editor, record_ids, series.id
+
+    member, editor, record_ids, series_id = _run(seed)
+    return {
+        "a": project_a,
+        "b": project_b,
+        "member": auth_module.create_token(member.username, user_id=member.id, token_version=0),
+        "editor": auth_module.create_token(editor.username, user_id=editor.id, token_version=0),
+        "tasks": task_ids,
+        "sessions": sessions,
+        "records": record_ids,
+        "series_id": series_id,
+    }
+
+
+def _get(client, path, token, **params):
+    return client.get(path, params=params, headers={"Authorization": f"Bearer {token}"})
+
+
+def test_task_list_and_stats_hide_unpermitted_projects(client, world):
+    member_tasks = _get(client, "/api/v1/tasks", world["member"], page_size=500).json()["items"]
+    projects = {task["project_name"] for task in member_tasks}
+    assert world["a"] in projects
+    assert world["b"] not in projects
+    # 直接点名项目 B 也只得到空结果
+    assert _get(client, "/api/v1/tasks", world["member"], project_name=world["b"]).json()["items"] == []
+    assert _get(client, "/api/v1/tasks/stats", world["member"], project_name=world["b"]).json()["stats"]["total"] == 0
+    assert _get(client, "/api/v1/tasks/stats", world["member"], project_name=world["a"]).json()["stats"]["total"] == 1
+
+    editor_projects = {
+        t["project_name"] for t in _get(client, "/api/v1/tasks", world["editor"], page_size=500).json()["items"]
+    }
+    assert {world["a"], world["b"]} <= editor_projects
+
+
+def test_task_by_id_of_unpermitted_project_looks_missing(client, world):
+    assert _get(client, f"/api/v1/tasks/{world['tasks'][world['a']]}", world["member"]).status_code == 200
+    assert _get(client, f"/api/v1/tasks/{world['tasks'][world['b']]}", world["member"]).status_code == 404
+    headers = {"Authorization": f"Bearer {world['member']}"}
+    # 只有 view 的项目也不能取消它的任务
+    assert client.post(f"/api/v1/tasks/{world['tasks'][world['a']]}/cancel", headers=headers).status_code == 400
+    assert client.post(f"/api/v1/tasks/{world['tasks'][world['b']]}/cancel", headers=headers).status_code == 400
+
+
+def test_usage_records_sessions_and_summary_hide_unpermitted_projects(client, world):
+    for view in ("generation", "agent"):
+        items = _get(client, "/api/v1/usage/records", world["member"], view=view, limit=200).json()["items"]
+        assert world["b"] not in {item["project_name"] for item in items}
+    sessions = _get(client, "/api/v1/usage/sessions", world["member"], limit=200).json()["items"]
+    session_projects = {item["project_name"] for item in sessions}
+    assert world["a"] in session_projects
+    assert world["b"] not in session_projects
+
+    summary = _get(client, "/api/v1/usage/summary", world["member"]).json()
+    assert world["b"] not in summary["filter_options"]["projects"]
+    assert world["b"] not in str(summary)
+
+    assert _get(client, f"/api/v1/usage/records/{world['records'][world['b']]}", world["member"]).status_code == 404
+    assert _get(client, f"/api/v1/usage/records/{world['records'][world['a']]}", world["member"]).status_code == 200
+    assert _get(client, f"/api/v1/usage/sessions/{world['sessions'][world['b']]}", world["member"]).status_code == 404
+    assert _get(client, f"/api/v1/usage/sessions/{world['sessions'][world['a']]}", world["member"]).status_code == 200
+
+
+def test_series_lists_only_permitted_member_projects(client, world):
+    series = {s["id"]: s for s in _get(client, "/api/v1/series", world["member"]).json()["series"]}
+    assert series[world["series_id"]]["project_names"] == [world["a"]]
+    detail = _get(client, f"/api/v1/series/{world['series_id']}", world["member"]).json()
+    assert detail["project_names"] == [world["a"]]
+    editor_detail = _get(client, f"/api/v1/series/{world['series_id']}", world["editor"]).json()
+    assert set(editor_detail["project_names"]) == {world["a"], world["b"]}
+
+    # member 没有系列授权，不能改系列
+    response = client.patch(
+        f"/api/v1/series/{world['series_id']}",
+        json={"description": "x"},
+        headers={"Authorization": f"Bearer {world['member']}"},
+    )
+    assert response.status_code == 403
+
+
+def test_deleted_projects_list_only_permitted_ones(client, world):
+    editor_headers = {"Authorization": f"Bearer {world['editor']}"}
+    for name in (world["a"], world["b"]):
+        assert client.delete(f"/api/v1/projects/{name}", headers=editor_headers).status_code == 200
+
+    entries = _get(client, "/api/v1/deleted-projects", world["member"]).json()["projects"]
+    names = {entry["name"] for entry in entries}
+    assert world["a"] in names
+    assert world["b"] not in names
+
+    deleted_b = next(
+        e["id"]
+        for e in _get(client, "/api/v1/deleted-projects", world["editor"]).json()["projects"]
+        if e["name"] == world["b"]
+    )
+    member_headers = {"Authorization": f"Bearer {world['member']}"}
+    assert (
+        client.post(f"/api/v1/deleted-projects/{quote(deleted_b, safe='')}/restore", headers=member_headers).status_code
+        == 404
+    )
+    assert (
+        client.delete(f"/api/v1/deleted-projects/{quote(deleted_b, safe='')}", headers=member_headers).status_code
+        == 404
+    )
+
+
+def test_grants_follow_a_deleted_project_and_come_back_on_restore(client, world):
+    """授权随墓碑名改挂：删除后新建的同名项目不沿用旧授权，恢复时授权跟着回来。"""
+    editor_headers = {"Authorization": f"Bearer {world['editor']}"}
+    deleted_id = client.delete(f"/api/v1/projects/{world['a']}", headers=editor_headers).json()["deleted_id"]
+    assert _get(client, f"/api/v1/projects/{world['a']}", world["member"]).status_code == 404
+
+    restored = client.post(
+        f"/api/v1/deleted-projects/{quote(deleted_id, safe='')}/restore", headers=editor_headers
+    ).json()["name"]
+    assert restored == world["a"]
+    assert _get(client, f"/api/v1/projects/{world['a']}", world["member"]).json()["permission"] == "view"

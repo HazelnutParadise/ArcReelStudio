@@ -10,6 +10,7 @@ from typing import Any, cast
 
 from fastapi import APIRouter, Query, Request
 
+from lib.access.project_access import ProjectPermission, permission_satisfies
 from lib.db.repositories.task_repo import TaskNotCancellableError
 from lib.edit_timeline.errors import edit_timeline_message
 from lib.generation.generation_queue import get_generation_queue
@@ -19,8 +20,10 @@ from lib.i18n import render_message
 from lib.i18n.display_names import DisplayNames
 from lib.infra.api_errors import BadRequestError, ConflictError, NotFoundError
 from lib.project.project_manager import get_project_manager
+from server.auth import CurrentUser, CurrentUserInfo
 from server.i18n import DisplayNamesCatalog, Translator
 from server.services.project.episode_item_refs import with_episode_item_refs
+from server.services.project_access import project_permission, visible_project_filter
 
 router = APIRouter()
 
@@ -135,15 +138,26 @@ async def _with_resource_refs(tasks: list[dict[str, Any]], translate: Callable[.
     )
 
 
+async def _task_visible_to(user: CurrentUserInfo, task: dict[str, Any] | None, required: ProjectPermission) -> bool:
+    """任务属于调用者有权限的项目；看不到的任务与不存在同形（Spec #43）。"""
+    if task is None:
+        return False
+    granted = await project_permission(user, task.get("project_name") or "")
+    return permission_satisfies(granted, required)
+
+
 @router.get("/tasks/stats")
-async def get_task_stats(project_name: str | None = None):
+async def get_task_stats(current_user: CurrentUser, project_name: str | None = None):
     queue = get_task_queue()
-    stats = await queue.get_task_stats(project_name=project_name)
+    stats = await queue.get_task_stats(
+        project_name=project_name, project_names=await visible_project_filter(current_user)
+    )
     return {"stats": stats}
 
 
 @router.get("/tasks")
 async def list_tasks(
+    current_user: CurrentUser,
     _t: Translator,
     names: DisplayNamesCatalog,
     project_name: str | None = None,
@@ -161,6 +175,7 @@ async def list_tasks(
         source=source,
         page=page,
         page_size=page_size,
+        project_names=await visible_project_filter(current_user),
     )
     result["items"] = await _with_resource_refs(
         [_localize_task(task, _t, names) for task in result.get("items", [])], _t
@@ -195,8 +210,10 @@ async def list_project_tasks(
 
 
 @router.get("/tasks/{task_id}/cancel-preview")
-async def cancel_preview(task_id: str, _t: Translator, names: DisplayNamesCatalog):
+async def cancel_preview(task_id: str, current_user: CurrentUser, _t: Translator, names: DisplayNamesCatalog):
     queue = get_task_queue()
+    if not await _task_visible_to(current_user, await queue.get_task(task_id), "edit"):
+        raise BadRequestError("task_not_found", id=task_id)
     try:
         preview = await queue.get_cancel_preview(task_id)
     except TaskNotCancellableError as e:
@@ -210,8 +227,10 @@ async def cancel_preview(task_id: str, _t: Translator, names: DisplayNamesCatalo
 
 
 @router.post("/tasks/{task_id}/cancel")
-async def cancel_task(task_id: str, _t: Translator, names: DisplayNamesCatalog):
+async def cancel_task(task_id: str, current_user: CurrentUser, _t: Translator, names: DisplayNamesCatalog):
     queue = get_task_queue()
+    if not await _task_visible_to(current_user, await queue.get_task(task_id), "edit"):
+        raise BadRequestError("task_not_found", id=task_id)
     try:
         result = await queue.cancel_task(task_id)
     except TaskNotCancellableError as e:
@@ -226,8 +245,12 @@ async def cancel_task(task_id: str, _t: Translator, names: DisplayNamesCatalog):
 
 
 @router.post("/tasks/{task_id}/retry-download")
-async def retry_artifact_download(task_id: str, request: Request, _t: Translator, names: DisplayNamesCatalog):
+async def retry_artifact_download(
+    task_id: str, request: Request, current_user: CurrentUser, _t: Translator, names: DisplayNamesCatalog
+):
     queue = get_task_queue()
+    if not await _task_visible_to(current_user, await queue.get_task(task_id), "edit"):
+        raise BadRequestError("task_retry_download_unavailable", id=task_id)
     worker = getattr(request.app.state, "generation_worker", None)
     if worker is None:
         raise BadRequestError("task_retry_download_unavailable", id=task_id)
@@ -259,12 +282,13 @@ async def cancel_all_queued(project_name: str):
 @router.get("/tasks/{task_id}")
 async def get_task(
     task_id: str,
+    current_user: CurrentUser,
     _t: Translator,
     names: DisplayNamesCatalog,
 ):
     queue = get_task_queue()
     task = await queue.get_task(task_id)
-    if not task:
+    if not await _task_visible_to(current_user, task, "view"):
         raise NotFoundError("task_not_found", id=task_id)
     [localized] = await _with_resource_refs([_localize_task(task, _t, names)], _t)
     return {"task": localized}

@@ -31,8 +31,10 @@ from lib.db.repositories.usage_repo import (
 from lib.i18n import _, translate_or
 from lib.infra.api_errors import NotFoundError, UnprocessableError
 from lib.project.project_manager import get_project_manager
+from server.auth import CurrentUser
 from server.i18n import Locale, Translator
 from server.services.project.episode_item_refs import with_episode_item_refs
+from server.services.project_access import visible_project_filter
 
 router = APIRouter()
 
@@ -155,6 +157,7 @@ def _multi(value: str | None) -> tuple[str, ...]:
 
 @router.get("/usage/records", response_model=UsageRecordPage)
 async def list_usage_records(
+    current_user: CurrentUser,
     _t: Translator,
     project_name: str | None = Query(None, description="项目名称；端点试跑记录用空串"),
     provider: str | None = Query(None, description="供应商 id，逗号分隔多选"),
@@ -183,6 +186,7 @@ async def list_usage_records(
                 since=_utc_instant(since),
                 until=_utc_instant(until),
                 agent=_view_filter(view),
+                visible_projects=await visible_project_filter(current_user),
             ),
             statuses=_multi(status),
             segment_ids=_multi(segment_id),
@@ -227,10 +231,12 @@ def _present_records(items: list[dict[str, Any]], translate: Callable[..., str] 
 
 
 @router.get("/usage/records/{record_id}", response_model=UsageRecordDetail)
-async def get_usage_record(record_id: int, _t: Translator) -> UsageRecordDetail:
+async def get_usage_record(record_id: int, current_user: CurrentUser, _t: Translator) -> UsageRecordDetail:
+    visible = await visible_project_filter(current_user)
     async with async_session_factory() as session:
         record = await UsageRepository(session).get_record(record_id)
-        if record is None:
+        # 看不到所属项目的记录与不存在同形（Spec #43）
+        if record is None or (visible is not None and record.get("project_name") not in visible):
             raise NotFoundError("usage_record_not_found")
         in_settings = await _provider_in_settings(session, record.get("provider") or "")
     [record] = await asyncio.to_thread(_present_records, [record], _t)
@@ -313,6 +319,7 @@ class UsageAgentSessionDetail(BaseModel):
 
 @router.get("/usage/sessions", response_model=UsageAgentSessionPage)
 async def list_usage_sessions(
+    current_user: CurrentUser,
     project_name: str | None = Query(None, description="项目名称"),
     provider: str | None = Query(None, description="供应商 id，逗号分隔多选"),
     model: str | None = Query(None, description="模型，逗号分隔多选"),
@@ -339,6 +346,7 @@ async def list_usage_sessions(
                 models=_multi(model),
                 since=_utc_instant(since),
                 until=_utc_instant(until),
+                visible_projects=await visible_project_filter(current_user),
             ),
             limit=limit,
             cursor=decoded,
@@ -349,10 +357,11 @@ async def list_usage_sessions(
 
 
 @router.get("/usage/sessions/{session_id}", response_model=UsageAgentSessionDetail)
-async def get_usage_session(session_id: str) -> UsageAgentSessionDetail:
-    """一个 Agent 会话的明细：按时间每条记录一行，不套列表的筛选。"""
+async def get_usage_session(session_id: str, current_user: CurrentUser) -> UsageAgentSessionDetail:
+    """一个 Agent 会话的明细：按时间每条记录一行，不套列表的筛选。看不到所属项目的会话与不存在同形。"""
+    visible = await visible_project_filter(current_user)
     async with async_session_factory() as session:
-        items = await UsageRepository(session).list_agent_session_records(session_id)
+        items = await UsageRepository(session).list_agent_session_records(session_id, visible_projects=visible)
     if not items:
         raise NotFoundError("usage_session_not_found")
     return UsageAgentSessionDetail(session_id=session_id, items=[UsageAgentSessionRecord(**item) for item in items])
@@ -489,6 +498,7 @@ class UsageSummaryResponse(BaseModel):
 @router.get("/usage/summary", response_model=UsageSummaryResponse)
 async def get_usage_summary(
     locale: Locale,
+    current_user: CurrentUser,
     tz: str = Query("UTC", description="IANA 时区名，按此切天"),
     project_name: str | None = Query(None, description="项目名称（空串筛选端点试跑）"),
     provider: str | None = Query(None, description="按供应商筛选"),
@@ -522,6 +532,7 @@ async def get_usage_summary(
         media_types=(media_type,) if media_type else (),
         since=since_utc,
         until=until_utc,
+        visible_projects=(visible := await visible_project_filter(current_user)),
     )
 
     async with async_session_factory() as session:
@@ -532,7 +543,8 @@ async def get_usage_summary(
     # 仓储按默认语言给出目录里的显示名；有译名表的内置供应商按请求语言改写，自定义供应商
     # 用户自填的名字原样保留，与 /providers 目录同一张表。
     localized = UsageFilterOptions(
-        projects=options.projects,
+        # 筛选候选值里的项目同样只列看得到的
+        projects=options.projects if visible is None else [name for name in options.projects if name in visible],
         providers=[
             (provider_id, translate_or(f"provider_name_{provider_id}", label, locale))
             for provider_id, label in options.providers
