@@ -4762,4 +4762,10 @@ export default {
   'lobby_series_all': 'Tất cả loạt phim',
   'lobby_series_none': 'Không thuộc loạt phim nào',
   'lobby_series_badge_label': 'Loạt phim: {{name}}',
+  'list_separator': ', ',
+  'new_notification_label': 'Thông báo mới: ',
+  'assistant_image_message_title': 'Tin nhắn hình ảnh',
+  'assistant_send_failed': 'Gửi thất bại',
+  'assistant_answer_failed': 'Trả lời thất bại',
+  'assistant_interrupt_failed': 'Ngắt thất bại',
 } satisfies Record<keyof typeof enDashboard, string>;

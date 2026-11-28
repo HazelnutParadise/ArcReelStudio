@@ -91,4 +91,7 @@ export default {
   'item_internal_id': 'Internal ID {{id}}',
   'item_agent_ref': '{{label}} (ID {{id}})',
   'error_details': 'Details',
+  'brand_tagline': 'Agent-driven AI video creation studio',
+  'brand_description':
+    'An AI video creation studio that brings projects, scripts, storyboards, video generation and Agent conversations together in one place.',
 };

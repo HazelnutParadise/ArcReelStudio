@@ -4508,4 +4508,10 @@ export default {
   'lobby_series_all': '所有系列',
   'lobby_series_none': '不屬於任何系列',
   'lobby_series_badge_label': '系列：{{name}}',
+  'list_separator': '、',
+  'new_notification_label': '新通知：',
+  'assistant_image_message_title': '圖片訊息',
+  'assistant_send_failed': '傳送失敗',
+  'assistant_answer_failed': '回答失敗',
+  'assistant_interrupt_failed': '中斷失敗',
 } satisfies Record<keyof typeof enDashboard, string>;

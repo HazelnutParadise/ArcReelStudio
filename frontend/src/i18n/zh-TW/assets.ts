@@ -404,4 +404,6 @@ export default {
   "provider_asset_link_failure_content_changed": "圖片版本檔案與記錄不一致，沒有提交入庫。",
   "provider_asset_link_failure_relay_upload_failed":
     "上傳到物件儲存失敗，沒有提交入庫。檢查物件儲存連線後，解除關聯並重新上傳。",
+  "sheet_batch_clause_separator": "；",
+  "provider_asset_account_label": "{{name}}（{{site}}，{{project}}）",
 } satisfies Record<keyof typeof enAssets, string>;

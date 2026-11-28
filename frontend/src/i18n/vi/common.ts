@@ -92,4 +92,7 @@ export default {
   'item_internal_id': 'Mã nội bộ {{id}}',
   'item_agent_ref': '{{label}} (ID {{id}})',
   'error_details': 'Chi tiết',
+  'brand_tagline': 'Xưởng sáng tạo video AI do Agent điều khiển',
+  'brand_description':
+    'Xưởng sáng tạo video AI, quản lý thống nhất dự án, kịch bản, storyboard, tạo video và trò chuyện với Agent.',
 } satisfies Record<keyof typeof enCommon, string>;

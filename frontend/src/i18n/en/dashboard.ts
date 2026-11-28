@@ -4773,4 +4773,10 @@ export default {
   'lobby_series_all': 'All series',
   'lobby_series_none': 'Not in a series',
   'lobby_series_badge_label': 'Series: {{name}}',
+  'list_separator': ', ',
+  'new_notification_label': 'New notification: ',
+  'assistant_image_message_title': 'Image message',
+  'assistant_send_failed': 'Failed to send',
+  'assistant_answer_failed': 'Failed to submit the answer',
+  'assistant_interrupt_failed': 'Failed to interrupt',
 };

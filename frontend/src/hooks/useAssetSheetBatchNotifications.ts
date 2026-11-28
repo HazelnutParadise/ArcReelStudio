@@ -77,8 +77,10 @@ export function useAssetSheetBatchNotifications(projectName?: string | null): vo
         failed.length === 0
           ? tr("sheet_batch_done", { count: succeeded })
           : tr("sheet_batch_done_with_failures", { succeeded, failed: failed.length });
-      if (ownerMissing > 0) text = `${text}；${tr("sheet_batch_owner_missing", { count: ownerMissing })}`;
-      if (targetDeleted > 0) text = `${text}；${tr("sheet_batch_target_deleted", { count: targetDeleted })}`;
+      if (ownerMissing > 0)
+        text = `${text}${tr("sheet_batch_clause_separator")}${tr("sheet_batch_owner_missing", { count: ownerMissing })}`;
+      if (targetDeleted > 0)
+        text = `${text}${tr("sheet_batch_clause_separator")}${tr("sheet_batch_target_deleted", { count: targetDeleted })}`;
       const focus = (failed[0] ?? rows[0])?.member;
       const tone = failed.length > 0 ? "error" : targetDeleted > 0 ? "warning" : "success";
       useAppStore.getState().pushNotification(text, tone, {

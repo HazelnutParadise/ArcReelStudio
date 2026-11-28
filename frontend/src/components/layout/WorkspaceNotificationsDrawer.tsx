@@ -156,7 +156,7 @@ function NotificationRow({
       <ToneIcon aria-hidden className={cn("mt-0.5 size-4 shrink-0", tone.className)} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-sm break-words whitespace-pre-wrap">
-          {highlighted && <span className="sr-only">{t("new_notification")}：</span>}
+          {highlighted && <span className="sr-only">{t("new_notification_label")}</span>}
           {item.text}
         </p>
         <div className="flex items-center gap-2">

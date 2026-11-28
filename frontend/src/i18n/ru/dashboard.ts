@@ -5088,4 +5088,10 @@ export default {
   'lobby_series_all': 'Все серии',
   'lobby_series_none': 'Не в серии',
   'lobby_series_badge_label': 'Серия: {{name}}',
+  'list_separator': ', ',
+  'new_notification_label': 'Новое уведомление: ',
+  'assistant_image_message_title': 'Сообщение с изображением',
+  'assistant_send_failed': 'Не удалось отправить',
+  'assistant_answer_failed': 'Не удалось отправить ответ',
+  'assistant_interrupt_failed': 'Не удалось прервать',
 } satisfies Record<keyof typeof enDashboard, string> & Record<string, string>;

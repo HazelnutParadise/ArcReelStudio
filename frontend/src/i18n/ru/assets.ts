@@ -485,4 +485,6 @@ export default {
     "Файл версии изображения больше не совпадает со своей записью; ничего не отправлено.",
   "provider_asset_link_failure_relay_upload_failed":
     "Не удалось загрузить в объектное хранилище; ничего не отправлено. Проверьте подключение к объектному хранилищу, затем отвяжите и загрузите снова.",
+  "sheet_batch_clause_separator": "; ",
+  "provider_asset_account_label": "{{name}} ({{site}}, {{project}})",
 } satisfies Record<keyof typeof enAssets, string> & Record<string, string>;
