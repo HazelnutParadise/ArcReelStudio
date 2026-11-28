@@ -24,9 +24,16 @@ from lib.config.registry import PROVIDER_REGISTRY
 from lib.config.resolver import ConfigResolver, ProviderModel
 from lib.config.service import ConfigService
 from lib.db.repositories.credential_repository import CredentialRepository
-from tests.catalog_support import install_catalog, with_recommendation
+from tests.catalog_support import SNAPSHOT_DAY, install_catalog, set_catalog_today, with_recommendation
 
 Sessions = async_sessionmaker[AsyncSession]
+
+
+@pytest.fixture(autouse=True)
+def _catalog_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``NEXT_IMAGE`` 等真实模型有关停日期，固定目录的「今天」，用例不随运行日期失效。"""
+    set_catalog_today(monkeypatch, SNAPSHOT_DAY)
+
 
 #: 「已见过的推荐」在系统设置里的键前缀，完整键是 ``<前缀><供应商>:<媒体类型>``（docs/adr/0130）。
 SEEN_PREFIX = "recommendation_seen:"

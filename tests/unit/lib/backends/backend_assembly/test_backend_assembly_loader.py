@@ -21,7 +21,13 @@ from lib.catalog.query import factory_snapshot
 from lib.config.registry import PROVIDER_REGISTRY
 from lib.config.resolver import ConfigResolver
 from lib.config.service import ConfigService
-from tests.catalog_support import install_catalog, set_catalog_today, with_entry_changes, with_min_app_version
+from tests.catalog_support import (
+    SNAPSHOT_DAY,
+    install_catalog,
+    set_catalog_today,
+    with_entry_changes,
+    with_min_app_version,
+)
 from tests.fakes import (
     captured_backend_construction,
     captured_openai_clients,
@@ -74,7 +80,9 @@ class TestLoadBuiltinConfig:
 
 
 class TestAssembleBuiltinEndToEnd:
-    async def test_simple_image_end_to_end(self, db_factory):
+    async def test_simple_image_end_to_end(self, db_factory, monkeypatch):
+        # 用例点名的 Seedream 5.0 Lite 有关停日期，固定目录的「今天」，结果不随运行日期变化
+        set_catalog_today(monkeypatch, SNAPSHOT_DAY)
         await _seed_provider_config(db_factory, "ark", api_key="ark-secret")
         resolver = ConfigResolver(db_factory)
         with captured_backend_construction() as built:

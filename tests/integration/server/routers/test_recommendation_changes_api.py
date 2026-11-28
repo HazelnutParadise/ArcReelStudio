@@ -17,10 +17,18 @@ from lib.i18n.zh import errors as zh_errors
 from server.error_handlers import register_error_handlers
 from server.routers import system_config
 from tests.auth_deps import AUTH_DEPENDENCIES, override_auth
-from tests.catalog_support import install_catalog, with_recommendation
+from tests.catalog_support import SNAPSHOT_DAY, install_catalog, set_catalog_today, with_recommendation
 from tests.fakes import use_system_config_sessions
 
 NEXT_IMAGE = "doubao-seedream-4-5-251128"
+
+
+@pytest.fixture(autouse=True)
+def _catalog_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``NEXT_IMAGE`` 有关停日期，固定目录的「今天」，用例不随运行日期失效。"""
+    set_catalog_today(monkeypatch, SNAPSHOT_DAY)
+
+
 LIST_URL = "/api/v1/system/config/recommendation-changes"
 ACK_URL = "/api/v1/system/config/recommendation-changes/acknowledge"
 
