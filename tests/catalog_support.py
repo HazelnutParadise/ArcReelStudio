@@ -32,6 +32,11 @@ def set_catalog_today(monkeypatch: pytest.MonkeyPatch, day: date) -> None:
     monkeypatch.setattr(lifecycle, "utc_today", lambda: day)
 
 
+#: 出厂快照里写死的模型都还在线的一天：用例点名的是真实模型，关停日期一过它们就会被判为已下线，
+#: 与目录生命周期无关的用例固定在这一天，结果才不随运行日期变化。
+SNAPSHOT_DAY = date(2026, 11, 1)
+
+
 def with_entry_changes(data: CatalogData, provider_id: str, api_model_name: str, **changes: Any) -> CatalogData:
     """把供应商模型引用的条目按 ``dataclasses.replace`` 改写；改的是条目，引用它的其他供应商模型一并受影响。"""
     listing = data.builtin_providers[provider_id]
