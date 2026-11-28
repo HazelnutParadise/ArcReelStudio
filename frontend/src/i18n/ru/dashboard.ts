@@ -5094,4 +5094,5 @@ export default {
   'assistant_send_failed': 'Не удалось отправить',
   'assistant_answer_failed': 'Не удалось отправить ответ',
   'assistant_interrupt_failed': 'Не удалось прервать',
+  'connection_center_provider_missing': 'Подключения {{name}} пока нет. Войдите, чтобы начать им пользоваться.',
 } satisfies Record<keyof typeof enDashboard, string> & Record<string, string>;

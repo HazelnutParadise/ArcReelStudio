@@ -4779,4 +4779,5 @@ export default {
   'assistant_send_failed': 'Failed to send',
   'assistant_answer_failed': 'Failed to submit the answer',
   'assistant_interrupt_failed': 'Failed to interrupt',
+  'connection_center_provider_missing': 'No {{name}} connection yet. Sign in to start using it.',
 };

@@ -101,6 +101,11 @@ describe("ClaudeSubscriptionSection", () => {
     expect(await screen.findByText("Claude 2026-11-08")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /登录/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /连线中心/ })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, element) => element?.tagName === "P" && /订阅连线在连线中心登录与管理/.test(element.textContent ?? ""),
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /连线中心/ })).not.toBeInTheDocument();
   });
 });

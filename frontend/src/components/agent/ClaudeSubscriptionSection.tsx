@@ -135,11 +135,14 @@ function SubscriptionConnectionRow({
           t={t}
           i18nKey="claude_subscription_connection_center_hint"
           components={{
-            center: (
+            // 订阅连线的登录与管理只对管理员开放：成员只看说明，不给用不了的链接
+            center: isAdmin ? (
               <Link
                 href={settingsSectionPath("connections", { provider: CLAUDE_SUBSCRIPTION })}
                 className="text-primary underline-offset-4 hover:underline"
               />
+            ) : (
+              <span />
             ),
           }}
         />

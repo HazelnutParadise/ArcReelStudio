@@ -4514,4 +4514,5 @@ export default {
   'assistant_send_failed': '发送失败',
   'assistant_answer_failed': '回答失败',
   'assistant_interrupt_failed': '中断失败',
+  'connection_center_provider_missing': '还没有 {{name}} 连线，登录后就能使用。',
 } satisfies Record<keyof typeof enDashboard, string>;

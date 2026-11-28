@@ -4768,4 +4768,5 @@ export default {
   'assistant_send_failed': 'Gửi thất bại',
   'assistant_answer_failed': 'Trả lời thất bại',
   'assistant_interrupt_failed': 'Ngắt thất bại',
+  'connection_center_provider_missing': 'Chưa có kết nối {{name}}. Đăng nhập để bắt đầu sử dụng.',
 } satisfies Record<keyof typeof enDashboard, string>;
