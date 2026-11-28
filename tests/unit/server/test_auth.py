@@ -272,11 +272,43 @@ class TestGetCurrentUser:
                 await auth_module.get_current_user(token)
         assert exc_info.value.status_code == 401
 
-    async def test_embedded_agent_token_is_a_regular_member_without_an_account(self):
+    async def test_embedded_agent_token_without_a_session_owner_reaches_no_project(self):
+        """旧格式（不带会话主人与项目）的内嵌 Agent 令牌没有任何项目权限。"""
+        from server.services.project_access import access_of
+
         with patch.dict(os.environ, {"AUTH_TOKEN_SECRET": "test-secret-key-that-is-at-least-32-bytes"}):
             token = auth_module.create_token(auth_module.EMBEDDED_AGENT_SUB, expiry_seconds=900)
             result = await auth_module.get_current_user(token)
-        assert (result.id, result.sub, result.role) == ("default", auth_module.EMBEDDED_AGENT_SUB, "user")
+        assert (result.id, result.sub, result.role) == ("default", auth_module.EMBEDDED_AGENT_SUB, "member")
+        assert (await access_of(result)).visible(["demo", ""]) == []
+
+    async def test_embedded_agent_token_acts_for_the_session_owner_within_the_session_project(self):
+        """内嵌 Agent 的令牌带着开始会话的成员与会话项目：角色取成员的，项目权限只对会话项目成立。"""
+        from server.services.project_access import access_of
+
+        with patch.dict(os.environ, {"AUTH_TOKEN_SECRET": "test-secret-key-that-is-at-least-32-bytes"}):
+            token = auth_module.create_token(
+                auth_module.EMBEDDED_AGENT_SUB, user_id="default", project="demo", expiry_seconds=900
+            )
+            result = await auth_module.get_current_user(token)
+        assert (result.id, result.sub, result.role, result.agent_project) == (
+            "default",
+            auth_module.EMBEDDED_AGENT_SUB,
+            "admin",
+            "demo",
+        )
+        access = await access_of(result)
+        assert access.permission("demo") == "edit"
+        assert access.permission("other") is None
+
+    async def test_embedded_agent_token_of_a_missing_owner_is_rejected(self):
+        with patch.dict(os.environ, {"AUTH_TOKEN_SECRET": "test-secret-key-that-is-at-least-32-bytes"}):
+            token = auth_module.create_token(
+                auth_module.EMBEDDED_AGENT_SUB, user_id="missing-user", project="demo", expiry_seconds=900
+            )
+            with pytest.raises(HTTPException) as exc_info:
+                await auth_module.get_current_user(token)
+        assert exc_info.value.status_code == 401
 
     async def test_get_current_user_invalid_token(self):
 

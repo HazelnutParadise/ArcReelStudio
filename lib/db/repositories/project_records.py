@@ -18,13 +18,15 @@ from lib.db.base import utc_now
 from lib.db.models.api_call import ApiCall
 from lib.db.models.asset_library import ProviderAssetLink
 from lib.db.models.object_storage import FormalObjectRef
+from lib.db.models.project_grant import ProjectGrant
 from lib.db.models.session import AgentSession
 from lib.db.models.task import GenerationBatch, Task
 
 _DELETED_MARKER = "#deleted-"
 #: 按项目名关联项目的记录。供应商素材关联按项目里的内容版本身份键控，同名新项目的同一身份不能继承它。
 #: 正式对象引用随项目改挂：已删除项目仍可恢复，它的引用继续保留对象，彻底删除时按墓碑名撤下。
-_PROJECT_KEYED_MODELS = (Task, GenerationBatch, ApiCall, AgentSession, ProviderAssetLink, FormalObjectRef)
+# 成员对项目的授权（ProjectGrant）同样随墓碑名改挂：删除后新建的同名项目不沿用旧授权，恢复时授权跟着回来。
+_PROJECT_KEYED_MODELS = (Task, GenerationBatch, ApiCall, AgentSession, ProviderAssetLink, FormalObjectRef, ProjectGrant)
 _DELETED_NAME_RE = re.compile(r"^([A-Za-z0-9-]+)#deleted-(\d{8}T\d{6}Z)$")
 
 

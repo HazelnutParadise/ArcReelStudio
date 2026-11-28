@@ -33,7 +33,7 @@ def presence_client(tmp_path, monkeypatch, published):
     app.state.project_presence_service = ProjectPresenceService(
         publish=lambda project, payload: published.append((project, payload))
     )
-    app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="u-alice", sub="alice", role="user")
+    app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="u-alice", sub="alice", role="editor_all")
     app.include_router(project_presence.router, prefix="/api/v1", dependencies=AUTH_DEPENDENCIES)
     register_error_handlers(app)
     with TestClient(app) as test_client:
@@ -91,7 +91,7 @@ def test_malformed_heartbeats_are_rejected(presence_client, body, published):
 def test_members_cannot_remove_someone_elses_tab(presence_client, published):
     presence_client.put("/api/v1/projects/demo/presence", json={"client_id": "tab-1"})
     cast(FastAPI, presence_client.app).dependency_overrides[get_current_user] = lambda: CurrentUserInfo(
-        id="u-bob", sub="bob", role="user"
+        id="u-bob", sub="bob", role="editor_all"
     )
 
     response = presence_client.delete("/api/v1/projects/demo/presence/tab-1")

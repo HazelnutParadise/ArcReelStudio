@@ -43,6 +43,8 @@ class CurrentUserInfo(BaseModel):
     role: str = "admin"
     # 账号的用户名；API Key 调用时 ``sub`` 是密钥标识，这里仍是持有者的用户名。内嵌 Agent 与匿名用户为空。
     username: str | None = None
+    # 内嵌 Agent 的令牌限定在会话所属的项目：项目权限只对这个项目成立（见 server.services.project_access）。
+    agent_project: str | None = None
 
     model_config = ConfigDict(frozen=True)
 
@@ -171,6 +173,7 @@ def create_token(
     user_id: str | None = None,
     token_version: int = 0,
     expiry_seconds: int = TOKEN_EXPIRY_SECONDS,
+    project: str | None = None,
 ) -> str:
     """创建 JWT token
 
@@ -179,6 +182,7 @@ def create_token(
         user_id: 账号 id；会话 token 必须给出，不带账号的 token 只有内嵌 Agent 的会被接受
         token_version: 签发时账号的令牌版本，账号改密码、停用或改角色后旧 token 失效
         expiry_seconds: token 有效秒数；网页登录沿用 7 天，内嵌 Agent 使用短时效。
+        project: 内嵌 Agent 的令牌限定的项目；带上它时 ``user_id`` 是会话主人，按主人的项目权限执行。
 
     Returns:
         JWT token 字符串
@@ -192,6 +196,8 @@ def create_token(
     if user_id is not None:
         payload["uid"] = user_id
         payload["ver"] = token_version
+    if project is not None:
+        payload["proj"] = project
     return jwt.encode(payload, get_token_secret(), algorithm="HS256")
 
 
@@ -423,15 +429,13 @@ def _unauthorized(key: str) -> HTTPException:
 async def _payload_to_user(payload: dict) -> CurrentUserInfo:
     """把已验签的 JWT / API Key payload 解析成当前账号；账号不存在、已停用或令牌版本过时即 401。"""
     from lib.db import async_session_factory
-    from lib.db.base import DEFAULT_USER_ID
     from lib.db.repositories.user_repo import UserRepository
     from server.services.accounts import resolve_session_user
 
     sub = payload.get("sub", "")
     uid = payload.get("uid")
-    if uid is None and sub == EMBEDDED_AGENT_SUB:
-        # 内嵌 Agent 在共用工作区里代创作者调用本地接口，不具备成员管理权限。
-        return CurrentUserInfo(id=DEFAULT_USER_ID, sub=sub, role="user")
+    if sub == EMBEDDED_AGENT_SUB:
+        return await _embedded_agent_user(payload)
     if not isinstance(uid, str):
         raise _unauthorized("auth_token_invalid")
     async with async_session_factory() as session:
@@ -450,6 +454,25 @@ async def _payload_to_user(payload: dict) -> CurrentUserInfo:
         role=user.role,
         username=user.username,
     )
+
+
+async def _embedded_agent_user(payload: dict) -> CurrentUserInfo:
+    """内嵌 Agent 在共用工作区里代会话主人调用本地接口：项目权限取主人的、且只限会话所属项目，不具备成员管理权限。
+
+    令牌没带会话主人或项目时（旧格式）没有任何项目权限；主人已删除或停用时 401。
+    """
+    from lib.db import async_session_factory
+    from lib.db.base import DEFAULT_USER_ID
+    from lib.db.repositories.user_repo import UserRepository
+
+    uid, project = payload.get("uid"), payload.get("proj")
+    if not isinstance(uid, str) or not isinstance(project, str):
+        return CurrentUserInfo(id=DEFAULT_USER_ID, sub=EMBEDDED_AGENT_SUB, role="member", agent_project="")
+    async with async_session_factory() as session:
+        owner = await UserRepository(session).get(uid)
+    if owner is None or not owner.is_active:
+        raise _unauthorized("账号不存在、已停用，或登录已失效")
+    return CurrentUserInfo(id=owner.id, sub=EMBEDDED_AGENT_SUB, role=owner.role, agent_project=project)
 
 
 async def authenticate_bearer(token: str) -> CurrentUserInfo:

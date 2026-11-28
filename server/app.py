@@ -136,9 +136,11 @@ from server.services.accounts import bootstrap_admin
 from server.services.collab.hub import create_collab_hub
 from server.services.project.project_events import ProjectEventService
 from server.services.project.project_presence import ProjectPresenceService
+from server.services.project_access import require_project_access
 from server.services.subscription_logins import SubscriptionLoginService
 from server.services.tasks.generation_tasks import execute_generation_task
 from server.services.tasks.resume_executor import execute_resume_video_task
+from server.services.workspace_access import require_admin_for_writes, require_shared_editor_for_writes
 
 
 def assert_no_provider_secrets_in_environ() -> None:
@@ -688,190 +690,384 @@ async def request_logging_middleware(
 # 认证要求的唯一真相源就是这个区块：带 dependencies 的 router 要求 Bearer token，
 # 端点签名里的 CurrentUser 只表示「处理函数要用用户对象」，不承担授权职责。
 # 不挂依赖的两组另有说明，见下方分组注释。
-app.include_router(projects.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["项目管理"])
-app.include_router(characters.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["角色管理"])
-app.include_router(scenes.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["场景管理"])
-app.include_router(props.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["道具管理"])
-app.include_router(products.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["商品管理"])
-app.include_router(presentations.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["成片演示"])
+# 每个要求登录的 router 同时挂 ``require_project_access``：带项目路径参数的路由按成员权限放行（读取要 view、
+# 写入要 edit，看不到的项目一律 404），没有项目路径参数的路由直接放行（Spec #43）。
+# ``tests/integration/server/test_project_access_enforcement.py`` 枚举全部带项目路径参数的路由确认都挂了它。
 app.include_router(
-    edit_timelines.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["剪辑时间线"]
+    projects.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["项目管理"],
 )
-app.include_router(files.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["文件管理"])
+app.include_router(
+    characters.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["角色管理"],
+)
+app.include_router(
+    scenes.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["场景管理"],
+)
+app.include_router(
+    props.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["道具管理"],
+)
+app.include_router(
+    products.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["商品管理"],
+)
+app.include_router(
+    presentations.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["成片演示"],
+)
+app.include_router(
+    edit_timelines.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["剪辑时间线"],
+)
+app.include_router(
+    files.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["文件管理"],
+)
 app.include_router(
     file_view.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["文件视图"],
 )
 app.include_router(
     project_trash.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["项目回收站"],
 )
-app.include_router(episodes_view.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["分集视图"])
 app.include_router(
-    episode_management.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["集管理"]
+    episodes_view.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["分集视图"],
+)
+app.include_router(
+    episode_management.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["集管理"],
 )
 app.include_router(
     generate.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["生成"],
 )
 app.include_router(
     storyboard_batches.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["生成"],
 )
 app.include_router(
     asset_sheets.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["资产图"],
 )
 app.include_router(
     script_review.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["内容确认"],
 )
 app.include_router(
     episode_drafts.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["内容确认"],
 )
 app.include_router(
     prompt_authoring.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["提示词编写"],
 )
 app.include_router(
     episode_planning.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["分集规划"],
 )
 app.include_router(
     script_plan.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["脚本规划"],
 )
 app.include_router(
     ad_script.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["广告/短片脚本"],
 )
 app.include_router(
     shot_uploads.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["分镜上传"],
 )
 app.include_router(
     derivative_uploads.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["衍生资产图上传"],
 )
 app.include_router(
     end_frames.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["分镜尾帧"],
 )
 app.include_router(
-    project_migration.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["项目数据升级"]
+    project_migration.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["项目数据升级"],
 )
-app.include_router(versions.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["版本管理"])
-app.include_router(usage.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["费用统计"])
-app.include_router(auth_router.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["认证"])
+app.include_router(
+    versions.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["版本管理"],
+)
+app.include_router(
+    usage.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["费用统计"],
+)
+app.include_router(
+    auth_router.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["认证"],
+)
 app.include_router(
     assistant.router,
     prefix="/api/v1/projects/{project_name}/assistant",
-    dependencies=[Depends(get_current_user)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
     tags=["Agent 会话"],
 )
 app.include_router(
-    project_events.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["项目变更流"]
+    project_events.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["项目变更流"],
 )
 app.include_router(
-    project_presence.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["在线成员"]
-)
-app.include_router(tasks.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["任务队列"])
-app.include_router(
-    subscription_logins.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["供应商管理"]
-)
-app.include_router(providers.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["供应商管理"])
-app.include_router(
-    provider_models.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["供应商管理"]
-)
-app.include_router(catalog.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["模型目录"])
-app.include_router(object_storage.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["对象存储"])
-app.include_router(
-    asset_library.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["供应商素材库"]
+    project_presence.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["在线成员"],
 )
 app.include_router(
-    provider_asset_links.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["供应商素材库"]
+    tasks.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["任务队列"],
 )
-app.include_router(system_config.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["系统配置"])
-app.include_router(system.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["系统"])
-app.include_router(api_keys.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["API Key 管理"])
-app.include_router(users_router.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["成员管理"])
-app.include_router(agent_config.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["Agent 配置"])
 app.include_router(
-    agent_subscription.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["Agent 配置"]
+    subscription_logins.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["供应商管理"],
 )
-app.include_router(agent_engine.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["Agent 配置"])
-app.include_router(stock.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["素材库"])
-app.include_router(series.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["系列"])
+app.include_router(
+    providers.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["供应商管理"],
+)
+app.include_router(
+    provider_models.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["供应商管理"],
+)
+app.include_router(
+    catalog.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["模型目录"],
+)
+app.include_router(
+    object_storage.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["对象存储"],
+)
+app.include_router(
+    asset_library.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["供应商素材库"],
+)
+app.include_router(
+    provider_asset_links.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["供应商素材库"],
+)
+app.include_router(
+    system_config.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["系统配置"],
+)
+app.include_router(
+    system.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["系统"],
+)
+app.include_router(
+    api_keys.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["API Key 管理"],
+)
+app.include_router(
+    users_router.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["成员管理"],
+)
+app.include_router(
+    agent_config.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["Agent 配置"],
+)
+app.include_router(
+    agent_subscription.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["Agent 配置"],
+)
+app.include_router(
+    agent_engine.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["Agent 配置"],
+)
+app.include_router(
+    stock.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["素材库"],
+)
+app.include_router(
+    series.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["系列"],
+)
 # 协作 WebSocket 在连接后的第一条消息里认证（浏览器的 WebSocket 不能带请求头），不挂请求级认证依赖
 app.include_router(collab.router, prefix="/api/v1")
 app.include_router(
-    custom_providers.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["自定义供应商"]
+    custom_providers.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["自定义供应商"],
 )
 app.include_router(
-    custom_endpoints.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["自定义调用端点"]
-)
-app.include_router(market.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["市场"])
-app.include_router(market_submissions.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["市场"])
-app.include_router(
-    official_service.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["官方服务"]
+    custom_endpoints.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["自定义调用端点"],
 )
 app.include_router(
-    cost_estimation.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["费用估算"]
+    market.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["市场"],
+)
+app.include_router(
+    market_submissions.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["市场"],
+)
+app.include_router(
+    official_service.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["官方服务"],
+)
+app.include_router(
+    cost_estimation.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["费用估算"],
 )
 app.include_router(
     grids.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["多宫格分镜图"],
 )
 app.include_router(
     reference_videos.router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["参考生视频"],
 )
-app.include_router(assets.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["全局资产库"])
 app.include_router(
-    agent_memory.user_router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["Agent 记忆"]
+    assets.router,
+    prefix="/api/v1",
+    dependencies=[
+        Depends(get_current_user),
+        Depends(require_project_access),
+        Depends(require_shared_editor_for_writes),
+    ],
+    tags=["全局资产库"],
+)
+app.include_router(
+    agent_memory.user_router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_admin_for_writes)],
+    tags=["Agent 记忆"],
 )
 app.include_router(
     agent_memory.project_router,
     prefix="/api/v1",
-    dependencies=[Depends(get_current_user), Depends(require_project_migration_ok)],
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["Agent 记忆"],
 )
-app.include_router(onboarding.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["首次使用引导"])
 app.include_router(
-    prompt_templates.router, prefix="/api/v1", dependencies=[Depends(get_current_user)], tags=["提示词模版"]
+    onboarding.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access)],
+    tags=["首次使用引导"],
+)
+app.include_router(
+    prompt_templates.router,
+    prefix="/api/v1",
+    dependencies=[
+        Depends(get_current_user),
+        Depends(require_project_access),
+        Depends(require_shared_editor_for_writes),
+    ],
+    tags=["提示词模版"],
 )
 
 # 公开端点：匿名可达。登录入口是拿 token 的前提，静态媒体经 <img src> / <video src> 加载。

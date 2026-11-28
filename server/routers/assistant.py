@@ -36,7 +36,9 @@ from server.agent_runtime.session_manager import (
     SessionCapacityError,
     UnrecordedMessageError,
 )
+from server.auth import CurrentUser
 from server.i18n import Translator, get_locale
+from server.services.project_access import set_agent_driver
 
 router = APIRouter()
 
@@ -160,8 +162,11 @@ async def send_message(
     project_name: str,
     req: SendRequest,
     request: Request,
+    current_user: CurrentUser,
     _t: Translator,
 ):
+    # 驱动 Agent 要求项目 edit（路由的项目权限依赖已查过）；开始新会话时 Agent 以这位成员的身份工作
+    set_agent_driver(current_user.id)
     try:
         service = get_assistant_service()
         return await service.send_or_create(
@@ -209,6 +214,7 @@ async def rewrite_message(
     session_id: str,
     req: RewriteRequest,
     request: Request,
+    current_user: CurrentUser,
     _t: Translator,
 ):
     """改写会话中某条历史用户消息：分叉出新会话并在其上重跑。
@@ -216,6 +222,7 @@ async def rewrite_message(
     ``session_id`` 是被改写的原会话；响应里的 ``session_id`` 是承接改写的新会话，
     前端据此整体切换过去。运行中的会话由端点自动中断，调用方不必先停止。
     """
+    set_agent_driver(current_user.id)
     try:
         service = get_assistant_service()
         return await service.rewrite_message(
