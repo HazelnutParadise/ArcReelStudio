@@ -391,7 +391,9 @@ function LoadedProjectSettings({ projectName, loaded }: { projectName: string; l
     allowNavigation,
     collab: loaded.viewOnly ? undefined : collab,
   });
-  const { value, savedValue, setValue } = unit;
+  const { value, savedValue } = unit;
+  // 只能检视时不接受任何修改：fieldset 停不住非原生控件（如开关），改动在这里一律丢弃
+  const setValue: typeof unit.setValue = loaded.viewOnly ? () => {} : unit.setValue;
   useImpactfulSettingNotice(unit.live?.remoteEdits ?? null, facts.contentMode === "ad");
 
   // 待上传参考图的预览地址由页面持有：不再使用（换图、放弃、保存）或离开页面时收回

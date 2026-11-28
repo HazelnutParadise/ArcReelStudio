@@ -885,6 +885,12 @@ describe("ProjectSettingsPage – 只能检视", () => {
     const controls = fieldset!.querySelectorAll("input, button, select, textarea");
     expect(controls.length).toBeGreaterThan(0);
     for (const control of controls) expect(control).toBeDisabled();
+    // 开关不是原生控件，fieldset 停不住；点了也不改内容
+    for (const toggle of screen.queryAllByRole("switch")) {
+      const before = toggle.getAttribute("aria-checked");
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-checked", before ?? "false");
+    }
     expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
     expect(screen.queryByText("实时同步中")).not.toBeInTheDocument();
   });
