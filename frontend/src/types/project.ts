@@ -196,6 +196,8 @@ export interface ModelSettingEntry {
 
 export interface ProjectData {
   title: string;
+  /** 名片上的简短描述，给人辨认项目用，不参与生成。 */
+  description?: string;
   content_mode: "narration" | "drama" | "ad";
   style: string;
   style_template_id?: string | null;
@@ -271,6 +273,8 @@ export interface ProjectData {
 export interface ProjectSummary {
   name: string;
   title: string;
+  /** 名片上的简短描述；没有时为空串。 */
+  description?: string;
   style: string;
   style_template_id?: string | null;
   style_image?: string | null;

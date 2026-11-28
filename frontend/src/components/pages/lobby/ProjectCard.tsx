@@ -59,6 +59,9 @@ export function ProjectCard({ project, seriesName, readOnly, actions }: ProjectC
           <h3 className="min-w-0 text-base font-medium">
             <TruncatedText text={title} focusable={false} />
           </h3>
+          {project.description && (
+            <p className="line-clamp-2 text-xs break-words text-muted-foreground">{project.description}</p>
+          )}
           <div className="flex items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 text-subtle-foreground">
               <span aria-hidden className={cn("size-1.5 rounded-full", PROGRESS_DOT[progress])} />

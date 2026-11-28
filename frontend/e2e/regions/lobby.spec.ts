@@ -4,7 +4,7 @@ import { FIXED_NOW, recorded } from "../support/recorded.ts";
 import { defineRegionScenarios } from "../support/scenarios.ts";
 import { expect, type ApiOverrides } from "../support/test.ts";
 
-// 项目大厅：铺满档，没有侧栏。顶栏是品牌、搜索、资产库、外部 Agent 接入、已删除项目、「新建项目」分体按钮与设置；
+// 项目大厅：铺满档，没有侧栏。顶栏是品牌、搜索、资产库、外部 Agent 接入、已删除项目、工作台 Agent、「新建项目」分体按钮与设置；
 // 主体是问候区、吸顶的筛选工具栏与海报卡网格。
 
 const LOBBY_PATH = "/app/projects";
@@ -249,5 +249,22 @@ defineRegionScenarios("项目大厅", [
       await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
       await expect(dialog.getByRole("button", { name: "取消" })).toBeInViewport({ ratio: 1 });
     },
+  },
+  {
+    name: "打开工作台 Agent：项目之外的对话面板，输入框留在视口内",
+    path: LOBBY_PATH,
+    api: {
+      ...MANY,
+      "GET /api/v1/workspace/assistant/sessions": { status: 200, body: { sessions: [] } },
+      "GET /api/v1/workspace/assistant/skills": { status: 200, body: { skills: [] } },
+    },
+    ready: manyReady,
+    act: async (page) => {
+      await page.getByRole("button", { name: "工作台 Agent" }).click();
+      const panel = page.getByRole("dialog", { name: "工作台 Agent" });
+      await expect(panel.getByText("在项目之外构想作品、建立与整理项目和系列")).toBeVisible();
+      await expect(panel.getByRole("combobox", { name: "Agent 输入" })).toBeInViewport({ ratio: 1 });
+    },
+    screenshot: { name: "lobby-workspace-agent", target: (page) => page.getByRole("dialog") },
   },
 ]);

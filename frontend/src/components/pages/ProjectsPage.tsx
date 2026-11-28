@@ -29,6 +29,7 @@ import {
 import { useLobbySeries } from "./lobby/useLobbySeries";
 import { useProjectExport } from "@/components/layout/useProjectExport";
 import { useProjectImport } from "./lobby/useProjectImport";
+import { WorkspaceAgentSheet } from "./lobby/WorkspaceAgentSheet";
 
 /**
  * 项目列表的加载。首次加载显示加载状态；改名、删除、导入之后静默重新加载，列表不闪回加载状态。
@@ -85,6 +86,7 @@ export function ProjectsPage() {
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
   const [deleting, setDeleting] = useState<ProjectSummary | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [workspaceAgentOpen, setWorkspaceAgentOpen] = useState(false);
   const projectImport = useProjectImport({ onImported: reload });
   const projectExport = useProjectExport();
 
@@ -214,6 +216,7 @@ export function ProjectsPage() {
           onImport={projectImport.openPicker}
           importing={projectImport.importing}
           onOpenDeleted={() => setShowDeleted(true)}
+          onOpenWorkspaceAgent={() => setWorkspaceAgentOpen(true)}
         />
       }
     >
@@ -237,6 +240,14 @@ export function ProjectsPage() {
       <DeleteProjectDialog project={deleting} onClose={() => setDeleting(null)} onDone={reload} />
       <DeletedProjectsDialog open={showDeleted} onClose={() => setShowDeleted(false)} onRestored={reloadSettled} />
       {showCreateModal && <CreateProjectModal />}
+      <WorkspaceAgentSheet
+        open={workspaceAgentOpen}
+        onOpenChange={(open) => {
+          setWorkspaceAgentOpen(open);
+          // 工作台 Agent 可能建立、改名或删除了项目：收起时刷新列表
+          if (!open) reload();
+        }}
+      />
     </PageShell>
   );
 }
