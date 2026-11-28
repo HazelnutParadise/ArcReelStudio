@@ -2,6 +2,40 @@
 
 ## [0.2.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.1.0...v0.2.0) (2026-11-28)
 
+### 🌟 版本亮點
+
+* **成員權限：** 帳號分成管理員、可編輯全部、一般成員三種。可以只把某個專案或整個系列開放給成員，並設成「可編輯」或「只能檢視」。任務、用量、回收區與 Agent 對話紀錄，都只顯示自己有權限的專案。(#53)
+* **媒體也要權限：** 專案的圖片與影片要登入才看得到，也只看得到有權限的專案，畫面上照常顯示，不必另外操作。(#58)
+* **工作台 Agent：** 不用先進專案，就能請 Agent 發想題材、建立專案與系列、修改專案名稱與描述、整理專案。移到回收區等動作會先在對話裡請你確認。每段對話只有建立的人看得到。(#56)
+* **Agent 只在自己的專案裡動作：** 專案 Agent 碰不到其他專案，也不能建立 API 金鑰或修改帳號與系統設定。(#53)
+* **繁體中文更完整：** 錯誤訊息、生成失敗原因、連線測試結果都會跟著介面語言顯示，不再混進簡體字。(#51)
+* **Claude 訂閱改到連線中心登入：** Agent 設定頁直接連到連線中心的 Claude 訂閱區塊，登入入口統一放在連線中心。(#51)
+
+### ⬆️ 升級注意事項
+
+* 現有的一般帳號升級後會變成「可編輯全部」，能用的範圍跟升級前一樣。之後新建的帳號預設是「一般成員」，要另外開放專案給他。
+* 媒體網址改成要登入才能讀取。從聊天軟體或 email 點開的媒體連結不會帶登入資訊，會看到 401，貼到網址列打開就可以。
+* 反向代理（例如 nginx）跟 ArcReel 不在同一個容器時，請設定 `AUTH_COOKIE_SECURE=true`，或把代理的 IP 加進 `FORWARDED_ALLOW_IPS`，詳見部署文件。
+* 專案 Agent 不能再自己儲存自訂端點。它會寫好、驗證好定義，再請你到「設定 → 自訂端點」匯入並儲存。
+
+---
+
+### 🌟 Highlights
+
+* **Member permissions:** accounts are admins, editors of everything, or members. A project or a whole series can be opened to a member to edit or only to view. Tasks, usage, the trash and Agent session history show only projects you can access. (#53)
+* **Media follows permissions:** project images and videos need a login and are visible only for projects you can access. Pages show them as before with nothing extra to do. (#58)
+* **Workspace Agent:** without opening a project, ask the Agent to brainstorm topics, create projects and series, edit project names and descriptions, and tidy projects up. Actions such as moving a project to the trash ask you to confirm in chat first. Each conversation is visible only to the person who started it. (#56)
+* **The Agent stays in its project:** the project Agent cannot reach other projects, create API keys, or change accounts or system settings. (#53)
+* **More complete Traditional Chinese:** error messages, generation failure reasons and connection test results follow the interface language, with no Simplified Chinese mixed in. (#51)
+* **Claude subscription sign-in moves to the connection center:** the Agent settings page links straight to the Claude subscription group there. (#51)
+
+### ⬆️ Upgrade notes
+
+* Existing user accounts become editors of everything, so nobody loses access. New accounts default to member and need projects opened to them.
+* Media URLs now need a login. A media link opened from a chat app or email carries no login and shows 401; pasting it into the address bar works.
+* If a reverse proxy such as nginx runs in a different container from ArcReel, set `AUTH_COOKIE_SECURE=true` or add the proxy's IP to `FORWARDED_ALLOW_IPS`. See the deployment docs.
+* The project Agent can no longer save custom endpoints itself. It writes and validates the definition, then asks you to import and save it under Settings → Custom endpoints.
+
 
 ### ✨ 新功能
 
