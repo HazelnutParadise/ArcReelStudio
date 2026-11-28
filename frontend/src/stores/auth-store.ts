@@ -1,5 +1,12 @@
 import { create } from "zustand";
-import { getToken, setToken as saveToken, clearToken, tokenIdentity } from "@/utils/auth";
+import {
+  getToken,
+  setToken as saveToken,
+  clearToken,
+  endMediaSession,
+  refreshMediaSession,
+  tokenIdentity,
+} from "@/utils/auth";
 
 interface AuthState {
   token: string | null;
@@ -31,7 +38,18 @@ export const useAuthStore = create<AuthState>((set) => ({
         userId: identity?.userId ?? null,
         username: identity?.username ?? null,
         isAuthenticated: true,
-        isLoading: false,
+      });
+      // 进应用前先补齐媒体 Cookie，首屏的图片与视频才不会因缺 Cookie 加载失败；
+      // 令牌已失效时直接回登录页，其余失败（含 5 秒超时）照常进入。
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      void refreshMediaSession(token, controller.signal).then((valid) => {
+        clearTimeout(timeoutId);
+        if (!valid) {
+          clearToken();
+          set({ token: null, userId: null, username: null, isAuthenticated: false });
+        }
+        set({ isLoading: false });
       });
       return;
     }
@@ -79,6 +97,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: () => {
     clearToken();
+    endMediaSession();
     set({ token: null, userId: null, username: null, isAuthenticated: false });
   },
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -45,5 +45,68 @@ describe("auth store 的账号身份", () => {
     useAuthStore.getState().initialize();
 
     expect(useAuthStore.getState()).toMatchObject({ userId: "u-alice", username: "alice", isAuthenticated: true });
+  });
+});
+
+describe("媒体 Cookie 的会话同步", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    useAuthStore.setState(useAuthStore.getInitialState(), true);
+  });
+
+  it("刷新页面后先补发媒体 Cookie 再进入应用", async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const token = fakeJwt({ sub: "alice", uid: "u-alice" });
+    setToken(token);
+
+    useAuthStore.getState().initialize();
+
+    expect(useAuthStore.getState().isLoading).toBe(true);
+    await vi.waitFor(() => expect(useAuthStore.getState().isLoading).toBe(false));
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/auth/media-session",
+      expect.objectContaining({ method: "POST", headers: { Authorization: `Bearer ${token}` } }),
+    );
+  });
+
+  it("令牌已被服务端拒绝时回到登录页", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(null, { status: 401 })),
+    );
+    setToken(fakeJwt({ sub: "alice", uid: "u-alice" }));
+
+    useAuthStore.getState().initialize();
+
+    await vi.waitFor(() => expect(useAuthStore.getState().isLoading).toBe(false));
+    expect(useAuthStore.getState()).toMatchObject({ isAuthenticated: false, token: null });
+  });
+
+  it("补发失败（网络错误）不挡住进入应用", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("network down");
+      }),
+    );
+    setToken(fakeJwt({ sub: "alice", uid: "u-alice" }));
+
+    useAuthStore.getState().initialize();
+
+    await vi.waitFor(() => expect(useAuthStore.getState().isLoading).toBe(false));
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it("登出时请服务端删掉媒体 Cookie", () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    setToken(fakeJwt({ sub: "alice", uid: "u-alice" }));
+
+    useAuthStore.getState().logout();
+
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/auth/logout", { method: "POST", keepalive: true });
   });
 });

@@ -1,0 +1,8 @@
+{
+  "method": "POST",
+  "path": "/api/v1/auth/media-session",
+  "status": 200,
+  "body": {
+    "issued": true
+  }
+}
