@@ -157,12 +157,17 @@ def test_login_sets_a_media_only_http_only_strict_cookie(member_app_client, medi
         assert not morsel["secure"]
         assert int(morsel["max-age"]) > auth_module.TOKEN_EXPIRY_SECONDS - 60
 
-    https = member_app_client.post(
-        "/api/v1/auth/token",
-        data={"username": media_world["member"], "password": _PASSWORD},
-        headers={"X-Forwarded-Proto": "https"},
-    )
+    login = {"username": media_world["member"], "password": _PASSWORD}
+    # 客户端自带的 X-Forwarded-Proto 不算数：只有 uvicorn 按 FORWARDED_ALLOW_IPS 信任代理后改写的 scheme 才算
+    spoofed = member_app_client.post("/api/v1/auth/token", data=login, headers={"X-Forwarded-Proto": "https"})
+    assert not any(c[auth_module.MEDIA_COOKIE_NAME]["secure"] for c in _media_cookies(spoofed))
+
+    https = member_app_client.post("https://testserver/api/v1/auth/token", data=login)
     assert all(c[auth_module.MEDIA_COOKIE_NAME]["secure"] for c in _media_cookies(https))
+
+    with patch.dict(os.environ, {"AUTH_COOKIE_SECURE": "true"}):
+        forced = member_app_client.post("/api/v1/auth/token", data=login)
+    assert all(c[auth_module.MEDIA_COOKIE_NAME]["secure"] for c in _media_cookies(forced))
 
 
 def test_member_reads_granted_project_media_only_and_other_projects_look_missing(member_app_client, media_world):

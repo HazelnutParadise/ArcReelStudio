@@ -33,6 +33,9 @@ services:
       # 留空时自动生成并保存到数据存放位置的 projects/runtime/auth-token-secret，重启后沿用
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET:-}
       AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      # 反向代理终止 HTTPS 时信任哪些地址送来的 X-Forwarded-Proto（见部署文档「反向代理与 HTTPS」）
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ARCREEL_LOG_FILE_DISABLED: ${ARCREEL_LOG_FILE_DISABLED:-false}

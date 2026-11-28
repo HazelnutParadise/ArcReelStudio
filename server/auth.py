@@ -558,9 +558,15 @@ def create_media_token(session_payload: dict) -> str:
     return jwt.encode(payload, get_token_secret(), algorithm="HS256")
 
 
-def _is_https(request: Request) -> bool:
-    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
-    return request.url.scheme == "https" or forwarded == "https"
+def _media_cookie_secure(request: Request) -> bool:
+    """媒体 Cookie 是否加 ``Secure``：``AUTH_COOKIE_SECURE=true`` 时一律加，否则看请求是否经 HTTPS 到达。
+
+    不自己读 ``X-Forwarded-Proto``：任何客户端都能伪造它。反向代理终止 TLS 时，由 uvicorn 按
+    ``FORWARDED_ALLOW_IPS`` 只信任代理送来的这个头并改写 ``request.url.scheme``（见部署文档）。
+    """
+    if os.environ.get("AUTH_COOKIE_SECURE", "").strip().lower() in {"true", "1", "yes", "on"}:
+        return True
+    return request.url.scheme == "https"
 
 
 def set_media_cookie(response: Response, request: Request, session_token: str) -> bool:
@@ -581,7 +587,7 @@ def set_media_cookie(response: Response, request: Request, session_token: str) -
     if max_age <= 0:
         return False
     token = create_media_token(payload)
-    secure = _is_https(request)
+    secure = _media_cookie_secure(request)
     for path in MEDIA_COOKIE_PATHS:
         response.set_cookie(
             MEDIA_COOKIE_NAME,
@@ -597,7 +603,7 @@ def set_media_cookie(response: Response, request: Request, session_token: str) -
 
 def clear_media_cookie(response: Response, request: Request) -> None:
     """登出时删掉媒体 Cookie（HttpOnly，前端脚本删不掉，只能由服务端下发过期的同名 Cookie）。"""
-    secure = _is_https(request)
+    secure = _media_cookie_secure(request)
     for path in MEDIA_COOKIE_PATHS:
         response.delete_cookie(MEDIA_COOKIE_NAME, path=path, secure=secure, httponly=True, samesite="strict")
 
