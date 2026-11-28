@@ -177,6 +177,9 @@ _TASK_FAILURE_ACTIONS: dict[str, GenerationAction] = {
     "credential_not_found": GenerationAction.CONFIGURE_PROVIDER,
     "vertex_credential_file_missing": GenerationAction.CONFIGURE_PROVIDER,
     "vertex_connection_missing": GenerationAction.CONFIGURE_PROVIDER,
+    "provider_api_key_missing": GenerationAction.CONFIGURE_PROVIDER,
+    "kling_access_secret_missing": GenerationAction.CONFIGURE_PROVIDER,
+    "kling_api_key_only": GenerationAction.CONFIGURE_PROVIDER,
     # 没有默认模型：到设置里选默认模型（或先配置供应商），与只选了供应商的 model_not_selected 同一类指引。
     "default_model_not_set": GenerationAction.CONFIGURE_PROVIDER,
     "model_discontinued": GenerationAction.CONFIGURE_PROVIDER,

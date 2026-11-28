@@ -11,7 +11,7 @@ import re
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import async_session_factory, get_async_session
@@ -60,6 +60,21 @@ def get_translator(request: Request) -> Callable[..., str]:
 
 
 Translator = Annotated[Callable[..., str], Depends(get_translator)]
+
+
+class LocalizedHTTPException(HTTPException):
+    """``detail`` 按请求语言渲染的 ``HTTPException``。
+
+    用在拿不到请求翻译器的位置（如认证依赖，也被 WebSocket 入口复用），并且必须保留 ``HTTPException`` 的类型与
+    ``headers``。``detail`` 先按默认语言成文，供日志与不经 app 级处理器的调用方使用；响应由
+    ``server.error_handlers`` 按 ``Accept-Language`` 重新渲染 ``key`` 与 ``params``。
+    """
+
+    def __init__(self, status_code: int, key: str, *, headers: dict[str, str] | None = None, **params: Any) -> None:
+        super().__init__(status_code=status_code, detail=_(key, **params), headers=headers)
+        self.key = key
+        self.params = params
+
 
 #: 请求语言本身。取译名需要「键缺失时回退到数据源里的原名」的地方（见 translate_or）用它，
 #: 常规成文仍用 Translator。

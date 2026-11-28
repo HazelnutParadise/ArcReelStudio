@@ -21,6 +21,7 @@ from pathlib import Path
 import httpx2
 
 from lib.backends.artifact_download_guard import artifact_http_client
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.data_uri import image_to_data_uri as _image_to_data_uri
 from lib.backends.http_status_errors import raise_for_status_redacted
 from lib.backends.transport_layer import TransportLayer
@@ -51,7 +52,7 @@ _IMAGE_MIME_TYPES: dict[str, str] = {
 
 def resolve_vidu_api_key(api_key: str | None = None) -> str:
     if api_key is None or not api_key.strip():
-        raise ValueError("请到系统配置页填写 Vidu API Key")
+        raise ProviderCredentialMissingError.api_key("vidu")
     return api_key.strip()
 
 

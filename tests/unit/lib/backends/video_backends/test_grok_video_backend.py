@@ -17,6 +17,7 @@ from arcreel_market_core.video_backend_contract import (
     VideoCapabilityError,
     VideoGenerationRequest,
 )
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.providers import PROVIDER_GROK
 from tests.fakes import bounded_poll_clock
 from tests.http_capture import capture_http
@@ -61,7 +62,7 @@ class TestGrokVideoBackend:
     def test_missing_api_key_raises(self):
         from lib.backends.video_backends.grok import GrokVideoBackend
 
-        with pytest.raises(ValueError, match="xAI API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match="grok 的 API Key"):
             GrokVideoBackend(api_key=None)
 
     async def test_text_to_video(self, video_output_path: Path):

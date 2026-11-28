@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.dashscope_shared import (
     DASHSCOPE_BASE_URL,
     dashscope_failure_reason,
@@ -75,7 +76,7 @@ class TestResolveApiKey:
 
     @pytest.mark.parametrize("value", [None, "", "   "])
     def test_missing_raises(self, value):
-        with pytest.raises(ValueError, match="DashScope API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match="dashscope 的 API Key"):
             resolve_dashscope_api_key(value)
 
 

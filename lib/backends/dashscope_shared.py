@@ -18,6 +18,7 @@ import logging
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.data_uri import image_to_data_uri as _image_to_data_uri
 from lib.db.repositories.usage_repo import MAX_BILLED_DURATION_SECONDS
 
@@ -70,7 +71,7 @@ _KNOWN_SUFFIXES = ("/compatible-mode/v1", "/api/v1")
 
 def resolve_dashscope_api_key(api_key: str | None = None) -> str:
     if api_key is None or not api_key.strip():
-        raise ValueError("请到系统配置页填写 DashScope API Key")
+        raise ProviderCredentialMissingError.api_key("dashscope")
     return api_key.strip()
 
 

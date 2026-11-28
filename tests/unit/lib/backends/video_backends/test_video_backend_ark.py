@@ -15,6 +15,7 @@ from arcreel_market_core.video_backend_contract import (
     VideoGenerationRequest,
     VideoGenerationResult,
 )
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.video_backends.ark import (
     SEEDANCE_BACKENDS,
     ArkVideoBackend,
@@ -344,7 +345,10 @@ class TestArkGenerate:
         assert call_kwargs.kwargs.get("service_tier") == "flex" or call_kwargs[1].get("service_tier") == "flex"
 
     def test_missing_api_key_raises(self):
-        with patch.dict(os.environ, {}, clear=True), pytest.raises(ValueError, match="Ark API Key"):
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            pytest.raises(ProviderCredentialMissingError, match="ark 的 API Key"),
+        ):
             Seedance1VideoBackend(api_key=None, model=_SEEDANCE_1_5_PRO)
 
 

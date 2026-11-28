@@ -10,6 +10,7 @@ import pytest
 import respx
 
 from lib.backends import vidu_shared
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from tests.http_capture import capture_http, only_request
 
 
@@ -22,12 +23,12 @@ class TestResolveViduApiKey:
     def test_env_no_longer_falls_back(self, monkeypatch: pytest.MonkeyPatch):
         """spec §5.4：删除 env fallback——即使 VIDU_API_KEY 在环境中，缺失参数仍 raise。"""
         monkeypatch.setenv("VIDU_API_KEY", "from-env")
-        with pytest.raises(ValueError, match="Vidu API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match="vidu 的 API Key"):
             vidu_shared.resolve_vidu_api_key(None)
 
     def test_missing_key_without_env(self, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.delenv("VIDU_API_KEY", raising=False)
-        with pytest.raises(ValueError, match="Vidu API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match="vidu 的 API Key"):
             vidu_shared.resolve_vidu_api_key(None)
 
 
@@ -39,7 +40,7 @@ class TestViduConnectionTestKeyResolution:
 
         # 未声明任何路由：真发出请求会被 respx 判红，凭证解析失败必须先于出站发生
         with capture_http() as router:
-            with pytest.raises(ValueError, match="Vidu API Key"):
+            with pytest.raises(ProviderCredentialMissingError, match="vidu 的 API Key"):
                 vidu_shared.test_vidu_connection({})
 
             assert router.calls.call_count == 0

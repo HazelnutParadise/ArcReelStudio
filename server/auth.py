@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict
 from lib.infra.api_errors import ApiError
 from lib.infra.data_root_layout import DataRootLayout
 from lib.project.project_change_hints import ProjectChangeActor, set_project_change_actor
+from server.i18n import LocalizedHTTPException
 
 logger = logging.getLogger(__name__)
 
@@ -399,11 +400,7 @@ def _verify_and_get_payload(token: str) -> dict:
     """同步验证 JWT token 并在失败时抛出 401 异常。（仅用于 JWT 路径）"""
     payload = verify_token(token)
     if payload is None:
-        raise HTTPException(
-            status_code=401,
-            detail="token 无效或已过期",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _unauthorized("auth_token_invalid")
     return payload
 
 
@@ -412,18 +409,15 @@ async def _verify_and_get_payload_async(token: str) -> dict:
     if token.startswith(API_KEY_PREFIX):
         payload = await verify_api_key(token)
         if payload is None:
-            raise HTTPException(
-                status_code=401,
-                detail="API Key 无效、已过期或不存在",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+            raise _unauthorized("auth_api_key_invalid")
         return payload
     # JWT 路径
     return _verify_and_get_payload(token)
 
 
-def _unauthorized(detail: str) -> HTTPException:
-    return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
+def _unauthorized(key: str) -> HTTPException:
+    """401；``key`` 是 errors 文案键，响应文案按请求语言渲染。"""
+    return LocalizedHTTPException(401, key, headers={"WWW-Authenticate": "Bearer"})
 
 
 async def _payload_to_user(payload: dict) -> CurrentUserInfo:
@@ -439,7 +433,7 @@ async def _payload_to_user(payload: dict) -> CurrentUserInfo:
         # 内嵌 Agent 在共用工作区里代创作者调用本地接口，不具备成员管理权限。
         return CurrentUserInfo(id=DEFAULT_USER_ID, sub=sub, role="user")
     if not isinstance(uid, str):
-        raise _unauthorized("token 无效或已过期")
+        raise _unauthorized("auth_token_invalid")
     async with async_session_factory() as session:
         if payload.get("via") == "apikey":
             user = await UserRepository(session).get(uid)
@@ -449,7 +443,7 @@ async def _payload_to_user(payload: dict) -> CurrentUserInfo:
             version = payload.get("ver")
             user = await resolve_session_user(session, uid, version) if isinstance(version, int) else None
     if user is None:
-        raise _unauthorized("账号不存在、已停用，或登录已失效")
+        raise _unauthorized("auth_account_unavailable")
     return CurrentUserInfo(
         id=user.id,
         sub=sub if payload.get("via") == "apikey" else user.username,
@@ -478,11 +472,7 @@ async def get_current_user(
         set_project_change_actor(None)
         return _anonymous_user()
     if not token:
-        raise HTTPException(
-            status_code=401,
-            detail="未认证",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise _unauthorized("auth_not_authenticated")
     payload = await _verify_and_get_payload_async(token)
     user = await _payload_to_user(payload)
     # 本次请求里的项目写入归到这位成员名下：事件流据此让其他成员看到是谁改的。

@@ -10,6 +10,7 @@ import grpc.aio
 import pytest
 from xai_sdk.aio import chat, image, video
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.grok_shared import create_grok_client, grok_should_retry
 from lib.infra.retry import with_retry_async
 from tests.fakes import bounded_poll_clock
@@ -37,7 +38,7 @@ class TestCreateGrokClient:
 
     @pytest.mark.parametrize("api_key", [None, "", "   "])
     def test_missing_api_key_fails_at_creation(self, api_key):
-        with pytest.raises(ValueError, match="xAI API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match="grok 的 API Key"):
             create_grok_client(api_key=api_key)
 
 

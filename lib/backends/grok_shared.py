@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.infra.retry import BASE_RETRYABLE_ERRORS, should_retry
 
 # gRPC 瞬态状态码（等价于 HTTP 429/500/502/503/504）
@@ -85,7 +86,7 @@ def grpc_rejection(exc: BaseException) -> tuple[int, str | None] | None:
 
 def resolve_grok_api_key(api_key: str | None = None) -> str:
     if api_key is None or not api_key.strip():
-        raise ValueError("请到系统配置页填写 xAI API Key")
+        raise ProviderCredentialMissingError.api_key("grok")
     return api_key.strip()
 
 

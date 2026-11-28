@@ -25,6 +25,7 @@ from typing import Literal
 
 import jwt
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.config.url_utils import strip_base_url_version
 from lib.db.repositories.usage_repo import MAX_BILLED_DURATION_SECONDS
 
@@ -112,7 +113,7 @@ def resolve_kling_jwt_credentials(access_key: str | None, secret_key: str | None
     ak = (access_key or "").strip()
     sk = (secret_key or "").strip()
     if not ak or not sk:
-        raise ValueError("请到系统配置页填写可灵 Kling 的 Access Key 与 Secret Key")
+        raise ProviderCredentialMissingError("kling_access_secret_missing")
     return ak, sk
 
 
@@ -124,7 +125,7 @@ def resolve_kling_api_key(api_key: str | None) -> str:
     """
     key = (api_key or "").strip()
     if not key:
-        raise ValueError("请填写可灵 Kling 的 API Key")
+        raise ProviderCredentialMissingError.api_key("kling")
     return key
 
 

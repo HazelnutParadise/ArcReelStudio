@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.data_uri import image_to_data_uri as _image_to_data_uri
 
 # 国内站默认 base（含 /v1）；国际站经配置覆盖 base_url 指向 MINIMAX_INTL_BASE_URL。
@@ -63,7 +64,7 @@ _IMAGE_MIME_TYPES: dict[str, str] = {
 
 def resolve_minimax_api_key(api_key: str | None = None) -> str:
     if api_key is None or not api_key.strip():
-        raise ValueError("请到系统配置页填写 MiniMax API Key")
+        raise ProviderCredentialMissingError.api_key("minimax")
     return api_key.strip()
 
 

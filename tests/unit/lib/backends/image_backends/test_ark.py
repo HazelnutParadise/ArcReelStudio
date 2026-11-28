@@ -13,6 +13,7 @@ from unittest.mock import patch
 import httpx2
 import pytest
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.image_backends.base import (
     ImageCapability,
     ImageGenerationRequest,
@@ -94,7 +95,7 @@ class TestArkImageBackendInit:
         monkeypatch.delenv("ARK_API_KEY", raising=False)
         from lib.backends.image_backends.ark import ArkImageBackend
 
-        with pytest.raises(ValueError, match="Ark API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match="ark 的 API Key"):
             ArkImageBackend(api_key=None)
 
     def test_api_key_from_env_no_longer_supported(self, monkeypatch: pytest.MonkeyPatch):
@@ -102,7 +103,7 @@ class TestArkImageBackendInit:
         monkeypatch.setenv("ARK_API_KEY", "env-key")
         from lib.backends.image_backends.ark import ArkImageBackend
 
-        with pytest.raises(ValueError, match="Ark API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match="ark 的 API Key"):
             ArkImageBackend(api_key=None)
 
     def test_api_key_from_param(self, monkeypatch: pytest.MonkeyPatch):

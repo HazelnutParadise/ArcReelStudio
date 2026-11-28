@@ -6,6 +6,7 @@ import base64
 
 import pytest
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.minimax_shared import (
     MINIMAX_BASE_URL,
     MINIMAX_INTL_BASE_URL,
@@ -58,12 +59,12 @@ class TestApiKeyResolution:
         assert resolve_minimax_api_key("  sk-abc  ") == "sk-abc"
 
     def test_missing_raises(self):
-        with pytest.raises(ValueError, match=r"请到系统配置页填写 MiniMax API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"minimax 的 API Key"):
             resolve_minimax_api_key(None)
 
     def test_blank_raises(self):
         # 不走 env fallback：缺失即明确报错
-        with pytest.raises(ValueError, match=r"请到系统配置页填写 MiniMax API Key"):
+        with pytest.raises(ProviderCredentialMissingError, match=r"minimax 的 API Key"):
             resolve_minimax_api_key("   ")
 
 

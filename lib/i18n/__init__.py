@@ -148,9 +148,24 @@ _GENERATION_INPUT_LIST_CODES = frozenset(
 )
 
 
+#: 值是一串条目 ID 的参数名：存列表，渲染时按语言的列举分隔符连成一句话里的并列项。
+LIST_PARAMS = frozenset({"units"})
+
+
+def join_list_params(params: Mapping[str, Any], translate: Callable[..., str]) -> dict[str, Any]:
+    """返回把 ``LIST_PARAMS`` 里的列表参数按 ``list_separator`` 连成文本后的参数副本，其余参数原样保留。"""
+    separator = translate("list_separator")
+    return {
+        key: separator.join(str(item) for item in value)
+        if key in LIST_PARAMS and isinstance(value, list | tuple)
+        else value
+        for key, value in params.items()
+    }
+
+
 def render_message(key: str, params: Mapping[str, Any], translate: Callable[..., str], names: DisplayNames) -> str:
     """按请求语言渲染一条带参数的失败文案，供应商与模型 ID 换成 ``names`` 里的显示名。"""
-    return translate(key, **names.apply(params))
+    return translate(key, **join_list_params(names.apply(params), translate))
 
 
 def render_generation_input_error(
@@ -160,7 +175,7 @@ def render_generation_input_error(
 
     Provider and model IDs in ``params`` render as display names from ``names``.
     """
-    params = names.apply(params)
+    params = join_list_params(names.apply(params), translate)
     gaps = params.get("gaps")
     if not isinstance(gaps, list):
         return translate(key, **params)

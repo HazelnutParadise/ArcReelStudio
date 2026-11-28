@@ -37,6 +37,7 @@ from lib.backends.backend_runtime import (
     recording_poll,
     resume_expiry_gate,
 )
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.http_status_errors import raise_for_status_redacted
 from lib.backends.kling_backend_base import KlingBackendBase
 from lib.backends.kling_shared import (
@@ -126,7 +127,7 @@ class KlingModelPathVideoBackend(EntryBoundCapabilities, KlingBackendBase, Provi
     ) -> None:
         if auth_mode != "bearer":
             # 官方「接口鉴权」：Access Key / Secret Key 只适用于旧版设计标准的 API，新版只收 API Key。
-            raise ValueError("可灵新版 API 只支持 API Key 鉴权，请到系统配置页填写可灵 Kling 的 API Key")
+            raise ProviderCredentialMissingError("kling_api_key_only")
         super().__init__(
             auth_mode=auth_mode,
             access_key=access_key,

@@ -154,6 +154,10 @@ FAILURE_CODE_KEYS: dict[str, str] = {
     # Vertex 连线没有自己的凭证文件（或根本没有连线）：不拿 vertex_keys/ 里别的文件顶替，由用户重新上传。
     "vertex_credential_file_missing": "vertex_credential_file_missing",
     "vertex_connection_missing": "vertex_connection_missing",
+    # 连线缺 API Key 或 Access Key 与 Secret Key（``lib.backends.credential_errors``）：到连线中心补上，不换账号顶替。
+    "provider_api_key_missing": "provider_api_key_missing",
+    "kling_access_secret_missing": "kling_access_secret_missing",
+    "kling_api_key_only": "kling_api_key_only",
     # 项目在任务执行期间被删除：任务放弃落盘，见 lib.project.task_project_claim。
     "project_deleted_during_task": "task_fail_project_deleted_during_task",
     "restart_lost_image": "task_fail_restart_lost_image",
