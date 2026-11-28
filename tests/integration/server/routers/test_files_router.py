@@ -31,7 +31,7 @@ from lib.project.project_schema import CURRENT_PROJECT_SCHEMA_VERSION
 from lib.prompts.prompt_templates.builtin import builtin_templates
 from lib.script import script_review
 from lib.workflow.workflow_state import WorkflowStateService
-from server.auth import CurrentUserInfo, get_current_user
+from server.auth import CurrentUserInfo, get_current_user, get_media_user
 from server.error_handlers import register_error_handlers
 from server.routers import files
 from tests.factories import wav_bytes
@@ -91,8 +91,9 @@ def _client(monkeypatch, tmp_path):
     app = FastAPI()
     register_error_handlers(app)
     app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="default", sub="testuser", role="admin")
+    app.dependency_overrides[get_media_user] = app.dependency_overrides[get_current_user]
     app.include_router(files.router, prefix="/api/v1", dependencies=AUTH_DEPENDENCIES)
-    app.include_router(files.public_router, prefix="/api/v1")
+    app.include_router(files.media_router, prefix="/api/v1")
     return TestClient(app), pm
 
 
@@ -1827,7 +1828,7 @@ class TestFilesRouter:
         with client:
             resp = client.get(f"/api/v1/global-assets/character/abc.png{query}")
             assert resp.status_code == 200
-            assert resp.headers["cache-control"] == "public, max-age=31536000, immutable"
+            assert resp.headers["cache-control"] == "private, max-age=31536000, immutable"
             assert resp.headers["x-content-type-options"] == "nosniff"
 
     def test_serve_global_asset_without_version_revalidates(self, tmp_path, monkeypatch):
@@ -2067,7 +2068,7 @@ class TestServeProjectFileThumbnails:
 
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "image/webp"
-        assert resp.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert resp.headers["cache-control"] == "private, max-age=31536000, immutable"
         assert resp.headers["x-content-type-options"] == "nosniff"
         with Image.open(BytesIO(resp.content)) as thumbnail:
             assert thumbnail.format == "WEBP"
@@ -2228,7 +2229,7 @@ class TestServeProjectFileThumbnails:
 
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "image/webp"
-        assert resp.headers["cache-control"] == "public, max-age=31536000, immutable"
+        assert resp.headers["cache-control"] == "private, max-age=31536000, immutable"
 
 
 # ==================== Source 多格式上传 ====================
@@ -2436,8 +2437,9 @@ def _client_with_pm_raising(monkeypatch, sentinel: str):
     app = FastAPI()
     register_error_handlers(app)
     app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="default", sub="testuser", role="admin")
+    app.dependency_overrides[get_media_user] = app.dependency_overrides[get_current_user]
     app.include_router(files.router, prefix="/api/v1", dependencies=AUTH_DEPENDENCIES)
-    app.include_router(files.public_router, prefix="/api/v1")
+    app.include_router(files.media_router, prefix="/api/v1")
     return TestClient(app)
 
 

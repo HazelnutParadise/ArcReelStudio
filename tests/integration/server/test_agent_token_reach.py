@@ -32,6 +32,7 @@ _NOT_AUTHENTICATED = frozenset(
         "GET /health",
         "GET /api/v1/auth/status",
         "POST /api/v1/auth/token",
+        "POST /api/v1/auth/logout",
         "GET /api/v1/files/{project_name}/{path}",
         "GET /api/v1/global-assets/{asset_type}/{filename}",
         "GET /api/v1/projects/{name}/export",

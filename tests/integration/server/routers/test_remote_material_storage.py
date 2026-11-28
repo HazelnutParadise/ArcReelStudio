@@ -64,7 +64,7 @@ from lib.project.resource_paths import CHARACTER_DERIVATIVE_RESOURCE_TYPE
 from lib.script.grid.grid_manager import GridManager
 from lib.script.grid.models import GridGeneration, ReferenceImage
 from lib.script.reference_video.execution_checkpoint import ProviderMediaInput, stage_provider_media_for_task
-from server.auth import CurrentUserInfo, get_current_user
+from server.auth import CurrentUserInfo, get_current_user, get_media_user
 from server.error_handlers import register_error_handlers
 from server.routers import (
     assets,
@@ -198,6 +198,7 @@ def api(sessions, project, monkeypatch) -> Generator[TestClient]:
 
     app.dependency_overrides[get_async_session] = _session
     app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="default", sub="testuser", role="admin")
+    app.dependency_overrides[get_media_user] = app.dependency_overrides[get_current_user]
     for router in (
         files.router,
         versions.router,
@@ -212,7 +213,7 @@ def api(sessions, project, monkeypatch) -> Generator[TestClient]:
         end_frames.router,
     ):
         app.include_router(router, prefix="/api/v1", dependencies=AUTH_DEPENDENCIES)
-    app.include_router(files.public_router, prefix="/api/v1")
+    app.include_router(files.media_router, prefix="/api/v1")
     register_error_handlers(app)
     with TestClient(app) as client:
         yield client

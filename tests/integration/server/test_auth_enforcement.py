@@ -20,14 +20,13 @@ from tests.auth_deps import seed_login_account
 
 # 穿过生产 app 的完整路由与认证栈，不是隔离单元，按 pytest markers 纪律属 integration。
 
-# 匿名可达：登录入口是拿 token 的前提；静态媒体经 <img src> / <video src> 加载。
+# 匿名可达：登录入口是拿 token 的前提；登出只删媒体 Cookie，过期的令牌也要能登出。
 PUBLIC_OPERATIONS = frozenset(
     {
         "GET /health",
         "GET /api/v1/auth/status",
         "POST /api/v1/auth/token",
-        "GET /api/v1/files/{project_name}/{path}",
-        "GET /api/v1/global-assets/{asset_type}/{filename}",
+        "POST /api/v1/auth/logout",
     }
 )
 
@@ -113,7 +112,9 @@ def _all_operations() -> list[str]:
 
 
 def test_every_protected_endpoint_rejects_anonymous(auth_coverage_client):
-    """豁免清单之外的操作，无 token 请求一律 401。"""
+    """豁免清单之外的操作，无 token 请求一律 401（媒体端点也在内：无凭据时不返回内容）。"""
+    # 登录会给共用客户端的 Cookie 罐种下媒体 Cookie；这里要的是完全不带凭据的请求
+    auth_coverage_client.cookies.clear()
     operations = _all_operations()
     assert len(operations) > 100, "枚举结果异常，覆盖断言会变成空跑"
 
@@ -146,9 +147,7 @@ def test_public_endpoints_stay_reachable(auth_coverage_client):
         ).status_code
         == 200
     )
-    # 静态媒体：项目不存在时是 404，不该是 401。
-    assert auth_coverage_client.get("/api/v1/files/demo/x.png").status_code != 401
-    assert auth_coverage_client.get("/api/v1/global-assets/characters/x.png").status_code != 401
+    assert auth_coverage_client.post("/api/v1/auth/logout").status_code == 204
 
 
 def _login_token(client: TestClient) -> str:

@@ -1078,9 +1078,11 @@ app.include_router(
     tags=["提示词模版"],
 )
 
-# 公开端点：匿名可达。登录入口是拿 token 的前提，静态媒体经 <img src> / <video src> 加载。
+# 公开端点：匿名可达。登录入口是拿 token 的前提。
 app.include_router(auth_router.public_router, prefix="/api/v1", tags=["认证"])
-app.include_router(files.public_router, prefix="/api/v1", tags=["文件管理"])
+# 媒体端点：<img src> / <video src> 带不了 Authorization header，端点自己认 Bearer 或媒体 Cookie，
+# 并按项目权限读取（docs/adr/0137）；只有 GET，Cookie 认证不到任何写入端点。
+app.include_router(files.media_router, prefix="/api/v1", tags=["文件管理"])
 
 # 自带认证端点：浏览器原生下载导航带不了 Authorization header，
 # 端点内 verify_download_token 校验短时效下载 token（见 docs/adr/0071）。

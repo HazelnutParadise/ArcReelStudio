@@ -375,7 +375,7 @@ def build_app():
     guarded = [Depends(get_current_user)]
     for router in (projects.router, cost_estimation.router, reference_videos.router, auth.router):
         app.include_router(router, prefix=API, dependencies=guarded)
-    app.include_router(files.public_router, prefix=API)
+    app.include_router(files.media_router, prefix=API)
     return app
 
 
