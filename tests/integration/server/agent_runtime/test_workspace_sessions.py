@@ -341,10 +341,9 @@ async def test_codex_and_grok_workspace_tools_ask_the_same_confirmation_channel(
 
 
 async def test_a_grok_tool_call_dropped_by_the_client_is_never_executed_after_approval(
-    workspace_manager: SessionManager, projects: ProjectManager, monkeypatch: pytest.MonkeyPatch
+    workspace_manager: SessionManager, projects: ProjectManager
 ) -> None:
     """Grok 经本机端点调工具：等确认期间呼叫端断开，工具被取消，用户之后按确认也不会删除项目。"""
-    monkeypatch.setattr(session_tool_endpoint, "DISCONNECT_POLL_SECONDS", 0.02)
     asked = asyncio.Event()
     approve = asyncio.Event()
     cancelled: list[bool] = []
