@@ -70,9 +70,12 @@ from lib.project.asset_types import (
 from lib.project.project_change_hints import project_change_source
 from lib.project.project_manager import ProjectManager, get_project_manager
 from lib.project.resource_paths import CHARACTER_DERIVATIVE_RESOURCE_TYPE
+from server.auth import CurrentUser
 from server.i18n import Translator
 from server.routers._asset_router_factory import localize_project_asset_name_conflict
 from server.services.asset_library_fields import update_library_asset_fields
+from server.services.project_access import ensure_project_permission
+from server.services.workspace_access import member_use
 
 logger = logging.getLogger(__name__)
 
@@ -407,8 +410,11 @@ class FromProjectRequest(BaseModel):
 @router.post("/from-project")
 async def from_project(
     req: FromProjectRequest,
+    current_user: CurrentUser,
     _t: Translator,
 ):
+    # 0) 来源项目要看得到（Spec #43）；写入共用素材库的角色由 router 级依赖检查
+    await ensure_project_permission(current_user, req.project_name, "view")
     # 1) 类型合法性
     if req.resource_type not in GLOBAL_LIBRARY_ASSET_TYPES:
         raise HTTPException(status_code=400, detail=_t("asset_invalid_type"))
@@ -798,10 +804,14 @@ def _rejected_by_existing_name(project: dict, asset: Asset, conflict_policy: str
 
 
 @router.post("/apply-to-project")
+@member_use
 async def apply_to_project(
     req: ApplyToProjectRequest,
+    current_user: CurrentUser,
     _t: Translator,
 ):
+    # 套用只读取共用素材、写进目标项目：所有角色都能用，但要能编辑目标项目（Spec #43）
+    await ensure_project_permission(current_user, req.target_project, "edit")
     # 1) 校验冲突策略（400 先于其它检查）
     if req.conflict_policy not in {"skip", "overwrite", "rename"}:
         raise HTTPException(status_code=400, detail=_t("asset_invalid_conflict_policy"))
