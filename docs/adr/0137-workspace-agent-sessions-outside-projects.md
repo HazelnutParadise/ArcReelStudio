@@ -1,0 +1,31 @@
+---
+status: accepted
+---
+
+# 工作台 Agent：不绑定项目的会话，只拿名片与系列工具
+
+Agent 会话原本必须在项目里开启：会话带项目名，工作目录就是项目目录。还没有项目时，用户没有地方请 Agent 帮忙构想题材、建立项目，也不能请它整理项目与系列（Spec #37）。决定增加不绑定项目的「工作台会话」，由工作台 Agent 在项目之外工作。
+
+## 会话
+
+- 会话元数据的 `project_name` 为空串即工作台会话（`server/agent_runtime/session_scope.py`）。项目名不可能为空，所以不另加列，也不需要数据库迁移；会话的 `kind` 由它派生，会话列表据此区分两种会话。
+- 同一组会话端点挂两处：`/api/v1/projects/{project_name}/assistant` 与 `/api/v1/workspace/assistant`。端点按挂载位置取作用域，会话只在自己的作用域下可见。
+- 工作目录是当前用户的工作台目录 `<数据根>/users/<user_id>/workspace`，不在任何项目目录之下。文件围栏照常以工作目录为界，数据根里的项目一律读不到。
+- 系统提示附加 `agent_runtime_profile/workspace/AGENT.md` 的职责与边界说明，代替项目上下文与系列设定。这个文件不随项目物化。
+- 三种引擎都支持：Claude 引擎只开放 Read、Write、Edit、Glob、Grep 与 AskUserQuestion 几种内置工具（没有 Bash、子智能体与技能）；Codex 与 Grok 引擎本来就关掉了自带的命令与文件工具，只有受访问规则约束的文件工具。
+
+## 工具
+
+工作台会话只拿到 `WORKSPACE_TOOLSET`：列出、建立项目，修改项目名片（标题、描述），删除项目（移入已删除项目），以及系列的读写与成员管理。这些都是 `UnscopedToolDeclaration`，没有会话项目，读写不到项目内容。项目会话与外部 Agent 拿不到这组工具。系列工具与系列端点共用 `server/services/series.py`，删除项目与删除端点共用 `delete_project_to_deleted`，名片字段的校验只在 `server/services/project/project_card.py`。项目是否存在一律经 `server/services/project/project_directory.py` 判定。
+
+## 危险操作确认
+
+删除项目、删除系列、把项目移出系列在执行前请用户确认。工具经 `CallerContext.confirm` 发起确认，会话层沿用 AskUserQuestion 的待答问题机制：问题载荷多带 `confirmation`（动作与受影响对象），经同一条 entry 流与重连快照到达前端，前端画成确认卡片，答复经同一个回答端点送回。只有 `{"confirmation": "approve"}` 算确认，其余答复、会话中断或关闭都按取消处理，工具把「已取消、没有执行」交回 Agent。回答端点拒绝内嵌 Agent 的令牌，Agent 不能替用户确认。没有确认通道的宿主（外部 Agent）调用这几个工具时直接拒绝执行。
+
+工具在本进程执行，三种引擎共用这个通道。Claude 引擎的 `can_use_tool` 只对 Claude 有效，Codex 与 Grok 引擎的批准请求一律拒绝，所以确认放在工具层，而不是引擎的权限回调里。
+
+## Considered Options
+
+- **新增 `kind` 列**：语义更直白，但要加迁移；空项目名已经能无歧义地表达，派生字段对外给出同样的区分。
+- **用 `can_use_tool` 做确认**：只覆盖 Claude 引擎。
+- **给工具加 `confirmed` 参数**：Agent 可以自己填，不满足「Agent 不能代替用户确认」。
