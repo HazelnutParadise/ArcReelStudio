@@ -36,3 +36,10 @@ description: 当用户要求把采用 JSON 提交后轮询协议的视频或图�
 设置 `ARCREEL_EMBEDDED_AGENT=1` 时，脚本优先使用 `ARCREEL_API_BASE` 与 `ARCREEL_API_TOKEN`；该 JWT
 有效期 15 分钟且不续期，API 调用返回 401 时告知用户重开会话获取新 token。
 `AUTH_ENABLED=false` 的本地部署可留空 token。
+
+## 在 ArcReel 内嵌 Agent 里
+
+内嵌 Agent 的令牌只代表当前项目的编辑者，碰不到全局设定与凭据。这里只做第 1–4 步（读文档、编写定义、
+`validate`、`check-response`）；`preview-request`、`trial-run`、`trial-status` 与 `save` 由用户自己完成，脚本
+遇到它们会直接提示。定义校验通过后，告诉用户定义文件在项目里的路径，请用户打开「设置 → 自定义调用端点 →
+导入定义」导入它，再在那里预览请求、测试连接（会真实请求供应商并可能计费）并保存。不要反复重试这几步。

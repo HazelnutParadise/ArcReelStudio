@@ -317,11 +317,9 @@ def test_cli_sends_endpoint_assets_with_the_shared_multipart_field_names(tmp_pat
                 str(assets["audio"]),
                 "--confirm-cost",
             ],
-            env={
-                **os.environ,
-                "ARCREEL_EMBEDDED_AGENT": "1",
-                "ARCREEL_API_BASE": f"http://127.0.0.1:{server.server_port}/api/v1",
-            },
+            # 试跑只给外部 Agent（用户自己的 API Key）；内嵌 Agent 的脚本会把这一步交还给用户
+            env={key: value for key, value in os.environ.items() if not key.startswith("ARCREEL_")},
+            cwd=_external_settings(tmp_path, server.server_port),
             text=True,
             capture_output=True,
             timeout=10,
@@ -389,3 +387,13 @@ def test_cli_reports_non_json_response_without_traceback(tmp_path: Path, body: b
     assert "non-JSON" in result.stderr
     assert fragment in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def _external_settings(root: Path, port: int) -> Path:
+    """外部 Agent 的连线设定：``setup-arcreel-skills`` 写在工作区根的 ``.arcreel/settings.json``。"""
+    settings_dir = root / ".arcreel"
+    settings_dir.mkdir(exist_ok=True)
+    (settings_dir / "settings.json").write_text(
+        json.dumps({"mcp_url": f"http://127.0.0.1:{port}/mcp", "api_key": "arc-test-key"}), encoding="utf-8"
+    )
+    return root

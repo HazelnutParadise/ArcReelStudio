@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -168,3 +169,75 @@ async def test_the_agent_principal_is_never_an_administrator():
     access = await access_of(user)
     assert access.permission(_OWN) == "edit"
     assert access.permission(_OTHER) is None
+
+
+_PROFILE = Path(__file__).resolve().parents[3] / "agent_runtime_profile"
+# 档案里提到、却只给用户的接口：Agent 不调用它们，脚本或说明里写明交给用户在界面上完成
+_USER_ONLY_PROFILE_ROUTES = {
+    # adapt-custom-endpoint：预览、试跑与保存属于全局设定，脚本在内嵌 Agent 里直接提示用户去设置页
+    ("POST", "/api/v1/custom-endpoints/preview-request"),
+    ("POST", "/api/v1/custom-endpoints/trial-runs"),
+    ("GET", "/api/v1/custom-endpoints/trial-runs/{}"),
+    ("POST", "/api/v1/custom-endpoints"),
+    ("PUT", "/api/v1/custom-endpoints/{}"),
+    # video-workflow：说明项目目录由 Web 端建立，Agent 不调用
+    ("POST", "/api/v1/projects"),
+}
+_SCRIPT_CALL = re.compile(r'_request\(\s*"(GET|POST|PUT|PATCH|DELETE)",\s*f?"(/[^"?{]*(?:\{[^}]*\}[^"?{]*)*)')
+_DOC_CALL = re.compile(r"`(GET|POST|PUT|PATCH|DELETE) (/api/v1/[^`\s]+)`")
+_PLACEHOLDER = re.compile(r"\{[^}]*\}")
+
+
+def _profile_routes() -> set[tuple[str, str]]:
+    routes: set[tuple[str, str]] = set()
+    for path in _PROFILE.rglob("*"):
+        if path.suffix not in {".py", ".md"} or not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for method, route in _SCRIPT_CALL.findall(text):
+            routes.add((method, _PLACEHOLDER.sub("{}", f"/api/v1{route}")))
+        # 保存的路径按有无端点 id 二选一：「PUT 有 id、POST 没有」
+        for put_route, post_route in re.findall(r'path = f"(/[^"]+)" if [^\n]* else "(/[^"]+)"', text):
+            routes.add(("PUT", _PLACEHOLDER.sub("{}", f"/api/v1{put_route}")))
+            routes.add(("POST", _PLACEHOLDER.sub("{}", f"/api/v1{post_route}")))
+        for method, route in _DOC_CALL.findall(text):
+            routes.add((method, _PLACEHOLDER.sub("{}", route)))
+        # 「`POST /api/v1/...`」写法之外，文字里直接写的「POST /api/v1/...」
+        for method, route in re.findall(r"(GET|POST|PUT|PATCH|DELETE) `?(/api/v1/[\w/{}.-]+)", text):
+            routes.add((method, _PLACEHOLDER.sub("{}", route)))
+    return routes
+
+
+def test_every_route_the_agent_profile_uses_is_reachable_or_documented_as_user_only():
+    """档案（skill 脚本与说明）让 Agent 调用的每个接口，Agent 的令牌都碰得到；碰不到的必须明确是交给用户的。"""
+    reachable = {(method, _PLACEHOLDER.sub("{}", template)) for method, template in AGENT_UNSCOPED_ALLOWLIST}
+    routes = _profile_routes()
+    assert routes, "没从档案里找到任何接口，扫描规则失效"
+    unexplained = sorted(
+        f"{method} {route}"
+        for method, route in routes
+        if (method, route) not in reachable
+        and (method, route) not in _USER_ONLY_PROFILE_ROUTES
+        and not _is_project_scoped(route.replace("{}", "{project_name}"))
+    )
+    assert not unexplained, "档案让 Agent 调用、Agent 却碰不到的接口：\n" + "\n".join(unexplained)
+    assert routes | {("POST", "/api/v1/projects")} >= _USER_ONLY_PROFILE_ROUTES, "交给用户的清单里有档案没提到的接口"
+
+
+def test_the_endpoint_script_hands_user_only_steps_back_in_the_embedded_agent(tmp_path):
+    """内嵌 Agent 运行脚本的预览、试跑与保存时，脚本不发请求，直接说明请用户去设置页完成。"""
+    import os
+    import subprocess
+    import sys
+
+    script = _PROFILE / ".claude/skills/adapt-custom-endpoint/scripts/custom_endpoint.py"
+    definition = tmp_path / "definition.json"
+    definition.write_text("{}", encoding="utf-8")
+    env = {**os.environ, "ARCREEL_EMBEDDED_AGENT": "1", "ARCREEL_API_BASE": "http://127.0.0.1:9/api/v1"}
+    result = subprocess.run(
+        [sys.executable, str(script), "save", str(definition)], capture_output=True, text=True, env=env, timeout=30
+    )
+
+    assert result.returncode != 0
+    assert "Settings > Custom endpoints > Import definition" in result.stderr
+    assert "definition.json" in result.stderr

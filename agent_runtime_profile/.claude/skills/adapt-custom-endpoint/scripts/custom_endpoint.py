@@ -202,9 +202,21 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+#: 内嵌 Agent 的令牌限定在会话项目，碰不到全局设定的写入与凭据：这几步交给用户在设置页完成。
+USER_ONLY_IN_EMBEDDED_AGENT = frozenset({"preview-request", "trial-run", "trial-status", "save"})
+
+
 def main() -> None:
     parser = _parser()
     args = parser.parse_args()
+    if os.environ.get("ARCREEL_EMBEDDED_AGENT") == "1" and args.command in USER_ONLY_IN_EMBEDDED_AGENT:
+        definition = getattr(args, "definition", None)
+        raise SystemExit(
+            f"`{args.command}` is done by the user in ArcReel, not by the embedded Agent. Tell the user to open "
+            "Settings > Custom endpoints > Import definition"
+            + (f", import {definition}" if definition else "")
+            + ", then preview, run the connection test and save there."
+        )
     if args.command == "validate":
         query = f"?{urlencode({'exclude_id': args.exclude_id})}" if args.exclude_id is not None else ""
         result = _request("POST", f"/custom-endpoints/validate{query}", _json_file(args.definition))

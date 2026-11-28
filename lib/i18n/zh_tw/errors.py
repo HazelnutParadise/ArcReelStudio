@@ -509,7 +509,7 @@ MESSAGES = {
     "username_invalid": "使用者名稱只能使用小寫英文字母、數字和 . _ @ -，以字母或數字開頭，最多 64 個字元",
     "password_too_short": "密碼至少需要 {min} 個字元",
     "user_role_invalid": "不支援的角色：{role}",
-    "agent_route_forbidden": "Agent 只能操作它所在的專案，不能呼叫這個介面",
+    "agent_route_forbidden": "Agent 只能操作它所在的專案，不能呼叫這個介面。請告訴使用者：這一步需要使用者自己在 ArcReel 的設定頁面完成",
     "project_edit_forbidden": "你對這個專案只有檢視權限，不能修改",
     "workspace_setting_admin_only": "只有管理員可以修改這項全域設定",
     "shared_content_editor_only": "只有管理員與可編輯全部專案的成員可以修改共用內容",

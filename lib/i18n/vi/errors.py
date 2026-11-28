@@ -540,7 +540,7 @@ MESSAGES = {
     "username_invalid": "Tên người dùng chỉ gồm chữ thường, chữ số và . _ @ -, bắt đầu bằng chữ hoặc số, tối đa 64 ký tự",
     "password_too_short": "Mật khẩu phải có ít nhất {min} ký tự",
     "user_role_invalid": "Vai trò không được hỗ trợ: {role}",
-    "agent_route_forbidden": "Agent chỉ thao tác được trong dự án của nó, không thể gọi giao diện này",
+    "agent_route_forbidden": "Agent chỉ thao tác được trong dự án của nó, không thể gọi giao diện này. Hãy báo người dùng tự làm bước này trong trang Cài đặt của ArcReel",
     "project_edit_forbidden": "Bạn chỉ có quyền xem dự án này, không thể chỉnh sửa",
     "workspace_setting_admin_only": "Chỉ quản trị viên mới có thể thay đổi thiết lập chung này",
     "shared_content_editor_only": "Chỉ quản trị viên và thành viên được chỉnh sửa mọi dự án mới có thể thay đổi nội dung dùng chung",
