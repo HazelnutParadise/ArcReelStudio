@@ -90,7 +90,7 @@ This profile is not currently supported. If mutually untrusted people use the sa
 ArcReel should preserve the following properties.
 
 1. **Administrative authorization:** Only an authenticated administrator may read private project data or mutate projects, credentials, providers, tasks, generation state, API keys, agent configuration, and system settings, except for explicitly documented public or self-authenticating routes.
-2. **Narrow public delivery:** Browser-native media delivery must expose only the intended media resource, not arbitrary files within the project root.
+2. **Narrow media delivery:** Browser-native media delivery must expose only the intended media resource, not arbitrary files within the project root, and only to a caller who may view the project (ADR 0137).
 3. **No same-origin active content from untrusted files:** Public or same-origin project-file delivery must not execute attacker-controlled HTML, SVG, XML, JavaScript, or equivalent active content in the ArcReel origin.
 4. **Path confinement:** Untrusted names, paths, archive members, references, and tool arguments must remain within their approved project or application roots.
 5. **Agent isolation:** The assistant must not read sensitive files, cross project boundaries, write outside the active project, bypass protected-file workflows, execute unrestricted host commands, or silently fall back to unsandboxed execution.
@@ -98,7 +98,7 @@ ArcReel should preserve the following properties.
 7. **Controlled outbound access:** Provider-controlled and operator-configured destinations must not silently provide access to loopback, cloud metadata, private networks, or other sensitive services unless the operator has explicitly enabled and accepted that behavior.
 8. **Bounded untrusted processing:** Archives, uploads, provider responses, model output, and media parsing must have explicit limits for bytes, entries, memory, disk, CPU, concurrency, and execution time.
 9. **Secret minimization:** Secrets must not be returned unmasked, written to public project files, inherited by unnecessary subprocesses, exposed to the agent, or included in routine logs.
-10. **Bearer-token impact:** A stolen login JWT is treated as complete administrator compromise. A download JWT carries a `purpose` claim and is rejected by the general session authentication path; it grants only the export of its bound project during its five-minute validity. A stolen API key is treated as a high-impact compromise of most business and configuration APIs, excluding API-key management.
+10. **Bearer-token impact:** A stolen login JWT is treated as complete administrator compromise. A download JWT carries a `purpose` claim and is rejected by the general session authentication path; it grants only the export of its bound project during its five-minute validity. The media cookie likewise carries `purpose=media`: it is accepted only by the two GET media routes and grants only media reads within its account's project permissions. A stolen API key is treated as a high-impact compromise of most business and configuration APIs, excluding API-key management.
 11. **Authentication-disabled isolation:** `AUTH_ENABLED=false` is safe only when network reachability is independently constrained to a trusted local environment.
 
 ## 6. Threat actors and capabilities
@@ -145,7 +145,7 @@ A compromised Python package, Node package, container image, SDK, ffmpeg build, 
 | Boundary | Untrusted or sensitive data crossing it | Primary controls | Consequence of control failure |
 |---|---|---|---|
 | Browser → FastAPI API | Bearer tokens, project data, uploads, prompts, provider settings | Centralized FastAPI dependencies, Pydantic validation, route-specific checks | Unauthorized administrative actions, data modification, cost abuse |
-| Browser → public/self-auth routes | Project paths, media paths, download tokens | Public-route allowlists, path confinement, purpose-bound token verification | Anonymous disclosure, token leakage, same-origin active content |
+| Browser → public/self-auth/media routes | Project paths, media paths, download tokens, media cookie | Media allowlists, path confinement, project-permission check on media, purpose-bound token verification, cookie path and `SameSite=Strict` scoping | Cross-project or anonymous disclosure, token leakage, same-origin active content |
 | FastAPI → database | Secrets, hashes, configuration, task and usage state | ORM parameterization, API masking, DB permissions | Credential and state disclosure, persistence tampering |
 | FastAPI → project filesystem | Names, paths, archives, generated files, agent writes | Name normalization, `safe_join`, project locks, atomic writes, schema validation | Traversal, cross-project access, overwrite, persistent malicious content |
 | FastAPI → external providers | Credentials, prompts, media, base URLs, job IDs | Authentication, provider registry, configured endpoints, path-specific HTTP timeouts | SSRF, secret forwarding, malformed responses, unexpected cost |
@@ -195,7 +195,7 @@ There is no account-level RBAC, scoped API key, MFA, JWT revocation list, centra
 
 The absence of a `CurrentUser` parameter in a route function does not establish that the route is unauthenticated. The built-in `providers.router` is currently protected by the centralized registration dependency.
 
-Public routes include authentication bootstrap/login, project/global media delivery, `/health`, and `/agent-installation-guide.md`. Project and global file delivery serves only media: a request must resolve inside the root, fall under an allowlisted media directory (or the project-root style reference image), and carry an image, video, or audio extension; anything else returns the same 404 as a missing file (ADR 0071). Self-authenticating routes are limited to the project export routes that verify a short-lived download token; event streams are ordinary protected routes consumed by the frontend through `fetch` with an `Authorization` header (ADR 0071).
+Public routes include authentication bootstrap/login/logout, `/health`, and `/agent-installation-guide.md`. Project and global media delivery (`/api/v1/files/...`, `/api/v1/global-assets/...`) authenticates inside the route: it accepts a Bearer credential (session JWT, API key, or embedded-Agent token) or the HttpOnly media cookie, and returns 401 without either, before any project or file lookup (ADR 0137). Project media additionally requires `view` on the project under the same rules as `require_project_access`; a project the caller cannot see returns the same 404 as a missing file, ahead of the path-containment 403. Global media requires only a login, and embedded-Agent tokens receive 404. Both routes serve only media: a request must resolve inside the root, fall under an allowlisted media directory (or the project-root style reference image), and carry an image, video, or audio extension; anything else returns the same 404 as a missing file (ADR 0071). `AUTH_ENABLED=false` keeps both routes anonymous. Self-authenticating routes are limited to the project export routes that verify a short-lived download token; event streams are ordinary protected routes consumed by the frontend through `fetch` with an `Authorization` header (ADR 0071).
 
 ### 9.2 Secret handling
 
@@ -218,7 +218,7 @@ Built-in provider, custom-provider, and Agent credentials are nevertheless store
 - Project schemas and imported data are validated and migrated.
 - Media and source upload routes enforce supported extensions. Project imports and Vertex credential uploads validate content without requiring a matching original filename extension. Dedicated storyboard, shot-video, end-frame, and character reference-audio flows also enforce byte limits; general asset-image upload flows currently read the complete request without an explicit byte ceiling.
 
-Path containment prevents escape from a root. It does not authorize anonymous access to every file inside that root; the public file routes add a directory and extension allowlist on top of containment, evaluated against the resolved path.
+Path containment prevents escape from a root. It does not authorize access to every file inside that root; the media routes add a directory and extension allowlist on top of containment, evaluated against the resolved path.
 
 ### 9.4 Project archive controls
 
@@ -293,11 +293,12 @@ The endpoint is not an OAuth resource server: it publishes no RFC 9728 protected
 - A leaked download token can be replayed against the export routes of its bound project during its five-minute validity; other protected routes reject it.
 - Seven-day JWT lifetime increases the useful period of a stolen token.
 - Event-stream routes accept only the `Authorization` header; a session JWT or API key in a query parameter is rejected with 401 (ADR 0071). The frontend consumes them through `fetch` rather than `EventSource`.
+- The media cookie (`arcreel_media`, ADR 0137) is set on login, password change, and `POST /api/v1/auth/media-session` (Bearer-authenticated, session JWTs only). It is `HttpOnly`, `SameSite=Strict`, `Secure` when the request arrived over HTTPS (directly or per `X-Forwarded-Proto`), scoped to `Path=/api/v1/files` and `Path=/api/v1/global-assets`, and expires with the session JWT it was derived from. It carries the account id and token version, so a password change, deactivation, or role change invalidates it with the session JWT. `verify_token` rejects it as a Bearer credential, and no dependency other than the media routes reads it; a test sends it to every other operation and asserts 401. Logout clears it through `POST /api/v1/auth/logout`. Because the cookie is not readable by scripts, an XSS payload still reaches media through the stored session JWT rather than the cookie.
 - `AUTH_ENABLED=false` causes authentication dependencies to return an anonymous administrator identity. The state is surfaced but not blocked: startup logs a WARNING. No second confirmation is required and port binding is unchanged.
 
-### 10.2 Public and self-authenticating routes
+### 10.2 Public, self-authenticating, and media routes
 
-Browser-native `<img>`, `<video>`, and download navigation create pressure to bypass normal authorization headers. Every public or self-authenticating route must therefore be reviewed as a separate authorization boundary, including:
+Browser-native `<img>`, `<video>`, and download navigation create pressure to bypass normal authorization headers. Every public, self-authenticating, or cookie-authenticated media route must therefore be reviewed as a separate authorization boundary, including:
 
 - Allowed resource classes.
 - Project and resource binding.
@@ -465,7 +466,7 @@ Use Low for conditions such as:
 Rebuild or materially revise this threat model when ArcReel:
 
 - Adds real users, invitations, roles, teams, public sharing, or tenant-specific data.
-- Introduces cookie authentication, OAuth/OIDC, refresh tokens, or browser session cookies.
+- Introduces cookie authentication beyond the GET-only media cookie (ADR 0137), OAuth/OIDC, refresh tokens, or browser session cookies; or lets the media cookie reach any other route.
 - Changes centralized route registration or adds public/self-authenticating routers.
 - Adds public project sharing, signed media URLs, external embeds, or new downloadable file types.
 - Changes agent tools, sandbox settings, network policy, MCP capabilities, protected-write rules, or Windows fallback behavior.
