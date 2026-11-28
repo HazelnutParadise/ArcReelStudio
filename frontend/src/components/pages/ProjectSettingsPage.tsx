@@ -318,7 +318,13 @@ function ViewOnlyGate({ viewOnly, children }: { viewOnly: boolean; children: Rea
 }
 
 /** 不属于编辑单元的分页：项目记忆、Agent 配置与成员，各自管理自己的保存。 */
-function ManagementTab({ tab, projectName }: { tab: ProjectSettingsTab; projectName: string }) {
+function ManagementTab({
+  tab,
+  projectName,
+}: {
+  tab: Exclude<ProjectSettingsTab, "basics" | "style" | "models" | "voice">;
+  projectName: string;
+}) {
   const { t } = useTranslation("dashboard");
   switch (tab) {
     case "memory":
@@ -332,8 +338,6 @@ function ManagementTab({ tab, projectName }: { tab: ProjectSettingsTab; projectN
       return <AgentProfileTab projectName={projectName} />;
     case "members":
       return <ProjectMembersTab projectName={projectName} />;
-    default:
-      return null;
   }
 }
 
