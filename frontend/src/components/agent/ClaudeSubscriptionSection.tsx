@@ -137,7 +137,7 @@ function SubscriptionConnectionRow({
           components={{
             center: (
               <Link
-                href={settingsSectionPath("connections")}
+                href={settingsSectionPath("connections", { provider: CLAUDE_SUBSCRIPTION })}
                 className="text-primary underline-offset-4 hover:underline"
               />
             ),

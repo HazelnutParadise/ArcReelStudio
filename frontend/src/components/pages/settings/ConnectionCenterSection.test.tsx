@@ -89,3 +89,32 @@ describe("ConnectionCenterSection", () => {
     expect(start).toHaveBeenCalledWith("chatgpt-subscription");
   });
 });
+
+describe("ConnectionCenterSection deep link", () => {
+  function renderAt(path: string) {
+    const { hook, searchHook } = memoryLocation({ path });
+    return render(
+      <Router hook={hook} searchHook={searchHook}>
+        <ConnectionCenterSection />
+      </Router>,
+    );
+  }
+
+  it("scrolls to and focuses the provider group named by the provider parameter", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    renderAt("/app/settings?section=connections&provider=chatgpt-subscription");
+
+    const group = await screen.findByRole("region", { name: "ChatGPT 订阅" });
+    await vi.waitFor(() => expect(group).toHaveFocus());
+    expect(scroll.mock.contexts).toContain(group);
+    expect(screen.getByRole("region", { name: "OpenAI" })).not.toHaveFocus();
+  });
+
+  it("does nothing when the provider has no connection", async () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    renderAt("/app/settings?section=connections&provider=claude-subscription");
+
+    await screen.findByRole("region", { name: "OpenAI" });
+    expect(scroll).not.toHaveBeenCalled();
+  });
+});

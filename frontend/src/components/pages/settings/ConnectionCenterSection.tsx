@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 import { Check, Loader2, LogIn, Plus, Settings2, Trash2 } from "lucide-react";
 
 import { API } from "@/api";
@@ -36,6 +36,9 @@ export function ConnectionCenterSection() {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [deleting, setDeleting] = useState<ProviderCredential | null>(null);
   const [signingIn, setSigningIn] = useState<ProviderInfo | null>(null);
+  // 地址参数 `provider=<供应商 id>`：从别处链接过来时滚动并聚焦到这个供应商的连线组
+  const focusProvider = new URLSearchParams(useSearch()).get("provider");
+  const focusedRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,6 +54,14 @@ export function ConnectionCenterSection() {
       cancelled = true;
     };
   }, [refresh]);
+
+  const hasFocusGroup = loaded && connections.some((connection) => connection.provider === focusProvider);
+  useEffect(() => {
+    if (hasFocusGroup) {
+      focusedRef.current?.scrollIntoView({ block: "start" });
+      focusedRef.current?.focus({ preventScroll: true });
+    }
+  }, [hasFocusGroup, focusProvider]);
 
   const providerName = (id: string) => providers.find((provider) => provider.id === id)?.display_name ?? id;
   const isLoginBased = (id: string) => Boolean(providers.find((provider) => provider.id === id)?.login_kind);
@@ -118,7 +129,13 @@ export function ConnectionCenterSection() {
         </p>
       ) : (
         groups.map(([provider, own]) => (
-          <section key={provider} aria-label={providerName(provider)} className="flex flex-col gap-2">
+          <section
+            key={provider}
+            ref={provider === focusProvider ? focusedRef : undefined}
+            tabIndex={provider === focusProvider ? -1 : undefined}
+            aria-label={providerName(provider)}
+            className="flex flex-col gap-2 outline-none"
+          >
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-medium">{providerName(provider)}</h3>
               <span className="text-xs text-muted-foreground">

@@ -66,7 +66,7 @@ describe("ClaudeSubscriptionSection", () => {
     render(<ClaudeSubscriptionSection />);
 
     const link = await screen.findByRole("link", { name: /连线中心/ });
-    expect(link).toHaveAttribute("href", settingsSectionPath("connections"));
+    expect(link).toHaveAttribute("href", settingsSectionPath("connections", { provider: "claude-subscription" }));
     expect(screen.queryByRole("button", { name: /登录/ })).not.toBeInTheDocument();
     expect(start).not.toHaveBeenCalled();
   });
