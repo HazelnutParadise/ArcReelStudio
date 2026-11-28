@@ -332,3 +332,30 @@ def active_episode_tasks(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[dict
 
     monkeypatch.setattr(episode_management, "get_generation_queue", lambda: _Queue())
     return tasks
+
+
+@pytest.fixture(scope="module")
+def member_auth_env():
+    """成员权限用例共用：开启认证、固定签名密钥，进出时清掉进程内缓存的密钥。"""
+    import os
+    from unittest.mock import patch
+
+    import server.auth as auth_module
+
+    auth_module._cached_token_secret = None
+    with patch.dict(
+        os.environ,
+        {"AUTH_ENABLED": "true", "AUTH_TOKEN_SECRET": "test-member-permissions-secret-key-at-least-32-bytes"},
+    ):
+        yield
+    auth_module._cached_token_secret = None
+
+
+@pytest.fixture(scope="module")
+def member_app_client():
+    """生产 app 的客户端，不进 lifespan：权限依赖只读令牌与数据库，路由在 import 时即就绪。"""
+    from fastapi.testclient import TestClient
+
+    from server.app import app
+
+    return TestClient(app, raise_server_exceptions=False)

@@ -13,7 +13,6 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
-from unittest.mock import patch
 
 import pytest
 from fastapi import HTTPException
@@ -50,6 +49,8 @@ _HTTP_METHODS = ("get", "put", "post", "delete", "patch")
 _READS = frozenset({"GET"})
 _PASSED = 418
 
+pytestmark = pytest.mark.usefixtures("member_auth_env")
+
 
 async def _seed(role: str) -> tuple[str, str]:
     from server.services import accounts
@@ -68,24 +69,6 @@ async def _seed(role: str) -> tuple[str, str]:
 def _token(role: str) -> str:
     user_id, username = asyncio.run(_seed(role))
     return auth_module.create_token(username, user_id=user_id, token_version=0)
-
-
-@pytest.fixture(scope="module", autouse=True)
-def auth_env():
-    auth_module._cached_token_secret = None
-    with patch.dict(
-        os.environ,
-        {"AUTH_ENABLED": "true", "AUTH_TOKEN_SECRET": "test-workspace-roles-secret-key-at-least-32-bytes"},
-    ):
-        yield
-    auth_module._cached_token_secret = None
-
-
-@pytest.fixture(scope="module")
-def client():
-    from server.app import app
-
-    return TestClient(app, raise_server_exceptions=False)
 
 
 @pytest.fixture
@@ -124,16 +107,16 @@ def _fill(path: str) -> str:
     return re.sub(r"\{[^}]+\}", "1", path)
 
 
-def _call(client: TestClient, method: str, path: str, token: str):
-    return client.request(
+def _call(member_app_client: TestClient, method: str, path: str, token: str):
+    return member_app_client.request(
         method, _fill(path), json={}, headers={"Authorization": f"Bearer {token}", "Accept-Language": "en"}
     )
 
 
-def _outcomes(client, prefixes, token) -> dict[str, int | str]:
+def _outcomes(member_app_client, prefixes, token) -> dict[str, int | str]:
     out: dict[str, int | str] = {}
     for method, path in _operations(prefixes):
-        response = _call(client, method, path, token)
+        response = _call(member_app_client, method, path, token)
         detail = response.json().get("detail") if response.status_code == 403 else None
         out[f"{method} {path}"] = detail if detail is not None else response.status_code
     return out
@@ -145,10 +128,10 @@ def test_prefixes_cover_real_operations():
 
 
 @pytest.mark.parametrize(("role", "may_write"), [("admin", True), ("editor_all", False), ("member", False)])
-def test_workspace_settings_are_admin_only(client, stop_after_guards, role, may_write):
+def test_workspace_settings_are_admin_only(member_app_client, stop_after_guards, role, may_write):
     refused = translate("workspace_setting_admin_only", "en")
     wrong = []
-    for op, outcome in _outcomes(client, ADMIN_ONLY_PREFIXES, _token(role)).items():
+    for op, outcome in _outcomes(member_app_client, ADMIN_ONLY_PREFIXES, _token(role)).items():
         method = op.split(" ", 1)[0]
         expected = _PASSED if (may_write or method in _READS) else refused
         if outcome != expected:
@@ -157,10 +140,10 @@ def test_workspace_settings_are_admin_only(client, stop_after_guards, role, may_
 
 
 @pytest.mark.parametrize(("role", "may_write"), [("admin", True), ("editor_all", True), ("member", False)])
-def test_shared_content_is_editable_by_admin_and_editor_all(client, stop_after_guards, role, may_write):
+def test_shared_content_is_editable_by_admin_and_editor_all(member_app_client, stop_after_guards, role, may_write):
     refused = translate("shared_content_editor_only", "en")
     wrong = []
-    for op, outcome in _outcomes(client, SHARED_CONTENT_PREFIXES, _token(role)).items():
+    for op, outcome in _outcomes(member_app_client, SHARED_CONTENT_PREFIXES, _token(role)).items():
         method = op.split(" ", 1)[0]
         expected = _PASSED if (may_write or method in _READS or op in MEMBER_USE_OPERATIONS) else refused
         if outcome != expected:
@@ -169,17 +152,22 @@ def test_shared_content_is_editable_by_admin_and_editor_all(client, stop_after_g
 
 
 @pytest.mark.parametrize(("role", "status"), [("admin", 200), ("editor_all", 403), ("member", 403)])
-def test_log_download_is_admin_only(client, role, status):
+def test_log_download_is_admin_only(member_app_client, role, status):
     """日志记着所有项目的名称与操作，只给管理员。"""
-    response = client.get("/api/v1/system/logs/download", headers={"Authorization": f"Bearer {_token(role)}"})
+    response = member_app_client.get(
+        "/api/v1/system/logs/download", headers={"Authorization": f"Bearer {_token(role)}"}
+    )
     assert response.status_code == status
 
 
 @pytest.mark.parametrize("role", ["editor_all", "member"])
-def test_member_management_stays_admin_only(client, role):
+def test_member_management_stays_admin_only(member_app_client, role):
     headers = {"Authorization": f"Bearer {_token(role)}"}
-    assert client.get("/api/v1/users", headers=headers).status_code == 403
-    assert client.get("/api/v1/users/x/grants", headers=headers).status_code == 403
+    assert member_app_client.get("/api/v1/users", headers=headers).status_code == 403
+    assert member_app_client.get("/api/v1/users/x/grants", headers=headers).status_code == 403
     assert (
-        client.put("/api/v1/users/x/grants/series/1", json={"permission": "view"}, headers=headers).status_code == 403
+        member_app_client.put(
+            "/api/v1/users/x/grants/series/1", json={"permission": "view"}, headers=headers
+        ).status_code
+        == 403
     )

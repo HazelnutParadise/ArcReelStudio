@@ -16,7 +16,6 @@ import asyncio
 import os
 import re
 import uuid
-from unittest.mock import patch
 
 import pytest
 from fastapi import HTTPException
@@ -54,6 +53,8 @@ _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _PARAM_RE = re.compile(r"\{([^}]+)\}")
 _PROJECT = "perm-target"
 _HEADERS_LOCALE = {"Accept-Language": "en"}
+
+pytestmark = pytest.mark.usefixtures("member_auth_env")
 
 
 def _is_project_scoped(path: str) -> bool:
@@ -107,25 +108,6 @@ async def _seed_account(role: str, grant: str | None) -> tuple[str, str]:
         await engine.dispose()
 
 
-@pytest.fixture(scope="module", autouse=True)
-def auth_env():
-    auth_module._cached_token_secret = None
-    with patch.dict(
-        os.environ,
-        {"AUTH_ENABLED": "true", "AUTH_TOKEN_SECRET": "test-project-access-secret-key-at-least-32-bytes"},
-    ):
-        yield
-    auth_module._cached_token_secret = None
-
-
-@pytest.fixture(scope="module")
-def client():
-    from server.app import app
-
-    # 不进 lifespan：权限依赖只读令牌与数据库，路由在 import 时即就绪。
-    return TestClient(app, raise_server_exceptions=False)
-
-
 @pytest.fixture
 def target_project():
     manager = get_project_manager()
@@ -139,9 +121,11 @@ def _token(role: str, grant: str | None = None) -> str:
     return auth_module.create_token(username, user_id=user_id, token_version=0)
 
 
-def _request(client: TestClient, op: str, token: str):
+def _request(member_app_client: TestClient, op: str, token: str):
     method, path = op.split(" ", 1)
-    return client.request(method, _fill(path), json={}, headers={"Authorization": f"Bearer {token}", **_HEADERS_LOCALE})
+    return member_app_client.request(
+        method, _fill(path), json={}, headers={"Authorization": f"Bearer {token}", **_HEADERS_LOCALE}
+    )
 
 
 def _not_found_detail() -> str:
@@ -164,13 +148,13 @@ def test_unscoped_and_viewer_lists_reference_real_operations():
     assert VIEWER_ALLOWED_OPERATIONS - operations == set()
 
 
-def test_member_without_grant_gets_404_on_every_project_operation(client, target_project):
+def test_member_without_grant_gets_404_on_every_project_operation(member_app_client, target_project):
     token = _token("member")
     leaked = []
     for op in _project_operations():
         if op in UNSCOPED_PROJECT_OPERATIONS:
             continue
-        response = _request(client, op, token)
+        response = _request(member_app_client, op, token)
         if response.status_code != 404 or response.json().get("detail") != _not_found_detail():
             leaked.append(f"{op} -> {response.status_code} {response.text[:120]}")
     assert not leaked, "以下项目路由没有挂项目权限依赖：\n" + "\n".join(sorted(leaked))
@@ -197,14 +181,14 @@ def stop_after_guard():
     app.dependency_overrides.pop(require_project_access, None)
 
 
-def test_view_member_is_refused_every_write_and_passes_every_read(client, target_project, stop_after_guard):
+def test_view_member_is_refused_every_write_and_passes_every_read(member_app_client, target_project, stop_after_guard):
     token = _token("member", grant="view")
     wrong = []
     for op in _project_operations():
         if op in UNSCOPED_PROJECT_OPERATIONS:
             continue
         method = op.split(" ", 1)[0]
-        response = _request(client, op, token)
+        response = _request(member_app_client, op, token)
         if method in _READ_METHODS or op in VIEWER_ALLOWED_OPERATIONS:
             ok = response.status_code == _GUARD_PASSED
         else:
@@ -214,18 +198,18 @@ def test_view_member_is_refused_every_write_and_passes_every_read(client, target
     assert not wrong, "view 成员的权限结果不符（写入应 403、读取应放行）：\n" + "\n".join(sorted(wrong))
 
 
-def test_editor_all_passes_the_project_guard(client, target_project, stop_after_guard):
+def test_editor_all_passes_the_project_guard(member_app_client, target_project, stop_after_guard):
     token = _token("editor_all")
     refused = [
         f"{op} -> {response.status_code}"
         for op in _project_operations()
         if op not in UNSCOPED_PROJECT_OPERATIONS
-        and (response := _request(client, op, token)).status_code != _GUARD_PASSED
+        and (response := _request(member_app_client, op, token)).status_code != _GUARD_PASSED
     ]
     assert not refused, "editor_all 没有通过项目权限层：\n" + "\n".join(sorted(refused))
 
 
-def test_project_list_shows_only_granted_projects(client, target_project):
+def test_project_list_shows_only_granted_projects(member_app_client, target_project):
     manager = get_project_manager()
     manager.create_project("perm-other", content_mode="narration")
     manager.create_project_metadata("perm-other", "Other", "", "narration")
@@ -233,20 +217,26 @@ def test_project_list_shows_only_granted_projects(client, target_project):
     member = _token("member", grant="view")
     names = [
         p["name"]
-        for p in client.get("/api/v1/projects", headers={"Authorization": f"Bearer {member}"}).json()["projects"]
+        for p in member_app_client.get("/api/v1/projects", headers={"Authorization": f"Bearer {member}"}).json()[
+            "projects"
+        ]
     ]
     assert names == [_PROJECT]
 
     editor = _token("editor_all")
     names = {
         p["name"]
-        for p in client.get("/api/v1/projects", headers={"Authorization": f"Bearer {editor}"}).json()["projects"]
+        for p in member_app_client.get("/api/v1/projects", headers={"Authorization": f"Bearer {editor}"}).json()[
+            "projects"
+        ]
     }
     assert {_PROJECT, "perm-other"} <= names
 
 
-def test_download_token_is_only_issued_to_members_who_can_view(client, target_project):
+def test_download_token_is_only_issued_to_members_who_can_view(member_app_client, target_project):
     """自带认证的导出端点不挂权限依赖，签发下载令牌的接口挂着：看不到项目就拿不到令牌。"""
     stranger = _token("member")
-    response = client.post(f"/api/v1/projects/{_PROJECT}/export/token", headers={"Authorization": f"Bearer {stranger}"})
+    response = member_app_client.post(
+        f"/api/v1/projects/{_PROJECT}/export/token", headers={"Authorization": f"Bearer {stranger}"}
+    )
     assert response.status_code == 404
