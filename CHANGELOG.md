@@ -1,5 +1,73 @@
 # Changelog
 
+## [0.2.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.1.0...v0.2.0) (2026-11-28)
+
+
+### ✨ 新功能
+
+* **agent:** add series, project card and delete project tools for the workspace agent ([#39](https://github.com/HazelnutParadise/ArcReelStudio/issues/39), [#40](https://github.com/HazelnutParadise/ArcReelStudio/issues/40), [#41](https://github.com/HazelnutParadise/ArcReelStudio/issues/41)) ([a1741d1](https://github.com/HazelnutParadise/ArcReelStudio/commit/a1741d115fb80e74baf4043d0dbc3e2d146b332f))
+* **agent:** run workspace agent sessions outside any project and confirm dangerous actions in chat ([#38](https://github.com/HazelnutParadise/ArcReelStudio/issues/38), [#41](https://github.com/HazelnutParadise/ArcReelStudio/issues/41)) ([01dcaf0](https://github.com/HazelnutParadise/ArcReelStudio/commit/01dcaf014d608749ce5157bc4c04e896bc26bf2b))
+* **agent:** run workspace agent tools with the current sender's member permissions ([#48](https://github.com/HazelnutParadise/ArcReelStudio/issues/48)) ([d2255c5](https://github.com/HazelnutParadise/ArcReelStudio/commit/d2255c5a15afac0c799e6e257cfcddb13dd5c864))
+* **agent:** workspace agent outside projects with confirmed actions and member permissions ([c89a78f](https://github.com/HazelnutParadise/ArcReelStudio/commit/c89a78f362eb41a046ae2bff7899cda12f73b63d))
+* **auth:** keep the media cookie in sync with the stored session ([#52](https://github.com/HazelnutParadise/ArcReelStudio/issues/52)) ([ec93925](https://github.com/HazelnutParadise/ArcReelStudio/commit/ec93925f0dae04062a4a460c331e5ac7eaa69ae8))
+* **auth:** require login and project permission to read media ([#52](https://github.com/HazelnutParadise/ArcReelStudio/issues/52)) ([a286e86](https://github.com/HazelnutParadise/ArcReelStudio/commit/a286e86e4c5cb7666489c67fb43cc63f44046909))
+* **auth:** require login and project permission to read media ([#52](https://github.com/HazelnutParadise/ArcReelStudio/issues/52)) ([5921039](https://github.com/HazelnutParadise/ArcReelStudio/commit/592103989e97fc516e0863906a0e245e10d208b5))
+* **connections:** deep-link a provider group in the connection center and use it from the Claude subscription section ([b4687cd](https://github.com/HazelnutParadise/ArcReelStudio/commit/b4687cddb0bfac2a640551e0ef482412fd5e60cc))
+* **frontend:** add the workspace agent panel with confirmation cards, before and after changes and project handoff ([#42](https://github.com/HazelnutParadise/ArcReelStudio/issues/42)) ([4738da9](https://github.com/HazelnutParadise/ArcReelStudio/commit/4738da9e4944e37ee62dad4e0238dc05f75e243f))
+* **members:** add admin endpoints for member roles and project or series grants ([#44](https://github.com/HazelnutParadise/ArcReelStudio/issues/44), [#49](https://github.com/HazelnutParadise/ArcReelStudio/issues/49)) ([a33fb32](https://github.com/HazelnutParadise/ArcReelStudio/commit/a33fb3208487b0bf9dd72e6d4d79faf0474abb77))
+* **members:** add workspace roles, project and series grants with permission resolution ([#44](https://github.com/HazelnutParadise/ArcReelStudio/issues/44)) ([2c6dfdc](https://github.com/HazelnutParadise/ArcReelStudio/commit/2c6dfdcb9503dd6f6bf7abf621ff7dcd18abcd18))
+* **members:** apply member permissions to the project Agent and remote MCP ([#48](https://github.com/HazelnutParadise/ArcReelStudio/issues/48)) ([03a5a31](https://github.com/HazelnutParadise/ArcReelStudio/commit/03a5a31c5e1876085fd8ffcc8dd97c4810dd1886))
+* **members:** enforce project permissions on every project route, SSE and collaboration ([#45](https://github.com/HazelnutParadise/ArcReelStudio/issues/45)) ([ac9072c](https://github.com/HazelnutParadise/ArcReelStudio/commit/ac9072c583d9b3441b52fcf949a98355c442898c))
+* **members:** filter tasks, usage, deleted projects and series by project permission ([#46](https://github.com/HazelnutParadise/ArcReelStudio/issues/46)) ([6a0f41e](https://github.com/HazelnutParadise/ArcReelStudio/commit/6a0f41e9fa80015f0ec67491f94a7f28b5e23e81))
+* **members:** manage member roles and project grants in the web app ([#49](https://github.com/HazelnutParadise/ArcReelStudio/issues/49)) ([01cef2e](https://github.com/HazelnutParadise/ArcReelStudio/commit/01cef2eea0b69a66651023dbd673ee6ac7843bdc))
+* **members:** per-project member permissions with workspace roles ([d5d0f64](https://github.com/HazelnutParadise/ArcReelStudio/commit/d5d0f644d6b2a28a404f9fbbb5d66358b9228f1c))
+* **members:** restrict global settings to admins and shared content to editors ([#47](https://github.com/HazelnutParadise/ArcReelStudio/issues/47)) ([e35c964](https://github.com/HazelnutParadise/ArcReelStudio/commit/e35c9649c3696c498bc60071f84b95caa4429e87))
+
+
+### 🐛 錯誤修正
+
+* **agent-settings:** link the Claude subscription section to the connection center instead of an in-page login ([a3ee90d](https://github.com/HazelnutParadise/ArcReelStudio/commit/a3ee90d818621b5b54f82e4f26a974dc032d3a5a))
+* **agent:** bind workspace tool permissions to the turn's sender and fail closed without one ([#48](https://github.com/HazelnutParadise/ArcReelStudio/issues/48)) ([4634ff6](https://github.com/HazelnutParadise/ArcReelStudio/commit/4634ff64dd846256458c8eaf4ef010990491c835))
+* **agent:** make each workspace session private to the account that created it ([#48](https://github.com/HazelnutParadise/ArcReelStudio/issues/48)) ([b4291b2](https://github.com/HazelnutParadise/ArcReelStudio/commit/b4291b2174e4e011f76c92446ed13f1fa0ca4b38))
+* **agent:** never run a confirmed action after the engine gave up on the tool call ([#41](https://github.com/HazelnutParadise/ArcReelStudio/issues/41)) ([10e7f01](https://github.com/HazelnutParadise/ArcReelStudio/commit/10e7f0130bc4021d297cf74feea1a9bbdb447e55))
+* **auth:** retry the media cookie re-issue once before leaving the loading screen ([#52](https://github.com/HazelnutParadise/ArcReelStudio/issues/52)) ([700c005](https://github.com/HazelnutParadise/ArcReelStudio/commit/700c005ba5287af34e0364649a05bba5f0e5ff56))
+* **auth:** trust X-Forwarded-Proto only through uvicorn's FORWARDED_ALLOW_IPS and add AUTH_COOKIE_SECURE ([#52](https://github.com/HazelnutParadise/ArcReelStudio/issues/52)) ([9a18996](https://github.com/HazelnutParadise/ArcReelStudio/commit/9a189962fba367761431509ec6f49973d079990b))
+* **connections:** offer the sign-in when the linked provider has no connection and hide the link from members ([66a28a5](https://github.com/HazelnutParadise/ArcReelStudio/commit/66a28a51fb1933838e71efcd9ef97dae1d9b045f))
+* **i18n:** decode nested app failures in one place for describe_error and str() ([dee2557](https://github.com/HazelnutParadise/ArcReelStudio/commit/dee25574aa84d2c502edc61bec7cd8a3b8b71769))
+* **i18n:** describe app failures in the request language and guard router response details ([2d1de16](https://github.com/HazelnutParadise/ArcReelStudio/commit/2d1de16c077ae4b5160d1546379d8735ca59686a))
+* **i18n:** localize app-authored task failure messages with failure codes and a guard test ([3ea0c88](https://github.com/HazelnutParadise/ArcReelStudio/commit/3ea0c8844c3f8066f00dbf6fa315ae3c96d78f05))
+* **i18n:** localize auth errors, setting range errors, missing-credential failures and unit lists in backend responses ([a6d3b67](https://github.com/HazelnutParadise/ArcReelStudio/commit/a6d3b67c051a8fba0fd8d02e5c02239c66392837))
+* **i18n:** replace hardcoded Simplified Chinese in the frontend with i18n resources and add a guard test ([4cad456](https://github.com/HazelnutParadise/ArcReelStudio/commit/4cad4564af9feb9f02b043497fca4819f2f061d0))
+* link Claude sign-in to the connection center and localize hardcoded Simplified Chinese ([2295aac](https://github.com/HazelnutParadise/ArcReelStudio/commit/2295aacd61da4781b9a04b4dad3fdf96ab1669cb))
+* **members:** confine the embedded Agent token to its session project and deny every other route by default ([#48](https://github.com/HazelnutParadise/ArcReelStudio/issues/48)) ([5c49d74](https://github.com/HazelnutParadise/ArcReelStudio/commit/5c49d74b65bbdf14590ac4b4d5580a7faf4c0b52))
+* **members:** drop settings changes from non-native controls for view members ([#49](https://github.com/HazelnutParadise/ArcReelStudio/issues/49)) ([31f669f](https://github.com/HazelnutParadise/ArcReelStudio/commit/31f669f54dd2c61c87276309da1790dc3e661c44))
+* **members:** guard async member grant loads against stale responses ([67bc6ee](https://github.com/HazelnutParadise/ArcReelStudio/commit/67bc6ee7e470792281ff7136407d856df40fc8f0))
+* **members:** guard member grant loads against stale responses and simplify view-only layout ([f03ca47](https://github.com/HazelnutParadise/ArcReelStudio/commit/f03ca4722574de0cbfd275f3789ed7b691b60634))
+* **members:** hand endpoint preview, trial and save back to the user when the embedded Agent adapts an endpoint ([#48](https://github.com/HazelnutParadise/ArcReelStudio/issues/48)) ([c2799c2](https://github.com/HazelnutParadise/ArcReelStudio/commit/c2799c257b7530a4d1053a7b0bfd507ce66d3fb2))
+* **members:** hide invisible source projects on shared assets and unify public media 404s ([#46](https://github.com/HazelnutParadise/ArcReelStudio/issues/46)) ([5678814](https://github.com/HazelnutParadise/ArcReelStudio/commit/5678814de165b7d54aa47dd949bdfe1000f93722))
+* **members:** hide the project next-step actions from view members ([#49](https://github.com/HazelnutParadise/ArcReelStudio/issues/49)) ([4ac4ab4](https://github.com/HazelnutParadise/ArcReelStudio/commit/4ac4ab4920171c37220cbf552a65049faa04f010))
+* **members:** keep the project settings management tabs exhaustively typed ([fcab3b2](https://github.com/HazelnutParadise/ArcReelStudio/commit/fcab3b228d0ffcbf70fc00583a27acb5b3f16215))
+* **members:** make project settings, sidebar and project cards read-only for view members and surface refused collab edits ([#49](https://github.com/HazelnutParadise/ArcReelStudio/issues/49)) ([74001be](https://github.com/HazelnutParadise/ArcReelStudio/commit/74001bed2a559f641508cc64540324e4e8220630))
+* **members:** narrow stored grant values to the permission type ([#44](https://github.com/HazelnutParadise/ArcReelStudio/issues/44)) ([d0e8bcc](https://github.com/HazelnutParadise/ArcReelStudio/commit/d0e8bcc2c8785f02a545b8b3b166dcbf665f78b2))
+* **members:** store project grants under the project directory name ([#44](https://github.com/HazelnutParadise/ArcReelStudio/issues/44)) ([e107d93](https://github.com/HazelnutParadise/ArcReelStudio/commit/e107d93d0f72101774973916c97341457e8cf52d))
+* **perf:** sign the bench token for a real admin account and drop the obsolete v17 migration step ([#57](https://github.com/HazelnutParadise/ArcReelStudio/issues/57)) ([d3e0d06](https://github.com/HazelnutParadise/ArcReelStudio/commit/d3e0d06bf4bb49cb4e32015d05d088008b894875))
+* **perf:** sign the bench token for a real admin account and drop the obsolete v17 step ([c95237f](https://github.com/HazelnutParadise/ArcReelStudio/commit/c95237fe3872a1dbdf8ee6cbff31a6754ba9f31e))
+* **usage:** record workspace agent usage under its own key and label it in five locales ([#38](https://github.com/HazelnutParadise/ArcReelStudio/issues/38)) ([901df58](https://github.com/HazelnutParadise/ArcReelStudio/commit/901df58ec396392161cb04bfc5a0e1077c56c26a))
+* **usage:** show workspace agent usage records only to the session owner ([#48](https://github.com/HazelnutParadise/ArcReelStudio/issues/48)) ([171db78](https://github.com/HazelnutParadise/ArcReelStudio/commit/171db782ab64c6a3a103b2449f092445958d0b4c))
+
+
+### ♻️ 重構
+
+* **frontend:** move workspace agent helpers out of component files ([#42](https://github.com/HazelnutParadise/ArcReelStudio/issues/42)) ([7be2508](https://github.com/HazelnutParadise/ArcReelStudio/commit/7be25082e9304e9f5dc536acc6743b11adaeb9a9))
+
+
+### 📚 文件
+
+* **agent:** record the workspace agent in an ADR, the glossary and the guides ([#37](https://github.com/HazelnutParadise/ArcReelStudio/issues/37)) ([472264c](https://github.com/HazelnutParadise/ArcReelStudio/commit/472264cce6ae0c0d86555c99d79276ea7f7c3b8b))
+* **auth:** note cross-site logout and the 404 timing difference for media ([#52](https://github.com/HazelnutParadise/ArcReelStudio/issues/52)) ([2047d04](https://github.com/HazelnutParadise/ArcReelStudio/commit/2047d048337021457ae9ab926b2762079c93e802))
+* **auth:** record the media cookie decision and drop the public-media caveats ([#52](https://github.com/HazelnutParadise/ArcReelStudio/issues/52)) ([89eff66](https://github.com/HazelnutParadise/ArcReelStudio/commit/89eff66e50facc69d5e1f0fb1476c3efe322c003))
+* **auth:** renumber the media cookie ADR to 0138 after [#56](https://github.com/HazelnutParadise/ArcReelStudio/issues/56) took 0137 ([#52](https://github.com/HazelnutParadise/ArcReelStudio/issues/52)) ([4994343](https://github.com/HazelnutParadise/ArcReelStudio/commit/49943437f1580085b59844a37d4f4914d60d6cfa))
+
 ## 0.1.0 (2026-11-15)
 
 ArcReelStudio 的第一個版本。它是 [ArcReel](https://github.com/ArcReel/ArcReel) 的 fork，以 ArcReel 0.35.0 為基礎，加上以下功能。
