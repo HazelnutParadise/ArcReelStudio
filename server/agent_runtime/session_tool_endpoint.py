@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import secrets
 import threading
@@ -101,6 +103,32 @@ def to_mcp_content(result: Mapping[str, Any]) -> dict[str, Any]:
     return {"content": content, "isError": not bool(result.get("success", False))}
 
 
+#: 工具执行期间检查呼叫端是否断开的间隔（秒）
+DISCONNECT_POLL_SECONDS = 1.0
+
+
+async def _unless_disconnected(request: Request, work: Awaitable[dict[str, Any]]) -> dict[str, Any] | None:
+    """等工具执行完；呼叫端先断开时取消执行并返回 None。
+
+    Starlette 不会因客户端断开取消处理函数，不检查的话，呼叫端超时放弃之后工具仍在跑，
+    等确认的危险操作会在用户之后按确认时照样执行。
+    """
+    task = asyncio.ensure_future(work)
+    try:
+        while True:
+            done, _ = await asyncio.wait({task}, timeout=DISCONNECT_POLL_SECONDS)
+            if done:
+                return task.result()
+            if await request.is_disconnected():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+                return None
+    except asyncio.CancelledError:
+        task.cancel()
+        raise
+
+
 @router.get(SESSION_TOOL_PATH)
 async def no_stream() -> Response:
     return Response(status_code=405, headers={"Allow": "POST"})
@@ -158,7 +186,11 @@ async def handle(request: Request) -> Response:
         if tools.on_start is not None:
             tools.on_start(call_id, name, arguments)
         try:
-            result = await caller(name, arguments)
+            result = await _unless_disconnected(request, caller(name, arguments))
+            if result is None:
+                # 呼叫端（Grok CLI）已断开、放弃了这次调用：工具已取消，例如等确认的删除不会在之后被确认执行
+                logger.warning("会话工具 %s 的呼叫端已断开，已取消执行", name)
+                return Response(status_code=499)
         except Exception:
             # 例外细节只进服务器日志，不回给呼叫端
             logger.exception("会话工具 %s 抛出意外异常", name)

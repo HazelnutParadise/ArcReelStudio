@@ -46,6 +46,7 @@ from server.agent_runtime.models import (
     CONFIRMATION_ANSWER_KEY,
     CONFIRMATION_APPROVE,
     CONFIRMATION_CANCEL,
+    CONFIRMATION_TIMEOUT_SECONDS,
     AgentConnectionMissing,
     Heartbeat,
     LiveMessage,
@@ -61,7 +62,7 @@ from server.agent_runtime.options_assembler import OptionsAssembler, agent_prici
 from server.agent_runtime.result_status import resolve_result_status
 from server.agent_runtime.sdk_frames import CommandLifecycle
 from server.agent_runtime.session_actor import SessionActor, SessionCommand
-from server.agent_runtime.session_scope import ensure_workspace_dir, is_workspace_scope
+from server.agent_runtime.session_scope import ensure_workspace_dir, is_workspace_scope, usage_project_name
 from server.agent_runtime.session_store import SessionMetaStore
 from server.agent_runtime.usage_extraction import ModelTurnUsage, TurnUsageMeter
 from server.services.project_access import current_agent_driver
@@ -696,6 +697,8 @@ class SessionManager:
         self._disconnecting: dict[str, asyncio.Event] = {}
         # 优雅 send_disconnect 的等待上限；超时后各调用点再走无界的 cancel 兜底。
         self._session_actor_shutdown_timeout: float = 15.0
+        # 危险操作确认的等待上限：短于引擎放弃一次工具调用的时限，到点按取消处理（见 CONFIRMATION_TIMEOUT_SECONDS）
+        self._confirmation_timeout: float = CONFIRMATION_TIMEOUT_SECONDS
         self._connect_locks: dict[str, asyncio.Lock] = {}
         # 实例不变量缓存：避免每次构建 access policy 都重做 path resolve。
         self._project_root_resolved = self.project_root.resolve()
@@ -2107,7 +2110,7 @@ class SessionManager:
 
         pricing = managed.agent_pricing
         await self.ledger.record_agent_turn(
-            project_name=managed.project_name,
+            project_name=usage_project_name(managed.project_name),
             session_id=managed.session_id,
             prompt=managed.last_user_prompt,
             user_id=getattr(self, "_user_id", DEFAULT_USER_ID),
@@ -2415,9 +2418,19 @@ class SessionManager:
             pending = managed.add_pending_question(payload)
             managed.channel.broadcast(payload)
             try:
-                answers = await pending.answer_future
+                answers = await asyncio.wait_for(asyncio.shield(pending.answer_future), self._confirmation_timeout)
             except Exception:
+                # 超时、会话关闭或中断：按取消处理
                 return False
+            finally:
+                # 没答完就结束等待（超时，或调用方放弃、等待被取消）：撤下问题，确认卡片随之消失，
+                # 之后迟到的「确认」找不到这个问题，不会再执行
+                if managed.pending_questions.pop(pending.question_id, None) is not None:
+                    if not pending.answer_future.done():
+                        pending.answer_future.cancel()
+                    managed.channel.broadcast(
+                        {"type": "ask_user_question_withdrawn", "question_id": pending.question_id}
+                    )
             return answers.get(CONFIRMATION_ANSWER_KEY) == CONFIRMATION_APPROVE
 
         return _confirm

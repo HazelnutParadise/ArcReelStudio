@@ -304,6 +304,10 @@ export function useAssistantSession(projectName: string | null) {
             syncPendingQuestion(pendingQuestion);
           }
         },
+        // 危险操作的确认超时或被放弃：后端撤下了问题，确认卡片随之消失
+        question_withdrawn(payload) {
+          if (store.getState().pendingQuestion?.question_id === payload.question_id) syncPendingQuestion(null);
+        },
       };
 
       // 冷订阅游标：已有条目之后；断线重建由流式客户端携带 Last-Event-ID 续传

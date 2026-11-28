@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from claude_agent_sdk import ClaudeAgentOptions
+from fastapi import FastAPI
 from mcp import types
 from mcp.client import Client
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -22,13 +23,15 @@ from lib.db.base import DEFAULT_USER_ID
 from lib.db.repositories.credential_repository import CredentialRepository
 from lib.infra.data_root_layout import DataRootLayout
 from lib.project.project_manager import ProjectManager
+from server.agent_runtime import session_tool_endpoint
 from server.agent_runtime.codex_engine import build_session_tools
 from server.agent_runtime.event_log import EventLogStore
 from server.agent_runtime.models import CONFIRMATION_ANSWER_KEY, CONFIRMATION_APPROVE, CONFIRMATION_CANCEL
 from server.agent_runtime.options_assembler import WORKSPACE_BUILTIN_TOOLS
 from server.agent_runtime.session_manager import ManagedSession, SessionManager
-from server.agent_runtime.session_scope import WORKSPACE_SCOPE
+from server.agent_runtime.session_scope import WORKSPACE_SCOPE, WORKSPACE_USAGE_PROJECT
 from server.agent_runtime.session_store import SessionMetaStore
+from server.agent_runtime.session_tool_endpoint import SessionTools, session_tool_registry
 from server.agent_toolset.declaration import ToolDeclaration
 from server.services.project_access import set_agent_driver
 from server.agent_toolset.toolset import AGENT_TOOLSET, WORKSPACE_TOOLSET
@@ -330,3 +333,154 @@ async def test_codex_and_grok_workspace_tools_ask_the_same_confirmation_channel(
     assert projects.project_exists("demo")
     read = await callers["Read"]("Read", {"file_path": str(projects.get_project_path("demo") / "project.json")})
     assert read["success"] is False
+
+
+# ---------------------------------------------------------------------------
+# 呼叫端放弃之后，迟到的确认不能再执行
+# ---------------------------------------------------------------------------
+
+
+async def test_a_grok_tool_call_dropped_by_the_client_is_never_executed_after_approval(
+    workspace_manager: SessionManager, projects: ProjectManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Grok 经本机端点调工具：等确认期间呼叫端断开，工具被取消，用户之后按确认也不会删除项目。"""
+    monkeypatch.setattr(session_tool_endpoint, "DISCONNECT_POLL_SECONDS", 0.02)
+    asked = asyncio.Event()
+    approve = asyncio.Event()
+    cancelled: list[bool] = []
+
+    async def confirm(request: ConfirmationRequest) -> bool:
+        asked.set()
+        try:
+            await approve.wait()
+        except asyncio.CancelledError:
+            cancelled.append(True)
+            raise
+        return True
+
+    workspace = workspace_manager._resolve_project_cwd(WORKSPACE_SCOPE)
+    specs, callers, _ = await build_session_tools(
+        project_name=WORKSPACE_SCOPE,
+        project_cwd=workspace,
+        data_root=projects.data_root,
+        user_id=DEFAULT_USER_ID,
+        policy=workspace_manager.access_policy,
+        confirm=confirm,
+    )
+    token = session_tool_registry.register(SessionTools(specs=specs, callers=callers))
+    app = FastAPI()
+    app.include_router(session_tool_endpoint.router)
+    body = json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": "delete_project", "arguments": {"project_name": "demo"}},
+        }
+    ).encode()
+    disconnect = asyncio.Event()
+    sent: list[dict[str, Any]] = []
+
+    async def receive() -> dict[str, Any]:
+        if not sent:
+            sent.append({"type": "http.request"})
+            return {"type": "http.request", "body": body, "more_body": False}
+        await disconnect.wait()
+        return {"type": "http.disconnect"}
+
+    responses: list[dict[str, Any]] = []
+
+    async def send(message: dict[str, Any]) -> None:
+        responses.append(message)
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": session_tool_endpoint.SESSION_TOOL_PATH,
+        "raw_path": session_tool_endpoint.SESSION_TOOL_PATH.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"authorization", f"Bearer {token}".encode()), (b"content-type", b"application/json")],
+        "client": ("127.0.0.1", 5000),
+        "server": ("127.0.0.1", 1241),
+    }
+    try:
+        call = asyncio.create_task(app(scope, receive, send))
+        await asyncio.wait_for(asked.wait(), 5)
+        disconnect.set()  # Grok CLI 超时放弃，断开连接
+        await asyncio.wait_for(call, 5)
+        approve.set()  # 用户这时才按确认
+        await asyncio.sleep(0.05)
+    finally:
+        session_tool_registry.unregister(token)
+
+    assert cancelled == [True]
+    assert responses[0]["status"] == 499
+    assert projects.project_exists("demo")
+
+
+async def test_an_unanswered_confirmation_expires_and_is_withdrawn(
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], projects: ProjectManager
+) -> None:
+    """等确认超过上限按取消处理：问题撤下（卡片消失），之后的确认找不到问题，项目不会被删除。"""
+    workspace_manager._confirmation_timeout = 0.2
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "把 demo 删掉")
+    try:
+        managed = await _until_idle(workspace_manager, session_id)
+        call = asyncio.create_task(_call(sdk_options[0], "delete_project", {"project_name": "demo"}))
+        payload = await _pending_confirmation(managed)
+
+        result = await asyncio.wait_for(call, 5)
+
+        assert _payload(result)["deleted_project"]["executed"] is False
+        assert managed.pending_questions == {}
+        with pytest.raises(ValueError, match=r"未找到待回答的问题|会话未运行"):
+            await workspace_manager.answer_user_question(
+                session_id, payload["question_id"], {CONFIRMATION_ANSWER_KEY: CONFIRMATION_APPROVE}
+            )
+        assert projects.project_exists("demo")
+    finally:
+        await workspace_manager.close_session(session_id)
+
+
+async def test_workspace_usage_is_recorded_under_the_workspace_key(
+    workspace_manager: SessionManager, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """工作台会话的用量不记在空项目名（那是端点试跑）下，而是记在工作台键名下。"""
+    usage = {
+        "main-model": {
+            "inputTokens": 10,
+            "outputTokens": 5,
+            "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0,
+            "webSearchRequests": 0,
+            "costUSD": 0.0,
+        }
+    }
+
+    def sdk_client(options: ClaudeAgentOptions) -> FakeSDKClient:
+        return FakeSDKClient(
+            frames=[
+                system_frame("init", session_id="sdk-usage", uuid="init-u"),
+                result_frame(session_id="sdk-usage", uuid="r-u", modelUsage=usage),
+                system_frame("session_state_changed", state="idle", session_id="sdk-usage"),
+            ]
+        )
+
+    use_sdk_client(monkeypatch, sdk_client)
+    recorded: list[dict[str, Any]] = []
+
+    async def record_agent_turn(**kwargs: Any) -> None:
+        recorded.append(kwargs)
+
+    monkeypatch.setattr(workspace_manager.ledger, "record_agent_turn", record_agent_turn)
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "想个题材")
+    try:
+        await _until_idle(workspace_manager, session_id)
+    finally:
+        await workspace_manager.close_session(session_id)
+
+    assert [call["project_name"] for call in recorded] == [WORKSPACE_USAGE_PROJECT]

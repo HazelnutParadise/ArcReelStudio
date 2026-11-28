@@ -731,6 +731,27 @@ describe("useAssistantSession", () => {
     expect(useAssistantStore.getState().answeringQuestion).toBe(false);
   });
 
+  it("drops a confirmation the backend withdrew, leaving other questions alone", async () => {
+    vi.spyOn(API, "listAssistantSessions").mockResolvedValue({
+      sessions: [makeSession("session-1", "running")],
+    });
+    vi.spyOn(API, "getAssistantSession").mockResolvedValue({ session: makeSession("session-1", "running") });
+
+    renderHook(() => useAssistantSession("demo"));
+    await waitFor(() => expect(FakeSseStream.instances).toHaveLength(1));
+
+    act(() => {
+      FakeSseStream.instances[0].emit("question", makePendingQuestion());
+      FakeSseStream.instances[0].emit("question_withdrawn", { question_id: "other" });
+    });
+    expect(useAssistantStore.getState().pendingQuestion?.question_id).toBe("q-1");
+
+    act(() => {
+      FakeSseStream.instances[0].emit("question_withdrawn", { question_id: "q-1" });
+    });
+    expect(useAssistantStore.getState().pendingQuestion).toBeNull();
+  });
+
   it("submits answers successfully and clears pendingQuestion", async () => {
     mockIdleSession();
     const answerSpy = vi.spyOn(API, "answerAssistantQuestion").mockResolvedValue({ success: true });

@@ -861,6 +861,12 @@ class AssistantService:
                         )
                     continue
 
+                if msg_type == "ask_user_question_withdrawn":
+                    yield self._sse_event(
+                        "question_withdrawn", {"session_id": session_id, "question_id": message.get("question_id")}
+                    )
+                    continue
+
                 if msg_type == "ask_user_question":
                     yield self._sse_event(
                         "question",

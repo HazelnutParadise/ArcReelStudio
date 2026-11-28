@@ -18,6 +18,9 @@ class AgentConnectionMissing(RuntimeError):
 CONFIRMATION_ANSWER_KEY = "confirmation"
 CONFIRMATION_APPROVE = "approve"
 CONFIRMATION_CANCEL = "cancel"
+#: 等用户确认的上限（秒）。引擎一旦放弃这次工具调用，之后的「确认」就不能再执行，所以上限要短于各引擎的
+#: 工具调用时限；Codex 的 MCP 工具调用缺省 60 秒，取它之下。到点按取消处理，确认卡片随之撤下。
+CONFIRMATION_TIMEOUT_SECONDS = 50.0
 
 
 SessionStatus = Literal["idle", "running", "completed", "error", "interrupted", "closed"]
