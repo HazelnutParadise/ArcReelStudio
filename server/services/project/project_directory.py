@@ -1,7 +1,7 @@
 """列出项目、判定项目是否存在的统一入口，供系列与工作台 Agent 的工具使用。
 
-系列端点、系列工具与工作台 Agent 的项目工具都经这里得到「当前能看到哪些项目」，按项目授权的规则日后只需在
-这一处加上按调用者筛选。
+这里只回答「数据根里有哪些项目」，不看调用者。按成员权限筛选（Spec #43）由调用方在此之上做：系列经
+``SeriesActor.access``（``server/services/series.py``），工具经 ``caller_visible_projects`` / ``caller_project_permission``。
 """
 
 from __future__ import annotations

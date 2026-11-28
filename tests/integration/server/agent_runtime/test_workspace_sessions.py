@@ -33,8 +33,8 @@ from server.agent_runtime.session_scope import WORKSPACE_SCOPE, WORKSPACE_USAGE_
 from server.agent_runtime.session_store import SessionMetaStore
 from server.agent_runtime.session_tool_endpoint import SessionTools, session_tool_registry
 from server.agent_toolset.declaration import ToolDeclaration
-from server.services.project_access import set_agent_driver
 from server.agent_toolset.toolset import AGENT_TOOLSET, WORKSPACE_TOOLSET
+from server.services.project_access import set_agent_driver
 from server.tool_runtime import ConfirmationRequest
 from tests.fakes import FakeSDKClient, result_frame, system_frame, use_sdk_client
 
@@ -365,6 +365,7 @@ async def test_a_grok_tool_call_dropped_by_the_client_is_never_executed_after_ap
         user_id=DEFAULT_USER_ID,
         policy=workspace_manager.access_policy,
         confirm=confirm,
+        sender=lambda: DEFAULT_USER_ID,
     )
     token = session_tool_registry.register(SessionTools(specs=specs, callers=callers))
     app = FastAPI()
@@ -426,6 +427,7 @@ async def test_an_unanswered_confirmation_expires_and_is_withdrawn(
 ) -> None:
     """等确认超过上限按取消处理：问题撤下（卡片消失），之后的确认找不到问题，项目不会被删除。"""
     workspace_manager._confirmation_timeout = 0.2
+    set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
     session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "把 demo 删掉")
     try:
         managed = await _until_idle(workspace_manager, session_id)
@@ -476,6 +478,7 @@ async def test_workspace_usage_is_recorded_under_the_workspace_key(
         recorded.append(kwargs)
 
     monkeypatch.setattr(workspace_manager.ledger, "record_agent_turn", record_agent_turn)
+    set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
     session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "想个题材")
     try:
         await _until_idle(workspace_manager, session_id)
@@ -483,3 +486,21 @@ async def test_workspace_usage_is_recorded_under_the_workspace_key(
         await workspace_manager.close_session(session_id)
 
     assert [call["project_name"] for call in recorded] == [WORKSPACE_USAGE_PROJECT]
+
+
+async def test_the_latest_sender_drives_the_workspace_tools(
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions]
+) -> None:
+    """工作台工具按最近一条消息的发送者执行：会话开始者之后换人发言，记下的发送者随之更新。"""
+    set_agent_driver(DEFAULT_USER_ID)
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "想个题材")
+    try:
+        await _until_idle(workspace_manager, session_id)
+        assert workspace_manager.sessions[session_id].driver_id == DEFAULT_USER_ID
+
+        set_agent_driver("another-member")
+        await workspace_manager.send_message(session_id, "换我来说")
+
+        assert workspace_manager.sessions[session_id].driver_id == "another-member"
+    finally:
+        await workspace_manager.close_session(session_id)
