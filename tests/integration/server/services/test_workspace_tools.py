@@ -297,11 +297,16 @@ async def test_list_projects_shows_the_card_and_series(projects: ProjectManager,
 async def test_project_patch_and_listing_carry_the_description(projects_client: AsyncClient) -> None:
     patched = await projects_client.patch("/api/v1/projects/s1", json={"description": "一夜之间的长安"})
     too_long = await projects_client.patch("/api/v1/projects/s1", json={"description": "长" * 2001})
+    trimmed = await projects_client.patch("/api/v1/projects/s1", json={"title": "  长安  "})
+    title_too_long = await projects_client.patch("/api/v1/projects/s1", json={"title": "长" * 201})
     listed = (await projects_client.get("/api/v1/projects")).json()["projects"]
 
     assert patched.status_code == 200
     assert patched.json()["project"]["description"] == "一夜之间的长安"
     assert too_long.status_code == 400
+    # 标题与描述同属名片字段：去掉首尾空白，超过 200 字拒绝
+    assert trimmed.json()["project"]["title"] == "长安"
+    assert title_too_long.status_code == 400
     assert {project["name"]: project["description"] for project in listed} == {"s1": "一夜之间的长安", "s2": ""}
 
 

@@ -1058,6 +1058,7 @@ export default {
   'usage_purpose_assistant_session': 'Phiên Agent',
   'usage_purpose_endpoint_trial': 'Chạy thử điểm cuối',
   'usage_project_untitled': 'Chưa đặt tên',
+  'usage_project_workspace': 'Agent không gian làm việc',
   'usage_project_deleted': '{{name}} (đã xóa {{date}})',
   'usage_media_image': 'Hình ảnh',
   'usage_media_video': 'Video',

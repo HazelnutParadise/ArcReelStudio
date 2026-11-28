@@ -1127,6 +1127,7 @@ export default {
   'usage_purpose_assistant_session': 'Сеанс агента',
   'usage_purpose_endpoint_trial': 'Проверка эндпоинта',
   'usage_project_untitled': 'Без названия',
+  'usage_project_workspace': 'Агент рабочего стола',
   'usage_project_deleted': '{{name}} (удалён {{date}})',
   'usage_media_image': 'Изображение',
   'usage_media_video': 'Видео',

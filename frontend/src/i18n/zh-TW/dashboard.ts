@@ -1017,6 +1017,7 @@ export default {
   'usage_purpose_assistant_session': 'Agent 會話',
   'usage_purpose_endpoint_trial': '端點試跑',
   'usage_project_untitled': '未命名',
+  'usage_project_workspace': '工作台 Agent',
   'usage_project_deleted': '{{name}}（{{date}}刪除）',
   'usage_media_image': '圖片',
   'usage_media_video': '影片',
