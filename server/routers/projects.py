@@ -92,7 +92,13 @@ from lib.workflow.workflow_state import (
     WorkflowStateService,
     WorkflowStatus,
 )
-from server.auth import CurrentUser, create_download_token, reject_embedded_agent, verify_download_token
+from server.auth import (
+    CurrentUser,
+    CurrentUserInfo,
+    create_download_token,
+    reject_embedded_agent,
+    verify_download_token,
+)
 from server.dependencies import require_project_migration_ok
 from server.i18n import DisplayNamesCatalog, Locale, Translator, describe_error
 from server.routers._coalesce import RequestCoalescer
@@ -129,6 +135,13 @@ from server.services.project.project_settings_patch import (
     validate_patch_credentials,
     validated_episode_target_duration,
     validated_speech_rate,
+)
+from server.services.project_access import (
+    access_of,
+    allow_project_viewers,
+    forget_project_grants,
+    grant_creator,
+    project_permission,
 )
 from server.services.tasks.video_caps import (
     capability_request_facts,
@@ -296,6 +309,7 @@ def _cleanup_temp_file(path: str) -> None:
 
 @router.post("/projects/import")
 async def import_project_archive(
+    current_user: CurrentUser,
     _t: Translator,
     archive_service: ArchiveServiceDep,
     file: UploadFile = File(...),
@@ -307,6 +321,8 @@ async def import_project_archive(
     导入包升级时有调整或没能带入的内容时，未带 ``confirm_report`` 的请求以 409 返回
     ``confirmation_required`` 与 ``migration_report``，不留下任何项目数据；用户确认后带上它重新提交。
     """
+    # 同名项目只有能编辑它的人才能覆盖或得知它存在；其余情况一律改名导入（Spec #43）
+    access = await access_of(current_user)
     # 临时文件一建好就登记路径，取消或失败时 finally 仍能清理
     upload_paths: list[str] = []
     try:
@@ -334,9 +350,11 @@ async def import_project_archive(
                 conflict_policy=conflict_policy,
                 confirm_report=confirm_report,
                 translate=_t,
+                may_replace=access.can_edit,
             )
 
         result = await run_sync_transaction(_sync)
+        await grant_creator(current_user, result.project_name)
         return {
             "success": True,
             "project_name": result.project_name,
@@ -372,6 +390,7 @@ async def import_project_archive(
 
 
 @router.post("/projects/{name}/export/token")
+@allow_project_viewers
 async def create_export_token(
     name: str,
     current_user: CurrentUser,
@@ -468,14 +487,15 @@ _NO_ACTIVITY = datetime.min.replace(tzinfo=UTC)
 
 
 @router.get("/projects")
-async def list_projects(summaries: WorkflowStateServiceDep, _t: Translator):
-    """列出所有项目，最近有活动的在前。"""
+async def list_projects(summaries: WorkflowStateServiceDep, current_user: CurrentUser, _t: Translator):
+    """列出调用者看得到的项目，最近有活动的在前。"""
+    access = await access_of(current_user)
 
     def _sync():
         manager = get_project_manager()
         projects = []
         last_activity: dict[str, datetime] = {}
-        for name in manager.list_projects():
+        for name in access.visible(manager.list_projects()):
             try:
                 # 列举之后被删除的项目不再列出
                 if manager.project_exists(name):
@@ -539,13 +559,22 @@ async def list_projects(summaries: WorkflowStateServiceDep, _t: Translator):
                             "thumbnail": thumbnail,
                             "status": status,
                             "last_activity_at": activity.isoformat() if activity is not None else None,
+                            "permission": access.permission(name),
                         }
                     )
             except Exception as e:
                 # 出错时返回基本信息
                 logger.warning("加载项目 '%s' 元数据失败: %s", name, e)
                 projects.append(
-                    {"name": name, "title": "", "style": "", "thumbnail": None, "status": {}, "last_activity_at": None}
+                    {
+                        "name": name,
+                        "title": "",
+                        "style": "",
+                        "thumbnail": None,
+                        "status": {},
+                        "last_activity_at": None,
+                        "permission": access.permission(name),
+                    }
                 )
 
         # 没有活动时间的项目排在最后，彼此保持按名字的列举顺序。
@@ -558,6 +587,7 @@ async def list_projects(summaries: WorkflowStateServiceDep, _t: Translator):
 @router.post("/projects")
 async def create_project(
     req: CreateProjectRequest,
+    current_user: CurrentUser,
     _t: Translator,
 ):
     """创建新项目"""
@@ -659,7 +689,9 @@ async def create_project(
                 )
             return {"success": True, "name": project_name, "project": project}
 
-        return await run_sync_transaction(_sync)
+        created = await run_sync_transaction(_sync)
+        await grant_creator(current_user, created["name"])
+        return created
     except ValueError as e:
         # 项目名 / duration / brief 等配置校验失败，str(e) 只进日志
         logger.warning("创建项目参数错误: name=%s (%s)", req.name or req.title, e)
@@ -791,6 +823,7 @@ async def get_episode_next_steps(name: str, _t: Translator):
 
 
 @router.post("/projects/{name}/workflow-plan", response_model=WorkflowPlan)
+@allow_project_viewers
 async def get_workflow_plan(name: str, request: WorkflowPlanRequest, current_user: CurrentUser, _t: Translator):
     """Return the side-effect-free plan for one transient workflow request."""
 
@@ -816,6 +849,7 @@ async def get_project(
     locale: Locale,
     summaries: WorkflowStateServiceDep,
     coalescer: Annotated[RequestCoalescer, Depends(get_project_detail_coalescer)],
+    current_user: CurrentUser,
 ):
     """获取项目详情（含实时计算字段）。同一项目、同一语言的并发请求合流计算。"""
     try:
@@ -861,7 +895,9 @@ async def get_project(
                 "asset_fingerprints": fingerprints,
             }
 
-        return await coalescer.run((name, locale), lambda: run_sync_transaction(_sync))
+        detail = await coalescer.run((name, locale), lambda: run_sync_transaction(_sync))
+        # 调用者对项目的权限：view 时前端停用编辑操作（Spec #43）。合流结果为多人共用，权限在合流之外附上
+        return {**detail, "permission": await project_permission(current_user, name)}
     except FileNotFoundError as exc:
         raise NotFoundError("project_not_found", name=name) from exc
     except HTTPException, ApiError:
@@ -1020,19 +1056,27 @@ async def delete_project(name: str, _t: Translator):
         raise HTTPException(status_code=500, detail=_t("internal_server_error")) from exc
 
 
+async def _require_deleted_project_access(user: CurrentUserInfo, deleted_id: str) -> None:
+    """已删除项目的授权随墓碑名改挂（``project_records``）：恢复与彻底删除要求对它有 edit，看不到时与不存在同形。"""
+    if not (await access_of(user)).can_edit(deleted_id):
+        raise NotFoundError("deleted_project_not_found", id=deleted_id)
+
+
 @router.get("/deleted-projects")
-async def list_deleted_projects():
-    """已删除项目，最近删除的在前"""
+async def list_deleted_projects(current_user: CurrentUser):
+    """调用者看得到的已删除项目，最近删除的在前"""
+    access = await access_of(current_user)
     entries = await asyncio.to_thread(deleted_projects.list_entries, get_project_manager().layout)
     return {
-        "projects": [entry.to_dict() for entry in entries],
+        "projects": [entry.to_dict() for entry in entries if access.can_view(entry.id)],
         "retention_days": deleted_projects.RETENTION.days,
     }
 
 
 @router.post("/deleted-projects/{deleted_id}/restore")
-async def restore_deleted_project(deleted_id: str):
+async def restore_deleted_project(deleted_id: str, current_user: CurrentUser):
     """整体恢复已删除项目：原名被占用时加后缀，记录改回恢复后的名字，再走启动时的迁移链"""
+    await _require_deleted_project_access(current_user, deleted_id)
     # 整段不可中断：移出途中被取消时落点随返回值丢弃，目录已回原位而记录仍挂在墓碑名下。
     project_dir = await run_noninterruptible_async(_restore_deleted_project(get_project_manager().layout, deleted_id))
     return {"name": project_dir.name}
@@ -1052,9 +1096,12 @@ async def _restore_deleted_project(layout: DataRootLayout, deleted_id: str) -> P
 
 
 @router.delete("/deleted-projects/{deleted_id}", dependencies=[Depends(reject_embedded_agent)])
-async def purge_deleted_project(deleted_id: str):
+async def purge_deleted_project(deleted_id: str, current_user: CurrentUser):
     """彻底删除已删除项目（只开放给创作者，不给 Agent 工具）"""
+    await _require_deleted_project_access(current_user, deleted_id)
     await run_sync_transaction(deleted_projects.purge, get_project_manager().layout, deleted_id)
+    # 授权挂在墓碑名下，项目彻底删除后一并清掉
+    await forget_project_grants(deleted_id)
     try:
         # 项目已彻底删除，它的正式对象引用随之撤下；失败时维护循环在保留期过后兜底
         await release_holder(deleted_id)

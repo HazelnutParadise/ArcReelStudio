@@ -18,7 +18,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from lib.project.project_manager import ProjectManager, get_project_manager
 from lib.script.source_loader import SourceLoader
-from server.agent_toolset.remote import remote_tools
+from server.agent_toolset.remote import ArcAccessToken, remote_tools
 from server.agent_toolset.toolset import AGENT_TOOLSET
 from server.auth import API_KEY_PREFIX
 from server.auth import verify_active_api_key as default_verify_api_key
@@ -44,7 +44,7 @@ class ArcApiKeyVerifier(TokenVerifier):
         payload = await self._verify_api_key(token)
         if payload is None:
             return None
-        return AccessToken(token=token, client_id=payload["sub"], scopes=["arcreel"])
+        return ArcAccessToken(token=token, client_id=payload["sub"], scopes=["arcreel"], user_id=payload.get("uid"))
 
 
 def build_remote_mcp_server(

@@ -15,10 +15,12 @@ from dataclasses import replace
 from typing import Any
 
 from mcp.server.auth.middleware.auth_context import get_access_token
+from mcp.server.auth.provider import AccessToken
 from mcp.server.mcpserver.tools import Tool as MCPServerTool
 from mcp.types import CallToolResult, ImageContent, TextContent
 from pydantic import Field
 
+from lib.access.project_access import load_account_access
 from lib.db.base import DEFAULT_USER_ID
 from lib.project.project_manager import ProjectManager
 from lib.project.project_path_text import project_path_spellings, relativize_project_paths
@@ -44,12 +46,20 @@ LONG_TASK_NOTE = (
 )
 
 
-def authenticated_caller() -> CallerContext:
+class ArcAccessToken(AccessToken):
+    """远程 MCP 的访问令牌，额外带着 API Key 持有者的账号 id：工具以持有者的项目权限执行（Spec #43）。"""
+
+    user_id: str | None = None
+
+
+async def authenticated_caller(services: Services) -> CallerContext:
     token = get_access_token()
     if token is None:
         raise RuntimeError("authenticated MCP request has no access token")
+    account_id = getattr(token, "user_id", None)
+    access = await load_account_access(services.sessions, account_id)
     # API-key subjects identify credentials; the supported single-operator model persists queue ownership as default.
-    return CallerContext(user_id=DEFAULT_USER_ID, source="mcp")
+    return CallerContext(user_id=DEFAULT_USER_ID, source="mcp", access=access, account_id=account_id)
 
 
 def resolve_project_scope(project: object, projects: ProjectManager) -> ProjectScope:
@@ -139,12 +149,13 @@ def remote_tool(
     *,
     projects: ProjectManager,
     services: Services,
-    caller: Callable[[], CallerContext] = authenticated_caller,
+    caller: Callable[[Services], Awaitable[CallerContext]] = authenticated_caller,
 ) -> MCPServerTool:
     async def invoke(arguments: dict[str, Any]) -> CallToolResult:
+        context = await caller(services)
         if isinstance(declaration, UnscopedToolDeclaration):
             return remote_result(
-                declaration, await invoke_unscoped_declaration(declaration, arguments, caller(), services)
+                declaration, await invoke_unscoped_declaration(declaration, arguments, context, services)
             )
         request_arguments = dict(arguments)
         project = request_arguments.pop("project", None)
@@ -152,7 +163,7 @@ def remote_tool(
             scope, spellings = await asyncio.to_thread(_locate_project, project, projects)
         except (FileNotFoundError, ValueError) as exc:
             return remote_result(declaration, ToolOutcome(problem=ToolProblem("invalid_project", str(exc))))
-        outcome = await invoke_declaration(declaration, request_arguments, scope, caller(), services)
+        outcome = await invoke_declaration(declaration, request_arguments, scope, context, services)
         return remote_result(declaration, _project_relative_outcome(outcome, spellings))
 
     async def unused() -> CallToolResult:
@@ -185,6 +196,7 @@ def remote_tools(
 __all__ = [
     "LONG_TASK_NOTE",
     "PROJECT_PROPERTY",
+    "ArcAccessToken",
     "authenticated_caller",
     "remote_description",
     "remote_input_schema",

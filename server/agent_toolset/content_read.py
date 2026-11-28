@@ -29,6 +29,7 @@ GET_PROJECT_CONTENT = ToolDeclaration(
     ),
     request_model=NoArguments,
     migration=_READ_ONLY_FILE,
+    read_only=True,
     domain_key="project_content",
     handler=get_project_content,
 )
@@ -41,6 +42,7 @@ LIST_SOURCE_FILES = ToolDeclaration(
     ),
     request_model=NoArguments,
     migration=_READ_ONLY_FILE,
+    read_only=True,
     domain_key="source_files",
     handler=list_source_files,
 )
@@ -53,6 +55,7 @@ GET_SOURCE_TEXT = ToolDeclaration(
     ),
     request_model=SourceTextRequest,
     migration=_READ_ONLY_FILE,
+    read_only=True,
     domain_key="source_text",
     handler=get_source_text,
 )
@@ -80,6 +83,7 @@ GET_SCRIPT_PLAN_CONTENT = ToolDeclaration(
     ),
     request_model=ScriptPlanContentRequest,
     migration=_READ_ONLY_FILE,
+    read_only=True,
     domain_key="script_plan_content",
     handler=get_script_plan_content,
 )
@@ -93,6 +97,7 @@ LIST_PROJECT_FILES = ToolDeclaration(
     ),
     request_model=NoArguments,
     migration=_READ_ONLY_FILE,
+    read_only=True,
     domain_key="project_files",
     handler=list_project_files,
 )
@@ -107,6 +112,7 @@ READ_PROJECT_FILE = ToolDeclaration(
     ),
     request_model=ProjectFileRequest,
     migration=_READ_ONLY_FILE,
+    read_only=True,
     domain_key="project_file",
     handler=read_project_file,
 )

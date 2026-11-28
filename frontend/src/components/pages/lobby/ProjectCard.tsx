@@ -104,7 +104,7 @@ export function ProjectCard({ project, seriesName, readOnly, actions }: ProjectC
               <MoreHorizontal aria-hidden />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => actions.onRename(project)}>
+              <DropdownMenuItem disabled={project.permission === "view"} onClick={() => actions.onRename(project)}>
                 <Pencil aria-hidden />
                 {t("dashboard:lobby_card_rename")}
               </DropdownMenuItem>
@@ -113,7 +113,11 @@ export function ProjectCard({ project, seriesName, readOnly, actions }: ProjectC
                 {t("dashboard:lobby_card_export")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={() => actions.onDelete(project)}>
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={project.permission === "view"}
+                onClick={() => actions.onDelete(project)}
+              >
                 <Trash2 aria-hidden />
                 {t("dashboard:lobby_card_delete")}
               </DropdownMenuItem>

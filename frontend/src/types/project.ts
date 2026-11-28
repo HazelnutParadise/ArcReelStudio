@@ -1,3 +1,4 @@
+import type { ProjectPermission } from "./account";
 /**
  * Project-related type definitions.
  *
@@ -277,6 +278,8 @@ export interface ProjectSummary {
   status: ProjectStatus | Record<string, never>;
   /** 项目内容最近一次修改的时刻；列表按它从近到远排序。读不到项目时为 null。 */
   last_activity_at: string | null;
+  /** 调用者对项目的权限；`view` 时编辑操作停用。旧接口没有这个字段时视为可编辑。 */
+  permission?: ProjectPermission | null;
 }
 
 export type ImportConflictPolicy = "prompt" | "rename" | "overwrite";

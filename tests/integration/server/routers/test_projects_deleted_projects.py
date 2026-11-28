@@ -20,6 +20,8 @@ from tests.integration.server.routers.projects_router_support import (
 
 DELETED = "/api/v1/deleted-projects"
 
+_ADMIN = CurrentUserInfo(id="default", sub="admin", role="admin")
+
 
 def _create(manager: ProjectManager, title: str) -> None:
     manager.create_project("demo")
@@ -125,7 +127,7 @@ async def test_deleted_project_sizes_are_counted_off_the_event_loop(tmp_path, mo
         return real_tree_size(root)
 
     monkeypatch.setattr(deleted_projects, "tree_size", recording_tree_size)
-    listing = await projects.list_deleted_projects()
+    listing = await projects.list_deleted_projects(_ADMIN)
 
     assert listing["projects"][0]["size"] > 0
     assert counted_on
@@ -156,7 +158,7 @@ async def test_restore_cancelled_while_moving_out_still_finishes(tmp_path, monke
 
     monkeypatch.setattr(deleted_projects, "move_out", slow_move_out)
     monkeypatch.setattr(deleted_projects, "migrate_restored", recording_migrate)
-    restore = asyncio.create_task(projects.restore_deleted_project(entry["id"]))
+    restore = asyncio.create_task(projects.restore_deleted_project(entry["id"], _ADMIN))
     assert await asyncio.to_thread(moving.wait, 5)
     restore.cancel()
     release.set()
@@ -215,9 +217,15 @@ async def test_embedded_agent_token_cannot_purge_a_deleted_project(tmp_path, mon
     with build_projects_client(monkeypatch, manager, session_factory=db_factory) as client:
         assert client.delete("/api/v1/projects/demo").status_code == 200
         [entry] = client.get(DELETED).json()["projects"]
-        override(client, get_current_user, lambda: CurrentUserInfo(id="default", sub=EMBEDDED_AGENT_SUB, role="admin"))
+        # 内嵌 Agent 的身份限定在会话项目（见 server.auth._embedded_agent_user）
+        override(
+            client,
+            get_current_user,
+            lambda: CurrentUserInfo(id="default", sub=EMBEDDED_AGENT_SUB, role="member", agent_project="demo"),
+        )
 
         assert client.delete(f"{DELETED}/{quote(entry['id'], safe='')}").status_code == 403
+        override(client, get_current_user, lambda: CurrentUserInfo(id="default", sub="testuser", role="admin"))
         assert [p["id"] for p in client.get(DELETED).json()["projects"]] == [entry["id"]]
 
 

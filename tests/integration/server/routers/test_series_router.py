@@ -43,7 +43,7 @@ async def series_client(db_factory, series_projects):
             await session.commit()
 
     app.dependency_overrides[get_async_session] = override_session
-    app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="u-bob", sub="bob", role="user")
+    app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="u-bob", sub="bob", role="editor_all")
     app.include_router(series.router, prefix="/api/v1", dependencies=AUTH_DEPENDENCIES)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
         yield client

@@ -114,7 +114,7 @@ describe("AgentEngineSection", () => {
   });
 
   it("is read-only for members", async () => {
-    asRole("user");
+    asRole("editor_all");
     vi.spyOn(API, "getAgentEngine").mockResolvedValue({ ...claude, engine: "codex" });
     render(<AgentEngineSection />);
 

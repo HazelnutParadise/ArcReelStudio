@@ -44,6 +44,7 @@ LIST_TRASH_RECORDS = ToolDeclaration(
     ),
     request_model=NoArguments,
     migration=Exempt("只读：删除记录在项目私有区，不读写产物清单、不签发写入凭据；迁移失败时仍须可查。"),
+    read_only=True,
     domain_key="trash_records",
     handler=list_trash_records,
 )

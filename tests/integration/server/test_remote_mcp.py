@@ -15,6 +15,7 @@ from mcp.types import ImageContent, TextContent
 
 from lib.artifacts.artifact_activation import activate_artifact_target_state, register_current_artifact_if_provable
 from lib.artifacts.artifact_manifest import ArtifactKey
+from lib.db.base import DEFAULT_USER_ID
 from lib.generation.generation_batch import GenerationBatchRequestSnapshot
 from lib.generation.generation_queue import GenerationQueue
 from lib.generation.generation_queue_client import submit_generation_batch
@@ -128,7 +129,7 @@ def remote_projects(tmp_path: Path) -> ProjectManager:
 def remote_server(remote_projects: ProjectManager):
 
     async def verify_api_key(token: str):
-        return {"sub": "apikey:test", "via": "apikey"} if token == "arc-valid" else None
+        return {"sub": "apikey:test", "via": "apikey", "uid": DEFAULT_USER_ID} if token == "arc-valid" else None
 
     services = Services(projects=remote_projects, workflow_planner=_Planner(), capabilities=_Capabilities())
     return build_remote_mcp_server(
@@ -144,7 +145,7 @@ def remote_batch_server(remote_projects: ProjectManager, db_factory):
             "arc-user-a": "apikey:user-a",
             "arc-user-b": "apikey:user-b",
         }
-        return {"sub": subjects[token], "via": "apikey"} if token in subjects else None
+        return {"sub": subjects[token], "via": "apikey", "uid": DEFAULT_USER_ID} if token in subjects else None
 
     queue = GenerationQueue(session_factory=db_factory, project_manager=remote_projects)
     services = Services(
@@ -349,7 +350,7 @@ async def _seed_member_api_key(factory, username: str, key: str) -> str:
     from server.auth import hash_api_key
 
     async with factory() as session, session.begin():
-        member = await UserRepository(session).create(username=username, password_hash="x", role="user")
+        member = await UserRepository(session).create(username=username, password_hash="x", role="editor_all")
         session.add(ApiKey(name=f"{username}-key", key_hash=hash_api_key(key), key_prefix=key[:8], user_id=member.id))
         return member.id
 
@@ -952,7 +953,7 @@ async def test_text_task_is_shared_by_remote_and_embedded_hosts_and_running_memb
     services = Services(projects=projects, workflow_planner=_Planner(), capabilities=_Capabilities(), queue=queue)
 
     async def verify_api_key(token: str):
-        return {"sub": "apikey:test", "via": "apikey"} if token == "arc-valid" else None
+        return {"sub": "apikey:test", "via": "apikey", "uid": DEFAULT_USER_ID} if token == "arc-valid" else None
 
     server = build_remote_mcp_server(
         projects=projects,
@@ -1172,7 +1173,7 @@ async def test_remote_workflow_plan_names_migration_failures_by_project_relative
     _plant_migration_failure(project_dir, origin)
 
     async def verify_api_key(token: str):
-        return {"sub": "apikey:test", "via": "apikey"} if token == "arc-valid" else None
+        return {"sub": "apikey:test", "via": "apikey", "uid": DEFAULT_USER_ID} if token == "arc-valid" else None
 
     services = Services(
         projects=remote_projects, workflow_planner=WorkflowPlanner(remote_projects), capabilities=_Capabilities()
@@ -1210,7 +1211,7 @@ async def test_remote_workflow_plan_names_migration_failures_by_project_relative
 
 async def test_remote_mcp_host_initializes_first_request_and_can_restart() -> None:
     async def verify_api_key(token: str):
-        return {"sub": "apikey:test", "via": "apikey"} if token == "arc-valid" else None
+        return {"sub": "apikey:test", "via": "apikey", "uid": DEFAULT_USER_ID} if token == "arc-valid" else None
 
     host = RemoteMCPHost(lambda: build_remote_mcp_server(token_verifier=ArcApiKeyVerifier(verify_api_key)))
     app = FastAPI()

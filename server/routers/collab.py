@@ -23,13 +23,17 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from pycrdt import YMessageType, YSyncMessageType
 
+from lib.access.project_access import ProjectPermission
+from lib.db.models.user import FULL_PROJECT_ACCESS_ROLES
 from lib.project.project_change_hints import ProjectChangeActor
 from lib.project.project_manager import ProjectManager
-from server.auth import API_KEY_PREFIX, EMBEDDED_AGENT_SUB, authenticate_bearer, is_auth_enabled
+from server.auth import API_KEY_PREFIX, EMBEDDED_AGENT_SUB, CurrentUserInfo, authenticate_bearer, is_auth_enabled
 from server.i18n import locale_from_language_tags
 from server.services.collab.hub import CollabHub
 from server.services.collab.units import UnitRef
+from server.services.project_access import project_permission
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +52,14 @@ CLOSE_POLICY = 1008
 
 
 class _WsConnection:
-    def __init__(self, websocket: WebSocket, actor: ProjectChangeActor, locale: str) -> None:
+    def __init__(
+        self, websocket: WebSocket, actor: ProjectChangeActor, locale: str, user: CurrentUserInfo | None = None
+    ) -> None:
         self.id = uuid.uuid4().hex
         self.actor = actor
         self.locale = locale
+        #: 权限判断用的账号；关闭认证时是匿名管理员
+        self.user = user or _ANONYMOUS_ADMIN
         self._ws = websocket
         self._send_lock = asyncio.Lock()
 
@@ -60,10 +68,17 @@ class _WsConnection:
             await self._ws.send_json(message)
 
 
-async def _authenticate(token: Any) -> ProjectChangeActor | None:
-    """校验网页登录的令牌，返回改动者；不合格（含 API Key 与内嵌 Agent）时返回 None。"""
+_ANONYMOUS_ADMIN = CurrentUserInfo(id="default", sub="local", role="admin")
+
+#: 不属于项目的协作单元写入时要求的角色（Spec #43「全局资源」）：共用素材库是创作内容，
+#: ``admin`` 与 ``editor_all`` 可改；其余（工作区记忆、默认模型设定）只有 ``admin`` 可改。
+_SHARED_CONTENT_KINDS = frozenset({"library_asset"})
+
+
+async def _authenticate_user(token: Any) -> CurrentUserInfo | None:
+    """校验网页登录的令牌，返回账号；不合格（含 API Key 与内嵌 Agent）时返回 None。"""
     if not is_auth_enabled():
-        return {"user_id": "default", "username": "admin"}
+        return _ANONYMOUS_ADMIN
     if not isinstance(token, str) or not token or token.startswith(API_KEY_PREFIX):
         return None
     try:
@@ -72,7 +87,26 @@ async def _authenticate(token: Any) -> ProjectChangeActor | None:
         return None
     if user.sub == EMBEDDED_AGENT_SUB or not user.username:
         return None
-    return {"user_id": user.id, "username": user.username}
+    return user
+
+
+async def _authenticate(token: Any) -> ProjectChangeActor | None:
+    """校验网页登录的令牌，返回改动者；不合格（含 API Key 与内嵌 Agent）时返回 None。"""
+    user = await _authenticate_user(token)
+    if user is None:
+        return None
+    if not is_auth_enabled():
+        return {"user_id": "default", "username": "admin"}
+    return {"user_id": user.id, "username": user.username or ""}
+
+
+async def _room_permission(conn: _WsConnection, ref: UnitRef) -> ProjectPermission | None:
+    """连接对这个房间的权限：项目房间按成员的项目权限，全局房间人人可看、按角色决定能不能改。"""
+    if ref.project == "":
+        role = conn.user.role
+        can_write = role == "admin" or (ref.kind in _SHARED_CONTENT_KINDS and role in FULL_PROJECT_ACCESS_ROLES)
+        return "edit" if can_write else "view"
+    return await project_permission(conn.user, ref.project)
 
 
 def _room(message: dict[str, Any], hub: CollabHub) -> UnitRef | None:
@@ -117,13 +151,14 @@ async def collab_socket(websocket: WebSocket) -> None:
         await _close(websocket, CLOSE_UNAUTHORIZED)
         return
     token = first.get("token")
-    actor = await _authenticate(token)
-    if actor is None:
+    user = await _authenticate_user(token)
+    actor = await _authenticate(token) if user is not None else None
+    if user is None or actor is None:
         await _close(websocket, CLOSE_UNAUTHORIZED)
         return
     language = first.get("locale")
     locale = locale_from_language_tags(language if isinstance(language, str) else "")
-    conn = _WsConnection(websocket, actor, locale)
+    conn = _WsConnection(websocket, actor, locale, user)
     await conn.send({"type": "ready", "user": actor})
     interval = float(getattr(websocket.app.state, "collab_revalidate_seconds", REVALIDATE_SECONDS))
     watcher = asyncio.create_task(_revalidate_periodically(websocket, token, interval))
@@ -159,6 +194,19 @@ async def _dispatch(hub: CollabHub, conn: _WsConnection, message: dict[str, Any]
     if ref is None:
         await conn.send({"type": "error", "code": "invalid_room"})
         return
+    # 每条消息都按当下的授权判断：授权被收回后，已加入的房间也不再收发（Spec #43）
+    permission = await _room_permission(conn, ref)
+    if permission is None:
+        # 看不到的项目与不存在的单元同形
+        await conn.send(
+            {
+                "type": "removed",
+                "room": {"project": ref.project, "kind": ref.kind, "key": ref.key},
+                "reason": "not_found",
+            }
+        )
+        await hub.leave(conn, ref)
+        return
     if kind == "join":
         await hub.join(conn, ref)
     elif kind == "leave":
@@ -169,6 +217,15 @@ async def _dispatch(hub: CollabHub, conn: _WsConnection, message: dict[str, Any]
             await conn.send({"type": "error", "code": "invalid_payload"})
             return
         if kind == "sync":
+            if permission != "edit" and _is_update(data):
+                await conn.send(
+                    {
+                        "type": "error",
+                        "code": "read_only",
+                        "room": {"project": ref.project, "kind": ref.kind, "key": ref.key},
+                    }
+                )
+                return
             await hub.on_sync(conn, ref, data)
         else:
             await hub.on_awareness(conn, ref, data)
@@ -177,6 +234,11 @@ async def _dispatch(hub: CollabHub, conn: _WsConnection, message: dict[str, Any]
         await hub.flush(conn, ref, request_id if isinstance(request_id, int) else 0)
     else:
         await conn.send({"type": "error", "code": "unknown_type"})
+
+
+def _is_update(data: bytes) -> bool:
+    """y-protocols 同步消息里会改动文档的那两种（step2 与 update）；step1 只是请求对方的状态。"""
+    return len(data) >= 2 and data[0] == YMessageType.SYNC and data[1] != YSyncMessageType.SYNC_STEP1
 
 
 async def _close(websocket: WebSocket, code: int) -> None:

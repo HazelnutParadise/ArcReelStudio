@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ProjectData, ProjectSummary, EpisodeScript } from "@/types";
+import type { ProjectData, ProjectPermission, ProjectSummary, EpisodeScript } from "@/types";
 import { API } from "@/api";
 import { isDemoProject } from "@/onboarding/demo-project";
 import { useAppStore } from "./app-store";
@@ -34,6 +34,9 @@ interface ProjectsState {
 
   // project.json + 剧本规范快照按项目递增的修订号。
   projectSnapshotRevisions: Record<string, number>;
+
+  /** 当前账号对各项目的权限（来自项目列表与项目详情）；`view` 时编辑操作停用。缺省视为可编辑。 */
+  projectPermissions: Record<string, ProjectPermission | null | undefined>;
 
   // Create modal
   showCreateModal: boolean;
@@ -158,6 +161,8 @@ export const useProjectsStore = create<ProjectsState>((set, get) => {
           currentProjectName === curName || (currentProjectName === null && !hasLoadedAnyProject);
         if (!supersededByOtherProject && !signal.aborted && isCurrentProject) {
           get().setCurrentProject(curName, res.project, res.scripts ?? {}, res.asset_fingerprints);
+          const permission = res.permission;
+          set((s) => ({ projectPermissions: { ...s.projectPermissions, [curName]: permission } }));
           if (curKeys.length > 0) {
             useAppStore.getState().invalidateEntities(curKeys);
           }
@@ -207,12 +212,20 @@ export const useProjectsStore = create<ProjectsState>((set, get) => {
     currentScripts: {},
     projectDetailLoading: false,
     projectSnapshotRevisions: {},
+    projectPermissions: {},
     showCreateModal: false,
     creatingProject: false,
     assetFingerprints: {},
     hasLoadedAnyProject: false,
 
-    setProjects: (projects) => set({ projects }),
+    setProjects: (projects) =>
+      set((s) => ({
+        projects,
+        projectPermissions: {
+          ...s.projectPermissions,
+          ...Object.fromEntries(projects.map((project) => [project.name, project.permission])),
+        },
+      })),
     setProjectsLoading: (loading) => set({ projectsLoading: loading }),
     setCurrentProject: (name, data, scripts, fingerprints) => {
       // 当前项目易主即轮换取消域。这是全部切换路径（路由 effect 及其 cleanup、演示工作台

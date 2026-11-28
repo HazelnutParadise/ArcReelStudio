@@ -122,7 +122,7 @@ export const APP_TOP_LEVEL_ROUTES = [
 export const WORKSPACE_ROUTE_SETTINGS = "settings";
 
 /** 项目设置的分页，即地址参数 `tab` 的取值，顺序同侧栏；缺省或无法识别时落在 `basics`。 */
-export const PROJECT_SETTINGS_TABS = ["basics", "style", "models", "voice", "memory", "agent"] as const;
+export const PROJECT_SETTINGS_TABS = ["basics", "style", "models", "voice", "memory", "agent", "members"] as const;
 export type ProjectSettingsTab = (typeof PROJECT_SETTINGS_TABS)[number];
 
 /**

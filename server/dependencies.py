@@ -23,7 +23,7 @@ def get_config_service(
     return ConfigService(session)
 
 
-def _project_name_param(connection: HTTPConnection) -> str | None:
+def project_name_param(connection: HTTPConnection) -> str | None:
     """The path parameter that names the project, if the matched route has one.
 
     ``{project_name}`` always names a project. ``{name}`` does only directly under
@@ -47,7 +47,7 @@ async def require_valid_project_name(connection: HTTPConnection) -> None:
     inside. Routes without a project path parameter pass through.
     """
 
-    name = _project_name_param(connection)
+    name = project_name_param(connection)
     if name is None:
         return
     try:
@@ -73,7 +73,7 @@ async def require_project_migration_ok(request: Request) -> None:
 
     if request.method in _READ_ONLY_METHODS:
         return
-    name = _project_name_param(request)
+    name = project_name_param(request)
     if not name:
         raise RuntimeError(f"require_project_migration_ok 挂在了没有项目路径参数的路由上：{request.url.path}")
     await asyncio.to_thread(assert_project_migration_ok, name)

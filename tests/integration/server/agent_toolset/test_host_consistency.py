@@ -288,7 +288,7 @@ async def _call_remote(
         declaration,
         projects=services.projects,
         services=services,
-        caller=lambda: CallerContext(user_id="u1", source="mcp"),
+        caller=_fixed_caller(CallerContext(user_id="u1", source="mcp")),
     )
     result = await tool.run(arguments, None)
     assert isinstance(result, types.CallToolResult)
@@ -742,7 +742,7 @@ async def test_embedded_terminal_generation_result_has_the_shape_remote_polling_
     )["instance"]
     embedded = await _call_server(session_server, declaration.name, arguments)
     remote = await remote_tool(
-        declaration, projects=seeded_projects, services=services, caller=lambda: remote_caller
+        declaration, projects=seeded_projects, services=services, caller=_fixed_caller(remote_caller)
     ).run({"project": "demo", **arguments}, None)
     assert isinstance(remote, types.CallToolResult)
     assert remote.structured_content is not None
@@ -835,3 +835,12 @@ async def test_a_text_generation_dry_run_returns_the_same_prompt_in_both_hosts(
     assert "DRY RUN" in remote.structured_content["text_generation"]["message"]
     assert _embedded_json(embedded) == remote.structured_content
     assert _texts(embedded) == _texts(remote)
+
+
+def _fixed_caller(caller: CallerContext):
+    """远程 adapter 的 caller 按请求解析（读 API Key 持有者的权限）；这里固定成同一个调用方。"""
+
+    async def resolve(_services: object) -> CallerContext:
+        return caller
+
+    return resolve

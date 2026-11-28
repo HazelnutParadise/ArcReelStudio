@@ -5,11 +5,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from lib.access.project_access import single_project_access
 from lib.db.base import DEFAULT_USER_ID
 from lib.generation.generation_queue_client import batch_enqueue_and_wait
 from lib.project.project_manager import ProjectManager
 from server.agent_toolset.codex_dynamic import CodexDynamicTools, codex_dynamic_tools
 from server.agent_toolset.toolset import AGENT_TOOLSET
+from server.services.project_access import current_agent_driver
 from server.tool_runtime import CallerContext, ProjectScope, Services
 
 
@@ -22,7 +24,14 @@ def build_arcreel_codex_tools(
     return codex_dynamic_tools(
         AGENT_TOOLSET,
         scope=ProjectScope(project_name=project_name, data_root=data_root),
-        caller=CallerContext(user_id=user_id, source="embedded", batch_waiter=batch_enqueue_and_wait),
+        # 驱动项目 Agent 要求该项目的 edit 权限（会话路由挂在项目权限依赖下），工具因此只看得到、只改得了会话项目
+        caller=CallerContext(
+            user_id=user_id,
+            source="embedded",
+            batch_waiter=batch_enqueue_and_wait,
+            access=single_project_access(project_name),
+            account_id=current_agent_driver(),
+        ),
         services=Services.defaults(ProjectManager(data_root)),
     )
 

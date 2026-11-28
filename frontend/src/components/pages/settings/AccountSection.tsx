@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { KeyRound, Loader2, LogOut, Plus } from "lucide-react";
+import { FolderLock, KeyRound, Loader2, LogOut, Plus } from "lucide-react";
+
+import { MemberGrantsDialog } from "./MemberGrantsDialog";
 import { useTranslation } from "react-i18next";
 
 import { API } from "@/api";
@@ -23,13 +25,14 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAppStore } from "@/stores/app-store";
 import { useAuthStore } from "@/stores/auth-store";
+import { ACCOUNT_ROLES, isAccountRole } from "@/types";
 import type { AccountRole, CurrentAccount, MemberInfo } from "@/types";
 import { errMsg } from "@/utils/async";
 import { formatDate } from "@/utils/date-format";
 
 /** 与后端 `server/services/accounts.py` 的 `MIN_PASSWORD_LENGTH` 一致。 */
 const MIN_PASSWORD_LENGTH = 8;
-const ROLES: AccountRole[] = ["admin", "user"];
+const ROLES = ACCOUNT_ROLES;
 const DATE_OPTS: Intl.DateTimeFormatOptions = { year: "numeric", month: "2-digit", day: "2-digit" };
 
 type LoadState<T> = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; value: T };
@@ -202,6 +205,7 @@ function MembersPanel({ selfId }: { selfId: string }) {
   const [members, setMembers] = useState<LoadState<MemberInfo[]>>({ status: "loading" });
   const [adding, setAdding] = useState(false);
   const [resetting, setResetting] = useState<MemberInfo | null>(null);
+  const [granting, setGranting] = useState<MemberInfo | null>(null);
   const loadController = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -267,6 +271,7 @@ function MembersPanel({ selfId }: { selfId: string }) {
           onRoleChange={(member, role) => void update(member, { role })}
           onActiveChange={(member, isActive) => void update(member, { is_active: isActive })}
           onResetPassword={setResetting}
+          onEditGrants={setGranting}
         />
       )}
       <AddMemberDialog
@@ -277,6 +282,7 @@ function MembersPanel({ selfId }: { selfId: string }) {
         }
       />
       <ResetPasswordDialog member={resetting} onClose={() => setResetting(null)} />
+      <MemberGrantsDialog member={granting} onClose={() => setGranting(null)} />
     </section>
   );
 }
@@ -287,12 +293,14 @@ function MembersTable({
   onRoleChange,
   onActiveChange,
   onResetPassword,
+  onEditGrants,
 }: {
   members: MemberInfo[];
   selfId: string;
   onRoleChange: (member: MemberInfo, role: AccountRole) => void;
   onActiveChange: (member: MemberInfo, isActive: boolean) => void;
   onResetPassword: (member: MemberInfo) => void;
+  onEditGrants: (member: MemberInfo) => void;
 }) {
   const { t, i18n } = useTranslation("dashboard");
   const roleItems = ROLES.map((role) => ({ value: role, label: t(`account_role_${role}`) }));
@@ -301,10 +309,10 @@ function MembersTable({
       <Table aria-label={t("members_list")} className="table-fixed">
         <colgroup>
           <col />
-          <col className="w-36" />
+          <col className="w-40" />
           <col className="w-20" />
           <col className="w-28" />
-          <col className="w-12" />
+          <col className="w-20" />
         </colgroup>
         <TableHeader>
           <TableRow>
@@ -342,10 +350,10 @@ function MembersTable({
                     value={member.role}
                     disabled={isSelf}
                     onValueChange={(value) => {
-                      if (value === "admin" || value === "user") onRoleChange(member, value);
+                      if (isAccountRole(value)) onRoleChange(member, value);
                     }}
                   >
-                    <SelectTrigger aria-label={t("members_role_select", { name: member.username })} className="w-32">
+                    <SelectTrigger aria-label={t("members_role_select", { name: member.username })} className="w-36">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -371,7 +379,17 @@ function MembersTable({
                   </span>
                 </TableCell>
                 <TableCell>
-                  <div className="flex justify-end">
+                  <div className="flex justify-end gap-1">
+                    {member.role === "member" && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => onEditGrants(member)}
+                        aria-label={t("members_grants_named", { name: member.username })}
+                      >
+                        <FolderLock aria-hidden />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon-sm"
@@ -430,7 +448,7 @@ function AddMemberForm({ onAdded }: { onAdded: (member: MemberInfo) => void }) {
   const roleHintId = useId();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<AccountRole>("user");
+  const [role, setRole] = useState<AccountRole>("member");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const roleItems = ROLES.map((value) => ({ value, label: t(`dashboard:account_role_${value}`) }));
@@ -489,7 +507,7 @@ function AddMemberForm({ onAdded }: { onAdded: (member: MemberInfo) => void }) {
               items={roleItems}
               value={role}
               onValueChange={(value) => {
-                if (value === "admin" || value === "user") setRole(value);
+                if (isAccountRole(value)) setRole(value);
               }}
             >
               <SelectTrigger aria-labelledby={roleId} aria-describedby={roleHintId} className="w-40">

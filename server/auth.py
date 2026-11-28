@@ -43,6 +43,8 @@ class CurrentUserInfo(BaseModel):
     role: str = "admin"
     # 账号的用户名；API Key 调用时 ``sub`` 是密钥标识，这里仍是持有者的用户名。内嵌 Agent 与匿名用户为空。
     username: str | None = None
+    # 内嵌 Agent 的令牌限定在会话所属的项目：项目权限只对这个项目成立（见 server.services.project_access）。
+    agent_project: str | None = None
 
     model_config = ConfigDict(frozen=True)
 
@@ -171,6 +173,7 @@ def create_token(
     user_id: str | None = None,
     token_version: int = 0,
     expiry_seconds: int = TOKEN_EXPIRY_SECONDS,
+    project: str | None = None,
 ) -> str:
     """创建 JWT token
 
@@ -179,6 +182,7 @@ def create_token(
         user_id: 账号 id；会话 token 必须给出，不带账号的 token 只有内嵌 Agent 的会被接受
         token_version: 签发时账号的令牌版本，账号改密码、停用或改角色后旧 token 失效
         expiry_seconds: token 有效秒数；网页登录沿用 7 天，内嵌 Agent 使用短时效。
+        project: 内嵌 Agent 的令牌限定的项目；带上它时 ``user_id`` 是会话主人，按主人的项目权限执行。
 
     Returns:
         JWT token 字符串
@@ -192,6 +196,8 @@ def create_token(
     if user_id is not None:
         payload["uid"] = user_id
         payload["ver"] = token_version
+    if project is not None:
+        payload["proj"] = project
     return jwt.encode(payload, get_token_secret(), algorithm="HS256")
 
 
@@ -423,15 +429,13 @@ def _unauthorized(key: str) -> HTTPException:
 async def _payload_to_user(payload: dict) -> CurrentUserInfo:
     """把已验签的 JWT / API Key payload 解析成当前账号；账号不存在、已停用或令牌版本过时即 401。"""
     from lib.db import async_session_factory
-    from lib.db.base import DEFAULT_USER_ID
     from lib.db.repositories.user_repo import UserRepository
     from server.services.accounts import resolve_session_user
 
     sub = payload.get("sub", "")
     uid = payload.get("uid")
-    if uid is None and sub == EMBEDDED_AGENT_SUB:
-        # 内嵌 Agent 在共用工作区里代创作者调用本地接口，不具备成员管理权限。
-        return CurrentUserInfo(id=DEFAULT_USER_ID, sub=sub, role="user")
+    if sub == EMBEDDED_AGENT_SUB:
+        return await _embedded_agent_user(payload)
     if not isinstance(uid, str):
         raise _unauthorized("auth_token_invalid")
     async with async_session_factory() as session:
@@ -449,6 +453,24 @@ async def _payload_to_user(payload: dict) -> CurrentUserInfo:
         sub=sub if payload.get("via") == "apikey" else user.username,
         role=user.role,
         username=user.username,
+    )
+
+
+async def _embedded_agent_user(payload: dict) -> CurrentUserInfo:
+    """内嵌 Agent 的令牌：只代表「会话所属项目的编辑者」，不代表任何账号（Spec #43）。
+
+    令牌在 Agent 进程启动时签发、整个会话沿用，之后可能由别的成员发消息驱动，因此不能带开始会话那位成员的角色：
+    角色固定为 ``member``、项目权限只有会话项目的 edit——任何能驱动这个会话的人（发送要求该项目的 edit）都至少有
+    这些权限，令牌因此不会超出当下发送者的权限。没有项目的令牌（旧格式）看不到任何项目；令牌里的账号 id 一律忽略。
+    """
+    from lib.db.base import DEFAULT_USER_ID
+
+    project = payload.get("proj")
+    return CurrentUserInfo(
+        id=DEFAULT_USER_ID,
+        sub=EMBEDDED_AGENT_SUB,
+        role="member",
+        agent_project=project if isinstance(project, str) else "",
     )
 
 
@@ -492,7 +514,7 @@ EMBEDDED_AGENT_SUB = "embedded-agent"
 
 async def require_admin(user: CurrentUser) -> CurrentUserInfo:
     """成员管理只属于管理员本人：拒绝非管理员、内嵌 Agent 与 API Key。"""
-    if user.sub == EMBEDDED_AGENT_SUB or user.sub.startswith("apikey:"):
+    if user.sub == EMBEDDED_AGENT_SUB or user.agent_project is not None or user.sub.startswith("apikey:"):
         raise ApiError("jwt_auth_required", status_code=403)
     if user.role != "admin":
         raise ApiError("admin_only_operation", status_code=403)

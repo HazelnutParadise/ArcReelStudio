@@ -1001,11 +1001,17 @@ class UsageRepository(BaseRepository):
         rows = (await self.session.execute(self._scope_query(stmt, AgentSession))).all()
         return {sdk_session_id: title or "" for sdk_session_id, title in rows}
 
-    async def list_agent_session_records(self, session_id: str) -> list[dict[str, Any]]:
-        """一个 Agent 会话的全部记录，按时间正序；同一轮的几条记录写入时间相同，自然排在一起。"""
+    async def list_agent_session_records(
+        self, session_id: str, *, visible_projects: frozenset[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """一个 Agent 会话的全部记录，按时间正序；同一轮的几条记录写入时间相同，自然排在一起。
+
+        ``visible_projects`` 与列表同口径：只留调用者看得到的项目的记录。
+        """
+        filters = UsageFilters(agent=True, visible_projects=visible_projects)
         stmt = (
             select(ApiCall)
-            .where(*usage_filter_clauses(UsageFilters(agent=True)), ApiCall.session_id == session_id)
+            .where(*usage_filter_clauses(filters), ApiCall.session_id == session_id)
             .order_by(ApiCall.started_at, ApiCall.id)
         )
         rows = (await self.session.execute(self._scope_query(stmt, ApiCall))).scalars().all()
@@ -1042,6 +1048,8 @@ class UsageFilters:
     # 视图：``False`` 只要生成调用，``True`` 只要 Agent 会话的记录（来源 assistant_session），
     # ``None`` 不分。汇总默认不分，计入合计的口径包含 Agent。
     agent: bool | None = None
+    # 调用者看得到的项目（成员权限，Spec #43）；``None`` 不受限，空集合表示一个都看不到。
+    visible_projects: frozenset[str] | None = None
 
 
 def _view_clauses(agent: bool | None) -> list[ColumnElement[bool]]:
@@ -1067,6 +1075,8 @@ def usage_filter_clauses(filters: UsageFilters) -> list[ColumnElement[bool]]:
     clauses: list[ColumnElement[bool]] = []
     if filters.project_name is not None:
         clauses.append(ApiCall.project_name == filters.project_name)
+    if filters.visible_projects is not None:
+        clauses.append(ApiCall.project_name.in_(sorted(filters.visible_projects)))
     if filters.providers:
         clauses.append(ApiCall.provider.in_(filters.providers))
     if filters.models:

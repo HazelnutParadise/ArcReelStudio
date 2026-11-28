@@ -38,6 +38,7 @@ GET_VIDEO_CAPABILITIES = ToolDeclaration(
     ),
     request_model=NoArguments,
     migration=Exempt("只读：查询模型能力与项目偏好，不读写产物清单、不签发写入凭据；迁移失败时仍须可用，供规划修复。"),
+    read_only=True,
     domain_key="video_capabilities",
     handler=get_video_capabilities,
 )

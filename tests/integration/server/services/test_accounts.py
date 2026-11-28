@@ -79,7 +79,7 @@ async def test_authentication_rejects_wrong_unknown_and_disabled_accounts(db_fac
     monkeypatch.setenv("AUTH_PASSWORD", "admin-password")
     await _bootstrap(db_factory, tmp_path)
     async with db_factory() as session, session.begin():
-        member = await accounts.create_account(session, username="Editor", password="editor-pass", role="user")
+        member = await accounts.create_account(session, username="Editor", password="editor-pass", role="editor_all")
         await accounts.update_account(session, actor_id=DEFAULT_USER_ID, user_id=member.id, is_active=False)
 
     assert await _authenticate(db_factory, "admin", "wrong-password") is None
@@ -100,15 +100,15 @@ async def test_authentication_rejects_wrong_unknown_and_disabled_accounts(db_fac
 async def test_creating_an_account_validates_username_and_password(db_factory, username, password, key):
     async with db_factory() as session, session.begin():
         with pytest.raises(ApiError) as caught:
-            await accounts.create_account(session, username=username, password=password, role="user")
+            await accounts.create_account(session, username=username, password=password, role="editor_all")
     assert caught.value.key == key
 
 
 async def test_usernames_are_unique_regardless_of_case(db_factory):
     async with db_factory() as session, session.begin():
-        await accounts.create_account(session, username="member", password="member-pass", role="user")
+        await accounts.create_account(session, username="member", password="member-pass", role="editor_all")
         with pytest.raises(ApiError) as caught:
-            await accounts.create_account(session, username="MEMBER", password="member-pass", role="user")
+            await accounts.create_account(session, username="MEMBER", password="member-pass", role="editor_all")
     assert caught.value.key == "username_exists"
     assert caught.value.status_code == 409
 
@@ -118,8 +118,8 @@ async def test_the_last_active_admin_cannot_be_demoted_or_disabled(db_factory, t
     await _bootstrap(db_factory, tmp_path)
     async with db_factory() as session, session.begin():
         other = await accounts.create_account(session, username="second", password="second-pass", role="admin")
-        await accounts.update_account(session, actor_id=other.id, user_id=DEFAULT_USER_ID, role="user")
-        for change in ({"role": "user"}, {"is_active": False}):
+        await accounts.update_account(session, actor_id=other.id, user_id=DEFAULT_USER_ID, role="editor_all")
+        for change in ({"role": "editor_all"}, {"is_active": False}):
             with pytest.raises(ApiError) as caught:
                 await accounts.update_account(session, actor_id=DEFAULT_USER_ID, user_id=other.id, **change)
             assert caught.value.key == "last_admin_required"
@@ -130,7 +130,7 @@ async def test_admins_cannot_remove_their_own_admin_access(db_factory, tmp_path,
     await _bootstrap(db_factory, tmp_path)
     async with db_factory() as session, session.begin():
         await accounts.create_account(session, username="second", password="second-pass", role="admin")
-        for change in ({"role": "user"}, {"is_active": False}):
+        for change in ({"role": "editor_all"}, {"is_active": False}):
             with pytest.raises(ApiError) as caught:
                 await accounts.update_account(session, actor_id=DEFAULT_USER_ID, user_id=DEFAULT_USER_ID, **change)
             assert caught.value.key == "cannot_change_own_admin_access"
@@ -139,7 +139,7 @@ async def test_admins_cannot_remove_their_own_admin_access(db_factory, tmp_path,
 async def test_role_status_and_password_changes_invalidate_existing_sessions(db_factory):
     async with db_factory() as session, session.begin():
         admin = await accounts.create_account(session, username="root", password="root-pass1", role="admin")
-        member = await accounts.create_account(session, username="member", password="member-pass", role="user")
+        member = await accounts.create_account(session, username="member", password="member-pass", role="editor_all")
         versions = [member.token_version]
         for change in ({"role": "admin"}, {"is_active": False}, {"is_active": True}, {"password": "new-member-pass"}):
             updated = await accounts.update_account(session, actor_id=admin.id, user_id=member.id, **change)
@@ -152,7 +152,7 @@ async def test_role_status_and_password_changes_invalidate_existing_sessions(db_
 async def test_session_resolution_requires_an_active_account_with_the_current_version(db_factory):
     async with db_factory() as session, session.begin():
         admin = await accounts.create_account(session, username="root", password="root-pass1", role="admin")
-        member = await accounts.create_account(session, username="member", password="member-pass", role="user")
+        member = await accounts.create_account(session, username="member", password="member-pass", role="editor_all")
         version = member.token_version
     async with db_factory() as session:
         assert (await accounts.resolve_session_user(session, member.id, version)) is not None

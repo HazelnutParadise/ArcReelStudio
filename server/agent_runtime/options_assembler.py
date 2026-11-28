@@ -494,6 +494,7 @@ class OptionsAssembler:
             ],
         }
 
+        user_id = self._user_id_provider()
         provider_env = await self.build_provider_env_overrides()
         _require_claude_connection(provider_env)
         config_dir = self.layout.claude_agent_config_dir
@@ -508,13 +509,17 @@ class OptionsAssembler:
                 "CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS": "1",
                 "ARCREEL_API_BASE": (os.environ.get("ARCREEL_API_BASE") or "http://127.0.0.1:1241/api/v1").rstrip("/"),
                 "ARCREEL_API_TOKEN": (
-                    create_token(EMBEDDED_AGENT_SUB, expiry_seconds=_EMBEDDED_AGENT_TOKEN_EXPIRY_SECONDS)
+                    # 只代表这个项目的编辑者，不带任何账号的角色：会话沿用这个令牌，之后的发送者可能是别人（Spec #43）
+                    create_token(
+                        EMBEDDED_AGENT_SUB,
+                        project=project_name,
+                        expiry_seconds=_EMBEDDED_AGENT_TOKEN_EXPIRY_SECONDS,
+                    )
                     if is_auth_enabled()
                     else ""
                 ),
             }
         )
-        user_id = self._user_id_provider()
 
         def _build_sandbox_and_mcp_server() -> tuple[dict[str, Any], McpSdkServerConfig]:
             # 两者都会扫盘/建目录（sandbox 敏感路径解析、MCP 服务的 ProjectManager），合并一次卸到线程。

@@ -40,6 +40,9 @@ class _RetryQueue:
     def __init__(self):
         self.calls: list[str] = []
 
+    async def get_task(self, task_id: str):
+        return {"task_id": task_id, "project_name": "demo"}
+
     async def retry_artifact_download(self, task_id: str):
         self.calls.append(task_id)
         return {"task_id": task_id, "status": "running", "error_message": None}
@@ -392,7 +395,7 @@ class TestTaskResourceRefs:
                 return {"task": dict(items[0]), "cascaded": [{**items[0], "task_id": "d", "resource_id": "E7U01"}]}
 
         monkeypatch.setattr(tasks_router, "get_project_manager", lambda: projects)
-        client = TestTaskErrorLocalization()._client(monkeypatch, _Queue(items=items))
+        client = TestTaskErrorLocalization()._client(monkeypatch, _Queue(items=items, task=items[0]))
 
         listed = client.get("/api/v1/tasks").json()["items"]
         preview = client.get("/api/v1/tasks/a/cancel-preview").json()

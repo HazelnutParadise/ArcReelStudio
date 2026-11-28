@@ -45,6 +45,10 @@ class _FakeQueue:
         self._cancel_task_result.setdefault("cancelled", [])
         self._cancel_task_result.setdefault("skipped_terminal", [])
 
+    async def get_task(self, task_id: str):
+        # 路由先确认任务属于调用者看得到的项目；管理员看得到全部
+        return {"task_id": task_id, "project_name": "demo"}
+
     async def get_cancel_preview(self, task_id: str):
         if self._cancel_preview_error:
             raise ValueError(self._cancel_preview_error)

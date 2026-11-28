@@ -10,7 +10,7 @@ import asyncio
 import logging
 import threading
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Collection
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
@@ -764,6 +764,7 @@ class GenerationQueue:
         source: str | None = None,
         page: int = 1,
         page_size: int = 50,
+        project_names: Collection[str] | None = None,
     ) -> dict[str, Any]:
 
         async with self._task_repo() as repo:
@@ -774,12 +775,15 @@ class GenerationQueue:
                 source=source,
                 page=page,
                 page_size=page_size,
+                project_names=project_names,
             )
 
-    async def get_task_stats(self, project_name: str | None = None) -> dict[str, int]:
+    async def get_task_stats(
+        self, project_name: str | None = None, *, project_names: Collection[str] | None = None
+    ) -> dict[str, int]:
 
         async with self._task_repo() as repo:
-            return await repo.get_stats(project_name=project_name)
+            return await repo.get_stats(project_name=project_name, project_names=project_names)
 
     async def acquire_or_renew_worker_lease(
         self,

@@ -1,3 +1,4 @@
+import { useProjectViewOnly } from "@/hooks/useProjectViewOnly";
 import { useCallback } from "react";
 import { errMsg, voidPromise } from "@/utils/async";
 import { Route, Switch, Redirect } from "wouter";
@@ -94,6 +95,8 @@ export function StudioCanvasRouter() {
   // 演示态：资产画布仍走 readOnly 透传，工作台时间线的只读则由组件自己直读同一判定。
   // useDemoWorkbench() 已把路由参数与 store 的判定滞后收口在单一来源，此处直接消费。
   const demoMode = useDemoWorkbench();
+  // 演示态与只有检视权限时画布都只读
+  const readOnly = useProjectViewOnly() || demoMode;
 
   // 演示态不发真实能力请求。demoMode 演示→真实切换时先于 store 变为 false，
   // currentProjectName 单独判一次兜住这一帧仍读到旧演示项目名的窗口。
@@ -460,7 +463,7 @@ export function StudioCanvasRouter() {
   return (
     <Switch>
       <Route path="/">
-        <OverviewCanvas projectName={currentProjectName} projectData={currentProjectData} readOnly={demoMode} />
+        <OverviewCanvas projectName={currentProjectName} projectData={currentProjectData} readOnly={readOnly} />
       </Route>
 
       <Route path={`/${WORKSPACE_ROUTE_EPISODES}`}>
@@ -477,7 +480,7 @@ export function StudioCanvasRouter() {
           key={currentProjectName}
           projectName={currentProjectName}
           characters={currentProjectData?.characters ?? {}}
-          readOnly={demoMode}
+          readOnly={readOnly}
           onGenerateCharacter={handleGenerateCharacterVoid}
           onRestoreCharacterVersion={handleRestoreAsset}
           onRefreshProject={refreshAfterAction}
@@ -490,7 +493,7 @@ export function StudioCanvasRouter() {
           key={currentProjectName}
           projectName={currentProjectName}
           scenes={currentProjectData?.scenes ?? {}}
-          readOnly={demoMode}
+          readOnly={readOnly}
           onGenerateScene={handleGenerateSceneVoid}
           onRestoreSceneVersion={handleRestoreAsset}
           onRefreshProject={refreshAfterAction}
@@ -503,7 +506,7 @@ export function StudioCanvasRouter() {
           key={currentProjectName}
           projectName={currentProjectName}
           props={currentProjectData?.props ?? {}}
-          readOnly={demoMode}
+          readOnly={readOnly}
           onGenerateProp={handleGeneratePropVoid}
           onRestorePropVersion={handleRestoreAsset}
           onRefreshProject={refreshAfterAction}
@@ -516,7 +519,7 @@ export function StudioCanvasRouter() {
           key={currentProjectName}
           projectName={currentProjectName}
           products={currentProjectData?.products ?? {}}
-          readOnly={demoMode}
+          readOnly={readOnly}
           onGenerateProduct={handleGenerateProductVoid}
           onRestoreProductVersion={handleRestoreAsset}
           onRefreshProject={refreshAfterAction}

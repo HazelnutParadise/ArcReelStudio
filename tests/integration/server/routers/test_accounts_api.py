@@ -54,18 +54,18 @@ def _bearer(token: str) -> dict[str, str]:
 
 
 async def test_members_log_in_and_see_their_own_account(accounts_client):
-    username = await _seed("user")
+    username = await _seed("editor_all")
 
     token = await _login(accounts_client, username.upper())
     me = await accounts_client.get("/api/v1/auth/me", headers=_bearer(token))
 
     assert me.status_code == 200
     assert me.json()["username"] == username
-    assert me.json()["role"] == "user"
+    assert me.json()["role"] == "editor_all"
 
 
 async def test_wrong_passwords_are_rejected(accounts_client):
-    username = await _seed("user")
+    username = await _seed("editor_all")
 
     response = await accounts_client.post("/api/v1/auth/token", data={"username": username, "password": "not-it"})
 
@@ -73,7 +73,7 @@ async def test_wrong_passwords_are_rejected(accounts_client):
 
 
 async def test_only_administrators_manage_members(accounts_client):
-    member_token = await _login(accounts_client, await _seed("user"))
+    member_token = await _login(accounts_client, await _seed("editor_all"))
     agent_token = create_token(EMBEDDED_AGENT_SUB, expiry_seconds=60)
 
     for token in (member_token, agent_token):
@@ -88,19 +88,19 @@ async def test_admins_add_members_who_can_then_log_in(accounts_client):
     created = await accounts_client.post(
         "/api/v1/users",
         headers=_bearer(admin_token),
-        json={"username": username, "password": "first-password", "role": "user"},
+        json={"username": username, "password": "first-password", "role": "editor_all"},
     )
     listed = await accounts_client.get("/api/v1/users", headers=_bearer(admin_token))
 
     assert created.status_code == 201
-    assert created.json()["role"] == "user"
+    assert created.json()["role"] == "editor_all"
     assert username in {user["username"] for user in listed.json()}
     await _login(accounts_client, username, "first-password")
 
 
 async def test_disabling_a_member_ends_their_sessions_and_blocks_login(accounts_client):
     admin_token = await _login(accounts_client, await _seed("admin"))
-    username = await _seed("user")
+    username = await _seed("editor_all")
     member_token = await _login(accounts_client, username)
     member_id = (await accounts_client.get("/api/v1/auth/me", headers=_bearer(member_token))).json()["id"]
 
@@ -117,7 +117,7 @@ async def test_disabling_a_member_ends_their_sessions_and_blocks_login(accounts_
 
 async def test_admin_password_reset_replaces_the_members_password(accounts_client):
     admin_token = await _login(accounts_client, await _seed("admin"))
-    username = await _seed("user")
+    username = await _seed("editor_all")
     member_token = await _login(accounts_client, username)
     member_id = (await accounts_client.get("/api/v1/auth/me", headers=_bearer(member_token))).json()["id"]
 
@@ -131,7 +131,7 @@ async def test_admin_password_reset_replaces_the_members_password(accounts_clien
 
 
 async def test_changing_your_password_returns_a_new_session_and_ends_the_old_one(accounts_client):
-    username = await _seed("user")
+    username = await _seed("editor_all")
     old_token = await _login(accounts_client, username)
 
     wrong = await accounts_client.post(

@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
 from pydantic_core import core_schema
 
+from lib.access.project_access import ProjectPermission, permission_satisfies
 from server.tool_runtime import (
     CallerContext,
     ProjectScope,
@@ -27,6 +28,7 @@ from server.tool_runtime import (
     ToolOutcome,
     ToolProblem,
     ToolRequest,
+    caller_project_permission,
     migration_gate,
 )
 
@@ -121,6 +123,8 @@ class ToolDeclaration[RequestT: BaseModel, ResultT]:
     domain_key: str
     handler: ScopedHandler[RequestT, ResultT]
     long_task: bool = False
+    #: 只读取项目、不改动项目：``view`` 权限即可调用。迁移策略为 ``READ_CHECK`` 的声明本来就只读，不必再标。
+    read_only: bool = False
     summary: Callable[[ResultT], str | None] | None = None
     projection: Callable[[ResultT], dict[str, Any]] | None = None
     is_error: Callable[[ResultT], bool] | None = None
@@ -192,6 +196,13 @@ def _validated_request[RequestT: BaseModel](
         return invalid_request_problem(exc)
 
 
+def declaration_required_permission(declaration: ToolDeclaration[Any, Any]) -> ProjectPermission:
+    """调用这个工具需要的项目权限：只读工具要 ``view``，其余要 ``edit``。"""
+    if declaration.read_only or isinstance(declaration.migration, ReadCheck):
+        return "view"
+    return "edit"
+
+
 async def invoke_declaration(
     declaration: ToolDeclaration[Any, Any],
     arguments: Mapping[str, Any],
@@ -199,7 +210,20 @@ async def invoke_declaration(
     caller: CallerContext,
     services: Services,
 ) -> ToolOutcome[Any]:
-    """按声明校验请求、执行迁移阻断策略并调用 handler；两宿主共用这一个入口。"""
+    """按声明校验请求、检查项目权限、执行迁移阻断策略并调用 handler；各宿主共用这一个入口。
+
+    项目权限（Spec #43）：看不到项目时与项目不存在同形，返回 ``invalid_project``；只能检视却调用写入工具时
+    返回 ``project_edit_forbidden``。
+    """
+    granted = caller_project_permission(caller, scope.project_name)
+    if granted is None:
+        return ToolOutcome(problem=ToolProblem("invalid_project", f"项目 '{scope.project_name}' 不存在"))
+    if not permission_satisfies(granted, declaration_required_permission(declaration)):
+        return ToolOutcome(
+            problem=ToolProblem(
+                "project_edit_forbidden", f"对项目 '{scope.project_name}' 只有检视权限，不能执行写入工具"
+            )
+        )
     request = _validated_request(declaration.request_model, arguments)
     if isinstance(request, ToolProblem):
         return ToolOutcome(problem=request)
@@ -236,6 +260,7 @@ __all__ = [
     "ToolImage",
     "UnscopedHandler",
     "UnscopedToolDeclaration",
+    "declaration_required_permission",
     "invalid_request_problem",
     "invoke_declaration",
     "invoke_unscoped_declaration",

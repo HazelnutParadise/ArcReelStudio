@@ -12,10 +12,13 @@ from typing import IO
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
+from lib.infra.api_errors import ApiError
 from lib.infra.async_thread import run_sync_transaction
 from lib.infra.data_root_layout import DataRootLayout
+from server.auth import CurrentUser
 from server.i18n import Translator
 from server.services.system.diagnostics import collect_diagnostics
+from server.services.workspace_access import can_change_workspace_settings
 
 router = APIRouter()
 
@@ -49,8 +52,10 @@ def _write_diagnostics_zip(spooled: IO[bytes], log_dir: Path) -> None:
 
 
 @router.get("/system/logs/download")
-async def download_logs(_t: Translator) -> StreamingResponse:
-    """打包返回 logs/ 目录所有文件 + diagnostics.txt。"""
+async def download_logs(_t: Translator, user: CurrentUser) -> StreamingResponse:
+    """打包返回 logs/ 目录所有文件 + diagnostics.txt。日志记着所有项目的名称与操作，只给管理员（Spec #43）。"""
+    if not can_change_workspace_settings(user):
+        raise ApiError("workspace_setting_admin_only", status_code=403)
     log_dir = DataRootLayout.current().log_dir
 
     spooled = tempfile.SpooledTemporaryFile(max_size=_SPOOL_MAX)  # noqa: SIM115 -- 句柄要活过本函数、随 StreamingResponse 流式读完才关，不能收进 with

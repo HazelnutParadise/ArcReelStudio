@@ -14,6 +14,7 @@ from lib.infra.api_errors import BadRequestError, NotFoundError
 from lib.project.project_manager import get_project_manager
 from server.auth import CurrentUser
 from server.services.project.project_presence import ProjectPresenceService
+from server.services.project_access import allow_project_viewers
 
 router = APIRouter()
 
@@ -56,6 +57,7 @@ async def _existing_project(project_name: str) -> str:
 
 
 @router.put("/projects/{project_name}/presence", response_model=PresenceRoster)
+@allow_project_viewers
 async def report_presence(
     project_name: Annotated[str, Depends(_existing_project)],
     body: PresenceHeartbeat,
@@ -74,6 +76,7 @@ async def report_presence(
 
 
 @router.delete("/projects/{project_name}/presence/{client_id}", status_code=204)
+@allow_project_viewers
 async def leave_presence(project_name: str, client_id: str, user: CurrentUser, presence: PresenceService) -> Response:
     """标签页关闭或离开项目时调用；只移除本人的标签页，未登记时不做任何事。"""
     presence.leave(project_name, client_id, user_id=user.id)

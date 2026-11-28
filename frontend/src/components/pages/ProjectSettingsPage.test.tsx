@@ -868,3 +868,30 @@ describe("ProjectSettingsPage – Agent 配置", () => {
     expect(resetSpy).not.toHaveBeenCalled();
   });
 });
+
+describe("ProjectSettingsPage – 只能检视", () => {
+  it("只有检视权限时说明原因、表单全部停用、不显示保存栏", async () => {
+    const base = { title: "Demo", episodes: [], characters: {}, clues: {} };
+    vi.spyOn(API, "getProject").mockResolvedValue({
+      project: base,
+      scripts: {},
+      permission: "view",
+    } as unknown as ProjectResponse);
+    renderAt("/app/projects/demo/settings?tab=basics");
+
+    expect(await screen.findByText(/只有检视权限/)).toBeInTheDocument();
+    const fieldset = document.querySelector("fieldset");
+    expect(fieldset).toBeDisabled();
+    const controls = fieldset!.querySelectorAll("input, button, select, textarea");
+    expect(controls.length).toBeGreaterThan(0);
+    for (const control of controls) expect(control).toBeDisabled();
+    // 开关不是原生控件，fieldset 停不住；点了也不改内容
+    for (const toggle of screen.queryAllByRole("switch")) {
+      const before = toggle.getAttribute("aria-checked");
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-checked", before ?? "false");
+    }
+    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+    expect(screen.queryByText("实时同步中")).not.toBeInTheDocument();
+  });
+});

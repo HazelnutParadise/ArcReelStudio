@@ -119,7 +119,7 @@ def _by_id(body: dict) -> dict[str, dict]:
 
 
 async def test_sources_say_which_ones_the_member_can_use_and_whose_key_they_need(db_factory, stock_env) -> None:
-    async with _client(db_factory, stock_env, account="u-bob", role="user") as bob:
+    async with _client(db_factory, stock_env, account="u-bob", role="editor_all") as bob:
         sources = _by_id((await bob.get(f"{BASE}/sources")).json())
 
     assert {key: (value["available"], value["can_set_key"]) for key, value in sources.items()} == {
@@ -133,7 +133,7 @@ async def test_sources_say_which_ones_the_member_can_use_and_whose_key_they_need
 async def test_a_workspace_key_is_set_by_an_admin_and_used_by_every_member(db_factory, stock_env) -> None:
     async with (
         _client(db_factory, stock_env, account="default", role="admin") as admin,
-        _client(db_factory, stock_env, account="u-bob", role="user") as bob,
+        _client(db_factory, stock_env, account="u-bob", role="editor_all") as bob,
     ):
         refused = await bob.put(f"{BASE}/sources/shared/key", json={"api_key": "bob-tries"})
         saved = await admin.put(f"{BASE}/sources/shared/key", json={"api_key": "workspace-secret-key"})
@@ -151,8 +151,8 @@ async def test_a_workspace_key_is_set_by_an_admin_and_used_by_every_member(db_fa
 
 async def test_a_member_key_is_only_used_for_that_member(db_factory, stock_env) -> None:
     async with (
-        _client(db_factory, stock_env, account="u-alice", role="user") as alice,
-        _client(db_factory, stock_env, account="u-bob", role="user") as bob,
+        _client(db_factory, stock_env, account="u-alice", role="editor_all") as alice,
+        _client(db_factory, stock_env, account="u-bob", role="editor_all") as bob,
     ):
         await alice.put(f"{BASE}/sources/personal/key", json={"api_key": "alice-token"})
         alice_result = (await alice.get(f"{BASE}/search", params={"kind": "sfx", "q": "door"})).json()
@@ -170,7 +170,7 @@ async def test_a_member_key_is_only_used_for_that_member(db_factory, stock_env) 
 
 
 async def test_removing_a_key_makes_the_source_unavailable_again(db_factory, stock_env) -> None:
-    async with _client(db_factory, stock_env, account="u-alice", role="user") as alice:
+    async with _client(db_factory, stock_env, account="u-alice", role="editor_all") as alice:
         await alice.put(f"{BASE}/sources/personal/key", json={"api_key": "alice-token"})
         removed = await alice.delete(f"{BASE}/sources/personal/key")
         no_key_needed = await alice.put(f"{BASE}/sources/free/key", json={"api_key": "x"})
@@ -194,7 +194,7 @@ async def test_an_image_is_served_with_its_media_type(db_factory, stock_env) -> 
 
 
 async def test_importing_music_registers_it_as_bgm_with_its_license_and_source_page(db_factory, stock_env) -> None:
-    async with _client(db_factory, stock_env, account="u-bob", role="user") as bob:
+    async with _client(db_factory, stock_env, account="u-bob", role="editor_all") as bob:
         response = await bob.post(
             "/api/v1/projects/demo/stock/import", json={"source": "free", "id": "t1", "kind": "music"}
         )
@@ -212,7 +212,7 @@ async def test_importing_music_registers_it_as_bgm_with_its_license_and_source_p
 
 
 async def test_importing_a_sound_effect_uses_the_members_own_key(db_factory, stock_env) -> None:
-    async with _client(db_factory, stock_env, account="u-alice", role="user") as alice:
+    async with _client(db_factory, stock_env, account="u-alice", role="editor_all") as alice:
         without_key = await alice.post(
             "/api/v1/projects/demo/stock/import", json={"source": "personal", "id": "s1", "kind": "sfx"}
         )
@@ -232,7 +232,7 @@ async def test_importing_a_sound_effect_uses_the_members_own_key(db_factory, sto
 
 
 async def test_importing_an_item_the_source_no_longer_offers_adds_nothing(db_factory, stock_env) -> None:
-    async with _client(db_factory, stock_env, account="u-bob", role="user") as bob:
+    async with _client(db_factory, stock_env, account="u-bob", role="editor_all") as bob:
         response = await bob.post(
             "/api/v1/projects/demo/stock/import", json={"source": "free", "id": "gone", "kind": "music"}
         )
@@ -249,7 +249,7 @@ async def test_importing_an_item_the_source_no_longer_offers_adds_nothing(db_fac
 async def test_the_embedded_agent_cannot_use_or_change_a_members_key(db_factory, stock_env) -> None:
     # 内嵌 Agent 的令牌解析出的 id 就是预设管理员的账号 id：它不能因此用到那位管理员自己的密钥
     admin_user = CurrentUserInfo(id="default", sub="default", role="admin", username="admin")
-    agent_user = CurrentUserInfo(id="default", sub=EMBEDDED_AGENT_SUB, role="user")
+    agent_user = CurrentUserInfo(id="default", sub=EMBEDDED_AGENT_SUB, role="editor_all")
     async with (
         AsyncClient(transport=ASGITransport(app=_app(db_factory, stock_env, admin_user)), base_url="http://t") as admin,
         AsyncClient(transport=ASGITransport(app=_app(db_factory, stock_env, agent_user)), base_url="http://t") as agent,
@@ -274,7 +274,7 @@ async def test_the_embedded_agent_cannot_use_or_change_a_members_key(db_factory,
 
 
 async def test_saving_a_key_twice_replaces_it(db_factory, stock_env) -> None:
-    async with _client(db_factory, stock_env, account="u-alice", role="user") as alice:
+    async with _client(db_factory, stock_env, account="u-alice", role="editor_all") as alice:
         await alice.put(f"{BASE}/sources/personal/key", json={"api_key": "first-token"})
         second = await alice.put(f"{BASE}/sources/personal/key", json={"api_key": "second-token"})
         await alice.get(f"{BASE}/search", params={"kind": "sfx", "q": "door"})
@@ -284,7 +284,7 @@ async def test_saving_a_key_twice_replaces_it(db_factory, stock_env) -> None:
 
 
 async def test_a_search_can_ask_a_single_source_so_the_page_shows_progress_per_source(db_factory, stock_env) -> None:
-    async with _client(db_factory, stock_env, account="u-bob", role="user") as bob:
+    async with _client(db_factory, stock_env, account="u-bob", role="editor_all") as bob:
         one = await bob.get(f"{BASE}/search", params={"kind": "image", "q": "sea", "source": "free"})
         unknown = await bob.get(f"{BASE}/search", params={"kind": "image", "q": "sea", "source": "nope"})
         wrong_kind = await bob.get(f"{BASE}/search", params={"kind": "image", "q": "sea", "source": "personal"})

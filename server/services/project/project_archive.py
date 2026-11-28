@@ -915,6 +915,7 @@ class ProjectArchiveService:
         conflict_policy: str = "prompt",
         confirm_report: bool = False,
         translate: Callable[..., str] | None = None,
+        may_replace: Callable[[str], bool] | None = None,
     ) -> ProjectImportResult:
         """导入归档。迁移报告非空且 ``confirm_report`` 为假时以 409 返回报告、不留下任何项目数据。"""
         if conflict_policy not in {"prompt", "rename", "overwrite"}:
@@ -1050,6 +1051,7 @@ class ProjectArchiveService:
                         target_name,
                         project_title=str(project.get("title") or "").strip(),
                         conflict_policy=conflict_policy,
+                        may_replace=may_replace,
                     )
                     if conflict_resolution == "renamed":
                         # 自动重命名导入的是同一个项目的另一份：标题标上「副本」，首页才分得出两份
@@ -3265,8 +3267,13 @@ class ProjectArchiveService:
         *,
         project_title: str,
         conflict_policy: str,
+        may_replace: Callable[[str], bool] | None = None,
     ) -> tuple[str, str]:
         target_dir = self.project_manager.projects_dir / preferred_name
+        if target_dir.exists() and may_replace is not None and not may_replace(preferred_name):
+            # 同名项目导入者不能编辑（可能根本看不到）：不提示冲突、不覆盖、不标「副本」，换一个新名字导入，
+            # 回应与没有冲突时同形，不暴露它的存在（Spec #43）
+            return self.project_manager.generate_project_name(project_title or preferred_name), "none"
         if conflict_policy == "prompt":
             if target_dir.exists():
                 raise ProjectArchiveValidationError(
