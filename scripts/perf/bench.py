@@ -49,12 +49,17 @@ def _ensure(a: argparse.Namespace) -> None:
     )
 
 
-def _client(app):
+@contextlib.asynccontextmanager
+async def _client(app):
+    """带基准账号令牌的进程内客户端；进入时先确认令牌有效。"""
+
     import httpx2
 
-    return httpx2.AsyncClient(
+    async with httpx2.AsyncClient(
         transport=httpx2.ASGITransport(app=app), base_url="http://perf", headers=h.auth_headers(), timeout=None
-    )
+    ) as client:
+        await h.check_auth(client)
+        yield client
 
 
 async def _timed(client, probe: h.Probe | None, name: str, episode: int) -> dict[str, Any]:
@@ -494,13 +499,6 @@ def summarize(idle: dict[str, Any], peak: dict[str, Any]) -> str:
         lines.append(
             f"- 热态打开项目详情读取媒体内容（次数与字节）：{idle['project']['warm_media']}；"
             f"重启后首开：{idle['project']['first_open_media']}"
-        )
-    migration = h.data_root() / "migration.json"
-    if migration.exists():
-        m = json.loads(migration.read_text())
-        lines.append(
-            f"- 启动迁移（v17→v18，构建时测）：{m['startup_migration_s']:.1f}s；"
-            f"迁移后带内容指纹的视频条目 {m['with_facts']}/{m['videos']}"
         )
     lines.append(
         f"- 高峰期清单锁非阻塞加锁失败（重试）次数：{peak['manifest_lock_nb_failures']}；线程池队列最大长度：{peak['thread_queue_max']}"
