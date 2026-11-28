@@ -16,7 +16,7 @@ from server.agent_runtime.arcreel_mcp import build_arcreel_mcp_server
 from server.agent_runtime.event_log import EventLogStore, build_user_entry
 from server.agent_runtime.session_manager import SessionManager
 from server.agent_runtime.session_store import SessionMetaStore
-from server.agent_toolset.toolset import ARCREEL_MCP_TOOL_IDS
+from server.agent_toolset.toolset import AGENT_TOOLSET, ARCREEL_MCP_TOOL_IDS, WORKSPACE_TOOLSET
 from tests.fakes import FakeSDKClient, result_frame, system_frame, use_sdk_client
 
 # ---------------------------------------------------------------------------
@@ -38,7 +38,11 @@ async def test_session_server_lists_every_catalogued_tool(tmp_path: Path) -> Non
     async with Client(server) as client:
         listed = await client.list_tools()
 
-    assert sorted(tool.name for tool in listed.tools) == sorted(ARCREEL_MCP_TOOL_IDS)
+    # 项目会话拿到项目工具集；工作台工具（ARCREEL_MCP_TOOL_IDS 里的其余 id）只给工作台会话
+    assert sorted(tool.name for tool in listed.tools) == sorted(declaration.name for declaration in AGENT_TOOLSET)
+    assert set(ARCREEL_MCP_TOOL_IDS) - {tool.name for tool in listed.tools} == {
+        declaration.name for declaration in WORKSPACE_TOOLSET
+    } - {declaration.name for declaration in AGENT_TOOLSET}
 
 
 async def _call(server, name: str, arguments: dict) -> types.CallToolResult:

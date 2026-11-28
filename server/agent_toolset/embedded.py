@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Sequence
 from typing import Any
 
 from claude_agent_sdk import McpSdkServerConfig
@@ -25,7 +25,7 @@ from server.agent_toolset.declaration import (
     tool_description,
 )
 from server.agent_toolset.envelope import encode_outcome
-from server.tool_runtime import CallerContext, ProjectScope, Services, ToolOutcome
+from server.tool_runtime import CallerContext, CallerProvider, ProjectScope, Services, ToolOutcome, resolve_caller
 
 logger = logging.getLogger(__name__)
 
@@ -45,15 +45,17 @@ def embedded_result(declaration: AgentToolDeclaration, outcome: ToolOutcome[Any]
 
 
 def embedded_server(
-    declarations: Iterable[AgentToolDeclaration],
+    declarations: Sequence[AgentToolDeclaration],
     *,
     name: str,
     version: str,
-    scope: ProjectScope,
-    caller: CallerContext,
+    scope: ProjectScope | None,
+    caller: CallerContext | CallerProvider,
     services: Services,
 ) -> McpSdkServerConfig:
-    """以会话项目暴露已声明工具的 in-process MCP server。"""
+    """以会话项目暴露已声明工具的 in-process MCP server；工作台会话没有会话项目（``scope`` 为 None），只暴露无 scope 声明。"""
+    if scope is None and not all(isinstance(declaration, UnscopedToolDeclaration) for declaration in declarations):
+        raise ValueError("没有会话项目时只能暴露不作用于既有项目的工具")
     declared = {declaration.name: declaration for declaration in declarations}
     listed = types.ListToolsResult(
         tools=[
@@ -79,9 +81,14 @@ def embedded_server(
         arguments = params.arguments or {}
         try:
             if isinstance(declaration, UnscopedToolDeclaration):
-                outcome = await invoke_unscoped_declaration(declaration, arguments, caller, services)
+                outcome = await invoke_unscoped_declaration(
+                    declaration, arguments, await resolve_caller(caller), services
+                )
             else:
-                outcome = await invoke_declaration(declaration, arguments, scope, caller, services)
+                assert scope is not None  # 入口已拒绝没有会话项目时的项目工具
+                outcome = await invoke_declaration(
+                    declaration, arguments, scope, await resolve_caller(caller), services
+                )
         except Exception as exc:
             logger.exception("内嵌工具 %s 抛出意外异常", params.name)
             return _error_result(str(exc))

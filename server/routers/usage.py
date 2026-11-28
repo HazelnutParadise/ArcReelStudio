@@ -21,12 +21,14 @@ from lib.custom_provider import is_custom_provider, parse_provider_id
 from lib.db import async_session_factory
 from lib.db.repositories.custom_provider_repo import CustomProviderRepository
 from lib.db.repositories.usage_repo import (
+    WORKSPACE_USAGE_PREFIX,
     UsageCursor,
     UsageCursorError,
     UsageFilters,
     UsageRepository,
     UsageSessionCursor,
     as_utc,
+    workspace_usage_key,
 )
 from lib.i18n import _, translate_or
 from lib.infra.api_errors import NotFoundError, UnprocessableError
@@ -187,6 +189,8 @@ async def list_usage_records(
                 until=_utc_instant(until),
                 agent=_view_filter(view),
                 visible_projects=await visible_project_filter(current_user),
+                own_workspace_key=workspace_usage_key(current_user.id),
+                hide_foreign_workspace=True,
             ),
             statuses=_multi(status),
             segment_ids=_multi(segment_id),
@@ -195,6 +199,13 @@ async def list_usage_records(
         )
     page["items"] = await asyncio.to_thread(_present_records, page["items"], _t)
     return UsageRecordPage.model_validate(page)
+
+
+def _record_visible(project_name: str, visible: frozenset[str] | None, account_id: str) -> bool:
+    """逐条记录的可见性：工作台用量只给所属账号（管理员也看不到别人的），其余按项目权限。"""
+    if project_name.startswith(WORKSPACE_USAGE_PREFIX):
+        return project_name == workspace_usage_key(account_id)
+    return visible is None or project_name in visible
 
 
 def _with_segment_refs(items: list[dict[str, Any]], translate: Callable[..., str] = _) -> list[dict[str, Any]]:
@@ -235,8 +246,8 @@ async def get_usage_record(record_id: int, current_user: CurrentUser, _t: Transl
     visible = await visible_project_filter(current_user)
     async with async_session_factory() as session:
         record = await UsageRepository(session).get_record(record_id)
-        # 看不到所属项目的记录与不存在同形（Spec #43）
-        if record is None or (visible is not None and record.get("project_name") not in visible):
+        # 看不到所属项目的记录与不存在同形（Spec #43）；工作台用量只有所属账号看得到逐条记录
+        if record is None or not _record_visible(str(record.get("project_name") or ""), visible, current_user.id):
             raise NotFoundError("usage_record_not_found")
         in_settings = await _provider_in_settings(session, record.get("provider") or "")
     [record] = await asyncio.to_thread(_present_records, [record], _t)
@@ -347,6 +358,8 @@ async def list_usage_sessions(
                 since=_utc_instant(since),
                 until=_utc_instant(until),
                 visible_projects=await visible_project_filter(current_user),
+                own_workspace_key=workspace_usage_key(current_user.id),
+                hide_foreign_workspace=True,
             ),
             limit=limit,
             cursor=decoded,
@@ -361,7 +374,12 @@ async def get_usage_session(session_id: str, current_user: CurrentUser) -> Usage
     """一个 Agent 会话的明细：按时间每条记录一行，不套列表的筛选。看不到所属项目的会话与不存在同形。"""
     visible = await visible_project_filter(current_user)
     async with async_session_factory() as session:
-        items = await UsageRepository(session).list_agent_session_records(session_id, visible_projects=visible)
+        items = await UsageRepository(session).list_agent_session_records(
+            session_id,
+            visible_projects=visible,
+            own_workspace_key=workspace_usage_key(current_user.id),
+            hide_foreign_workspace=True,
+        )
     if not items:
         raise NotFoundError("usage_session_not_found")
     return UsageAgentSessionDetail(session_id=session_id, items=[UsageAgentSessionRecord(**item) for item in items])
@@ -533,6 +551,8 @@ async def get_usage_summary(
         since=since_utc,
         until=until_utc,
         visible_projects=(visible := await visible_project_filter(current_user)),
+        # 合计口径：成员看得到自己的工作台用量；管理员的合计包含所有人的工作台用量（只是数字，不含 prompt 与会话 id）
+        own_workspace_key=(own_workspace := workspace_usage_key(current_user.id)),
     )
 
     async with async_session_factory() as session:
@@ -544,7 +564,13 @@ async def get_usage_summary(
     # 用户自填的名字原样保留，与 /providers 目录同一张表。
     localized = UsageFilterOptions(
         # 筛选候选值里的项目同样只列看得到的
-        projects=options.projects if visible is None else [name for name in options.projects if name in visible],
+        # 别人的工作台用量键带着账号 id，不列进候选值；自己的工作台用量可以筛
+        projects=[
+            name
+            for name in options.projects
+            if (name == own_workspace or not name.startswith(WORKSPACE_USAGE_PREFIX))
+            and (visible is None or name in visible or name == own_workspace)
+        ],
         providers=[
             (provider_id, translate_or(f"provider_name_{provider_id}", label, locale))
             for provider_id, label in options.providers

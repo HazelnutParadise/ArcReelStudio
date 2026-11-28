@@ -3,6 +3,7 @@ import type { ContentBlock } from "@/types";
 import { WorkDetail, WorkRow, useSessionDone, useToolLabel } from "./WorkRow";
 import { stringifyResult } from "./utils";
 import { toolStatus } from "./work-label";
+import { WorkspaceToolResult } from "./WorkspaceToolResult";
 
 // ---------------------------------------------------------------------------
 // ToolCallWithResult – 一次工具调用连同它的结果，显示为一行工序：本地化名称加一句摘要，
@@ -22,13 +23,16 @@ export function ToolCallWithResult({ block }: { block: ContentBlock }) {
   const result = stringifyResult(block.result);
 
   return (
-    <WorkRow icon={icon} name={name || t("work_tool_fallback")} summary={summary} status={status}>
-      {(input || result) && (
-        <>
-          {input && <WorkDetail label={t("tool_call_input_label")} text={input} />}
-          {result && <WorkDetail label={t("tool_call_result_label")} text={result} error={status === "error"} />}
-        </>
-      )}
-    </WorkRow>
+    <>
+      <WorkRow icon={icon} name={name || t("work_tool_fallback")} summary={summary} status={status}>
+        {(input || result) && (
+          <>
+            {input && <WorkDetail label={t("tool_call_input_label")} text={input} />}
+            {result && <WorkDetail label={t("tool_call_result_label")} text={result} error={status === "error"} />}
+          </>
+        )}
+      </WorkRow>
+      {status !== "error" && <WorkspaceToolResult name={block.name ?? ""} result={block.result} toolUseId={block.id} />}
+    </>
   );
 }

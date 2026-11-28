@@ -65,7 +65,14 @@ def _launcher(tmp_path: Path, cli: str, url: str, registry: SessionToolRegistry,
     home = tmp_path / "grok-home"
     home.mkdir(exist_ok=True)
 
-    async def build_grok(project_name: str, *, resume_session_id: str | None = None, locale: str = "zh") -> GrokLaunch:
+    async def build_grok(
+        project_name: str,
+        *,
+        resume_session_id: str | None = None,
+        locale: str = "zh",
+        confirm: Any = None,
+        sender: Any = None,
+    ) -> GrokLaunch:
         config = GrokSessionConfig(
             grok_home=home,
             project_cwd=tmp_path,

@@ -92,8 +92,10 @@ async def test_entry_handlers_create_list_and_upload_a_readable_source(tmp_path:
         {
             "name": "demo",
             "title": "Demo",
+            "description": "",
             "content_mode": "narration",
             "generation_mode": "storyboard",
+            "series": None,
         }
     ]
     assert uploaded.value == {

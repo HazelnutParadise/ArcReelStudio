@@ -4,7 +4,7 @@ Assistant session APIs.
 
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
-from typing import Literal
+from typing import Annotated, Literal
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +36,51 @@ from server.agent_runtime.session_manager import (
     SessionCapacityError,
     UnrecordedMessageError,
 )
-from server.auth import CurrentUser
+from server.agent_runtime.session_scope import WORKSPACE_SCOPE
+from server.auth import CurrentUser, reject_embedded_agent
 from server.i18n import Translator, get_locale
 from server.services.project_access import set_agent_driver
 
-router = APIRouter()
+
+async def _require_workspace_session_owner(request: Request, current_user: CurrentUser) -> None:
+    """工作台会话只属于建立它的账号：别人对它的一切操作（读取、订阅、发言、改写、排队消息、中断、删除、回答）
+    都与会话不存在同形，回 404，不暴露它的存在。挂在整个 router 上，项目前缀下不做事（项目会话按项目权限）。
+
+    发送接口的会话 id 在请求体里，由 :func:`send_message` 自己检查。
+    """
+    if request.path_params.get("project_name") is not None:
+        return
+    session_id = request.path_params.get("session_id")
+    if session_id is None:
+        return
+    await _ensure_workspace_owner(get_assistant_service(), session_id, current_user.id)
+
+
+async def _ensure_workspace_owner(service: AssistantService, session_id: str, account_id: str) -> None:
+    meta = await service.get_session(session_id)
+    if meta is None or meta.project_name != WORKSPACE_SCOPE or meta.owner_account_id != account_id:
+        raise NotFoundError("session_not_found", session_id=session_id)
+
+
+router = APIRouter(dependencies=[Depends(_require_workspace_session_owner)])
+
+
+def _session_scope(request: Request) -> str:
+    """会话的作用域：挂在项目前缀下时是路径里的项目名，挂在工作台前缀下时是工作台作用域。
+
+    同一组端点挂两处（``server/app.py``）：``/projects/{project_name}/assistant`` 与 ``/workspace/assistant``。
+    会话只在自己的作用域下可见，项目会话不能经工作台前缀访问，反之亦然。
+    """
+    return request.path_params.get("project_name", WORKSPACE_SCOPE)
+
+
+SessionScope = Annotated[str, Depends(_session_scope)]
+
+
+def project_path_param(project_name: str) -> None:
+    """项目前缀的路径参数声明：挂在项目前缀上，让 OpenAPI 与参数校验认得 ``project_name``。"""
+    del project_name
+
 
 assistant_service = AssistantService(project_root=PROJECT_ROOT)
 
@@ -96,7 +136,7 @@ async def _validate_session_ownership(
 
 
 async def _assistant_service_for_stream(
-    project_name: str,
+    project_name: SessionScope,
     session_id: str,
     _t: Translator,
 ) -> tuple[AssistantService, SessionMeta]:
@@ -159,7 +199,7 @@ class AnswerQuestionRequest(BaseModel):
 
 @router.post("/sessions/send")
 async def send_message(
-    project_name: str,
+    project_name: SessionScope,
     req: SendRequest,
     request: Request,
     current_user: CurrentUser,
@@ -167,6 +207,9 @@ async def send_message(
 ):
     # 驱动 Agent 要求项目 edit（路由的项目权限依赖已查过）；开始新会话时 Agent 以这位成员的身份工作
     set_agent_driver(current_user.id)
+    if project_name == WORKSPACE_SCOPE and req.session_id:
+        # 工作台会话只有所属账号能发言；别人当作会话不存在
+        await _ensure_workspace_owner(get_assistant_service(), req.session_id, current_user.id)
     try:
         service = get_assistant_service()
         return await service.send_or_create(
@@ -210,7 +253,7 @@ async def send_message(
 
 @router.post("/sessions/{session_id}/rewrite")
 async def rewrite_message(
-    project_name: str,
+    project_name: SessionScope,
     session_id: str,
     req: RewriteRequest,
     request: Request,
@@ -277,7 +320,8 @@ async def rewrite_message(
 
 @router.get("/sessions")
 async def list_sessions(
-    project_name: str,
+    project_name: SessionScope,
+    current_user: CurrentUser,
     _t: Translator,
     status: Literal["idle", "running", "completed", "error", "interrupted"] | None = None,
     limit: int = Query(default=50, ge=1, le=200),
@@ -285,7 +329,12 @@ async def list_sessions(
 ):
     try:
         sessions = await get_assistant_service().list_sessions(
-            project_name=project_name, status=status, limit=limit, offset=offset
+            project_name=project_name,
+            status=status,
+            limit=limit,
+            offset=offset,
+            # 工作台会话只列出自己的
+            owner_account_id=current_user.id if project_name == WORKSPACE_SCOPE else None,
         )
         return {"sessions": [s.model_dump() for s in sessions]}
     except HTTPException:
@@ -296,7 +345,7 @@ async def list_sessions(
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(project_name: str, session_id: str, _t: Translator):
+async def get_session(project_name: SessionScope, session_id: str, _t: Translator):
     try:
         service = get_assistant_service()
         session = await _validate_session_ownership(service, session_id, project_name, _t)
@@ -309,7 +358,7 @@ async def get_session(project_name: str, session_id: str, _t: Translator):
 
 
 @router.delete("/sessions/{session_id}")
-async def delete_session(project_name: str, session_id: str, _t: Translator):
+async def delete_session(project_name: SessionScope, session_id: str, _t: Translator):
     try:
         service = get_assistant_service()
         await _validate_session_ownership(service, session_id, project_name, _t)
@@ -325,7 +374,7 @@ async def delete_session(project_name: str, session_id: str, _t: Translator):
 
 
 @router.get("/sessions/{session_id}/messages")
-async def list_messages(project_name: str, session_id: str, _t: Translator):
+async def list_messages(project_name: SessionScope, session_id: str, _t: Translator):
     raise HTTPException(
         status_code=410,
         detail=_t("interface_offline"),
@@ -333,7 +382,7 @@ async def list_messages(project_name: str, session_id: str, _t: Translator):
 
 
 @router.get("/sessions/{session_id}/snapshot")
-async def get_snapshot(project_name: str, session_id: str, _t: Translator):
+async def get_snapshot(project_name: SessionScope, session_id: str, _t: Translator):
     raise HTTPException(
         status_code=410,
         detail=_t("interface_offline"),
@@ -342,7 +391,7 @@ async def get_snapshot(project_name: str, session_id: str, _t: Translator):
 
 @router.get("/sessions/{session_id}/entries")
 async def list_entries(
-    project_name: str,
+    project_name: SessionScope,
     session_id: str,
     _t: Translator,
     after: int = Query(default=-1, ge=-1),
@@ -363,7 +412,7 @@ async def list_entries(
 
 @router.get("/sessions/{session_id}/entries/stream", response_class=EventSourceResponse)
 async def stream_entries(
-    project_name: str,
+    project_name: SessionScope,
     session_id: str,
     request: Request,
     _t: Translator,
@@ -405,7 +454,7 @@ async def stream_entries(
 
 
 @router.post("/sessions/{session_id}/interrupt")
-async def interrupt_session(project_name: str, session_id: str, _t: Translator):
+async def interrupt_session(project_name: SessionScope, session_id: str, _t: Translator):
     try:
         service = get_assistant_service()
         meta = await _validate_session_ownership(service, session_id, project_name, _t)
@@ -468,7 +517,7 @@ async def _withdraw_queued_message(
 
 
 @router.post("/sessions/{session_id}/queued-messages/{message_id}/edit")
-async def edit_queued_message(project_name: str, session_id: str, message_id: str, _t: Translator):
+async def edit_queued_message(project_name: SessionScope, session_id: str, message_id: str, _t: Translator):
     """把一条排队消息退回输入框：撤回成功时响应带回它的内容（``message``）。
 
     ``outcome`` 为 ``withdrawn`` 时消息已移出排队；为 ``accepted`` 时 Agent 已接收它，消息照常进入对话。
@@ -477,14 +526,22 @@ async def edit_queued_message(project_name: str, session_id: str, message_id: st
 
 
 @router.delete("/sessions/{session_id}/queued-messages/{message_id}")
-async def delete_queued_message(project_name: str, session_id: str, message_id: str, _t: Translator):
+async def delete_queued_message(project_name: SessionScope, session_id: str, message_id: str, _t: Translator):
     """删除一条排队消息：撤回成功即丢弃。响应形状同编辑端点，``message`` 恒为 null。"""
     return await _withdraw_queued_message(project_name, session_id, message_id, "delete", _t)
 
 
 @router.post("/sessions/{session_id}/queued-messages/{message_id}/resend")
-async def resend_queued_message(project_name: str, session_id: str, message_id: str, request: Request, _t: Translator):
+async def resend_queued_message(
+    project_name: SessionScope,
+    session_id: str,
+    message_id: str,
+    request: Request,
+    current_user: CurrentUser,
+    _t: Translator,
+):
     """把一条「未发送」消息重新交给 Agent，会话已中断时先重建连接。响应带回这条排队消息（``queued_message``）。"""
+    set_agent_driver(current_user.id)
     return await _act_on_queued_message(
         project_name,
         session_id,
@@ -494,11 +551,14 @@ async def resend_queued_message(project_name: str, session_id: str, message_id: 
 
 
 @router.post("/sessions/{session_id}/queued-messages/{message_id}/send-now")
-async def send_queued_message_now(project_name: str, session_id: str, message_id: str, _t: Translator):
+async def send_queued_message_now(
+    project_name: SessionScope, session_id: str, message_id: str, current_user: CurrentUser, _t: Translator
+):
     """立即发送一条排队消息：Agent 打断当前轮先处理它。
 
     ``outcome`` 为 ``sent`` 时已重新送入，消息仍留在托盘里直到被接纳；为 ``accepted`` 时 Agent 已接收它，不再重发。
     """
+    set_agent_driver(current_user.id)
     return await _act_on_queued_message(
         project_name,
         session_id,
@@ -507,9 +567,10 @@ async def send_queued_message_now(project_name: str, session_id: str, message_id
     )
 
 
-@router.post("/sessions/{session_id}/questions/{question_id}/answer")
+# 回答只属于用户本人：内嵌 Agent 的令牌不能代替用户回答提问或确认危险操作
+@router.post("/sessions/{session_id}/questions/{question_id}/answer", dependencies=[Depends(reject_embedded_agent)])
 async def answer_question(
-    project_name: str,
+    project_name: SessionScope,
     session_id: str,
     question_id: str,
     req: AnswerQuestionRequest,
@@ -540,7 +601,7 @@ async def answer_question(
 
 
 @router.get("/sessions/{session_id}/stream")
-async def stream_events(project_name: str, session_id: str, _t: Translator):
+async def stream_events(project_name: SessionScope, session_id: str, _t: Translator):
     raise HTTPException(
         status_code=410,
         detail=_t("interface_offline"),
@@ -548,7 +609,7 @@ async def stream_events(project_name: str, session_id: str, _t: Translator):
 
 
 @router.get("/skills")
-async def list_skills(project_name: str, _t: Translator):
+async def list_skills(project_name: SessionScope, _t: Translator):
     try:
         skills = get_assistant_service().list_available_skills(project_name=project_name)
         return {"skills": skills}

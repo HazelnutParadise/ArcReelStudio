@@ -22,6 +22,7 @@ def _dict_to_session(d: dict) -> SessionMeta:
         superseded_by=d.get("superseded_by"),
         fork_parent_session_id=d.get("fork_parent_session_id"),
         fork_anchor_uuid=d.get("fork_anchor_uuid"),
+        owner_account_id=d.get("owner_account_id"),
         created_at=d["created_at"],
         updated_at=d["updated_at"],
     )
@@ -41,6 +42,7 @@ class SessionMetaStore:
         fork_parent_session_id: str | None = None,
         fork_anchor_uuid: str | None = None,
         engine: str = "claude",
+        owner_account_id: str | None = None,
     ) -> SessionMeta:
 
         async with self._session_factory() as session:
@@ -51,6 +53,7 @@ class SessionMetaStore:
                 fork_parent_session_id=fork_parent_session_id,
                 fork_anchor_uuid=fork_anchor_uuid,
                 engine=engine,
+                owner_account_id=owner_account_id,
             )
         return _dict_to_session(d)
 
@@ -69,6 +72,7 @@ class SessionMetaStore:
         status: SessionStatus | None = None,
         limit: int = 50,
         offset: int = 0,
+        owner_account_id: str | None = None,
     ) -> list[SessionMeta]:
 
         async with self._session_factory() as session:
@@ -78,6 +82,7 @@ class SessionMetaStore:
                 status=status,
                 limit=limit,
                 offset=offset,
+                owner_account_id=owner_account_id,
             )
         return [_dict_to_session(d) for d in result]
 

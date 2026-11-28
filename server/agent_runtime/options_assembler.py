@@ -38,7 +38,9 @@ from lib.prompts.prompt_templates.builtin import builtin_templates
 from server.agent_runtime.agent_access_policy import AgentAccessPolicy
 from server.agent_runtime.arcreel_mcp import build_arcreel_mcp_server
 from server.agent_runtime.models import AgentConnectionMissing
+from server.agent_runtime.session_scope import is_workspace_scope
 from server.auth import EMBEDDED_AGENT_SUB, create_token, is_auth_enabled
+from server.tool_runtime import Confirmer
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +55,11 @@ _EMBEDDED_AGENT_TOKEN_EXPIRY_SECONDS = 15 * 60
 # 原样回显，Read 读图的 tool_result 也走同一条 stdout。按自身负载定额——5 张 ×
 # 1.5 MB 源 × 4/3 base64 ≈ 10 MB，取 32 MiB 留余量。官方无推荐值。
 CLI_STDOUT_MAX_BUFFER_BYTES = 32 * 1024 * 1024
+#: 工作台会话可用的内置工具：只读写自己的工作台目录与用户记忆（文件围栏照常生效），以及向用户提问。
+#: 没有 Bash、子智能体与技能：工作台会话不碰任何项目内容。
+WORKSPACE_BUILTIN_TOOLS: tuple[str, ...] = ("Read", "Write", "Edit", "Glob", "Grep", "AskUserQuestion")
+#: 工作台 Agent 的职责与边界说明，位于 agent_runtime_profile 下（不随项目物化）
+WORKSPACE_INSTRUCTIONS_RELPATH = Path("workspace") / "AGENT.md"
 
 
 class AgentEnv(dict[str, str]):
@@ -154,6 +161,7 @@ class OptionsAssembler:
         provider_env_loader: Callable[[], Awaitable[dict[str, str]]] | None = None,
         session_factory_provider: Callable[[], Any] | None = None,
         user_id_provider: Callable[[], str] | None = None,
+        agent_profile_root: Path | None = None,
     ) -> None:
         self.data_root = Path(data_root)
         self.layout = DataRootLayout(self.data_root)
@@ -165,6 +173,7 @@ class OptionsAssembler:
         self._provider_env_loader = provider_env_loader
         self._session_factory_provider = session_factory_provider or (lambda: None)
         self._user_id_provider = user_id_provider or (lambda: DEFAULT_USER_ID)
+        self._agent_profile_root = agent_profile_root
         # session store 单例缓存：每个 assembler 一份，避免每次 build 都新建 store。
         self._cached_session_store: DbSessionStore | None = None
         self._session_store_resolved = False
@@ -187,6 +196,14 @@ class OptionsAssembler:
         """
         lang = LOCALE_LANGUAGE_MAP.get(locale, LOCALE_LANGUAGE_MAP[DEFAULT_LOCALE])
         parts = [builtin_templates.render("text/agent_language_rule", lang=lang)]
+
+        if is_workspace_scope(project_name):
+            # 工作台会话没有项目：职责与边界说明代替项目上下文（cwd 里没有物化的 CLAUDE.md），不带系列设定
+            parts.append(await self._read_workspace_instructions())
+            user_memory = await self._build_user_memory_section(workspace=True)
+            if user_memory:
+                parts.append(user_memory)
+            return "\n\n".join(parts)
 
         project_context = await asyncio.to_thread(self._build_project_context, project_name)
         if project_context:
@@ -232,7 +249,16 @@ class OptionsAssembler:
             parts += ["", "### 剧情设定", "", plot]
         return "\n".join(parts)
 
-    async def _build_user_memory_section(self) -> str:
+    async def _read_workspace_instructions(self) -> str:
+        """读工作台 Agent 的说明文件；读不到属于部署错误，抛出让会话启动失败，不以缺了边界说明的提示开会话。"""
+        root = self._agent_profile_root
+        if root is None:
+            from lib.agent.agent_profile import agent_profile_dir
+
+            root = agent_profile_dir()
+        return (await asyncio.to_thread((root / WORKSPACE_INSTRUCTIONS_RELPATH).read_text, encoding="utf-8")).strip()
+
+    async def _build_user_memory_section(self, *, workspace: bool = False) -> str:
         """用户记忆段：目录位置、两级分流规则、读写方式，外加截断后的索引。
 
         原生 auto memory 只知道项目记忆一个目录，用户记忆的存在与两级分流规则是
@@ -252,13 +278,19 @@ class OptionsAssembler:
         memory_dir = self.layout.user_memory_dir(user_id)
         index = truncate_memory_index(await self._read_user_memory_index(memory_dir))
 
+        own_memory = "工作台记忆（auto memory，随你的工作台）" if workspace else "项目记忆（auto memory，随本项目）"
+        tiering = (
+            "- **分级**：对用户所有项目都成立的偏好写入用户记忆；只关于工作台里的构想与整理的留在工作台记忆"
+            if workspace
+            else "- **分级**：对用户所有项目都成立的偏好写入用户记忆；只对本项目成立的留在项目记忆；拿不准留项目记忆"
+        )
         lines = [
             "## 用户记忆",
             "",
-            "除项目记忆（auto memory，随本项目）外，你还有一份**用户记忆**：属于当前用户本人，"
+            f"除{own_memory}外，你还有一份**用户记忆**：属于当前用户本人，"
             f"对 ta 的所有项目生效，目录 `{memory_dir.as_posix()}`。文件结构与维护方式同项目记忆。",
             "",
-            "- **分级**：对用户所有项目都成立的偏好写入用户记忆；只对本项目成立的留在项目记忆；拿不准留项目记忆",
+            tiering,
             "- **读写**：用 Read / Write / Edit / Glob / Grep 直接读写该目录下的文件；Bash 读写不了该目录",
         ]
         if index:
@@ -367,6 +399,8 @@ class OptionsAssembler:
         *,
         resume_thread_id: str | None = None,
         locale: str = DEFAULT_LOCALE,
+        confirm: Confirmer | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> Any:
         """Codex 引擎会话的启动参数（:class:`server.agent_runtime.codex_engine.CodexLaunch`）：与 :meth:`build` 共用
         访问规则、系统提示附加段、项目目录与用户。"""
@@ -391,6 +425,8 @@ class OptionsAssembler:
             connection=connection,
             developer_instructions=await self._build_append_prompt(project_name, locale),
             resume_thread_id=resume_thread_id,
+            confirm=confirm,
+            sender=sender,
         )
 
     async def build_grok(
@@ -399,6 +435,8 @@ class OptionsAssembler:
         *,
         resume_session_id: str | None = None,
         locale: str = DEFAULT_LOCALE,
+        confirm: Confirmer | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> Any:
         """Grok 引擎会话的启动参数（:class:`server.agent_runtime.grok_engine.GrokLaunch`）：与 :meth:`build` 共用访问规则、
         系统提示附加段（交给 Grok 的 ``--rules``）、项目目录与用户。"""
@@ -423,6 +461,8 @@ class OptionsAssembler:
             connection=connection,
             rules=await self._build_append_prompt(project_name, locale),
             resume_session_id=resume_session_id,
+            confirm=confirm,
+            sender=sender,
         )
 
     async def build(
@@ -433,6 +473,8 @@ class OptionsAssembler:
         locale: str = DEFAULT_LOCALE,
         stderr: Callable[[str], None] | None = None,
         session_id: str | None = None,
+        confirm: Confirmer | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> Any:
         """Build ClaudeAgentOptions for a session.
 
@@ -525,18 +567,28 @@ class OptionsAssembler:
             # 两者都会扫盘/建目录（sandbox 敏感路径解析、MCP 服务的 ProjectManager），合并一次卸到线程。
             sandbox = policy.build_sandbox_settings(project_cwd)
             # 内置 ArcReel in-process MCP server — handler 跑在主进程，绕过 sandbox。
-            server = build_arcreel_mcp_server(project_name=project_name, data_root=self.data_root, user_id=user_id)
+            server = build_arcreel_mcp_server(
+                project_name=project_name, data_root=self.data_root, user_id=user_id, confirm=confirm, sender=sender
+            )
             return sandbox, server
 
         sandbox_typed, arcreel_server = await asyncio.to_thread(_build_sandbox_and_mcp_server)
 
         # Windows 回退：sandbox 关闭时 Bash 系列被剥离出 allowed_tools，
         # 让 _can_use_tool 接管 prefix 白名单匹配。
-        allowed_tools = policy.filter_allowed_tools(self._allowed_tools)
+        workspace = is_workspace_scope(project_name)
+        builtin_tools = (
+            [tool for tool in self._allowed_tools if tool in WORKSPACE_BUILTIN_TOOLS]
+            if workspace
+            else self._allowed_tools
+        )
+        allowed_tools = policy.filter_allowed_tools(builtin_tools)
         # 通配符让后续新增 tool 不必同步改 allowed_tools。
         allowed_tools.append("mcp__arcreel__*")
 
         return ClaudeAgentOptions(
+            # 工作台会话只开放上面几种内置工具（没有 Bash、子智能体、技能）；项目会话沿用 CLI 的默认工具集
+            tools=list(WORKSPACE_BUILTIN_TOOLS) if workspace else None,
             cwd=str(project_cwd),
             setting_sources=self._setting_sources,
             # 项目记忆：把原生 auto memory 的目录从「按 git 仓库根派生」重定向到项目目录内，

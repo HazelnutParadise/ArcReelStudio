@@ -1,6 +1,18 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Bot, ChevronDown, FileArchive, Layers, Library, Loader2, Plus, Search, Settings, Trash2 } from "lucide-react";
+import {
+  Bot,
+  ChevronDown,
+  FileArchive,
+  Layers,
+  Library,
+  Loader2,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "cn";
 import { ROUTE_APP_ASSETS, ROUTE_APP_SERIES, ROUTE_APP_SETTINGS, settingsSectionPath } from "@/app-routes";
@@ -26,10 +38,20 @@ interface LobbyHeaderProps {
   onImport: () => void;
   importing: boolean;
   onOpenDeleted: () => void;
+  /** 打开工作台 Agent（项目之外的 Agent 对话）。 */
+  onOpenWorkspaceAgent: () => void;
 }
 
-/** 大厅顶栏：品牌与搜索靠左；资产库、外部 Agent 接入、已删除项目、「新建项目」分体按钮与设置靠右。 */
-export function LobbyHeader({ query, onQueryChange, onCreate, onImport, importing, onOpenDeleted }: LobbyHeaderProps) {
+/** 大厅顶栏：品牌与搜索靠左；资产库、外部 Agent 接入、已删除项目、工作台 Agent、「新建项目」分体按钮与设置靠右。 */
+export function LobbyHeader({
+  query,
+  onQueryChange,
+  onCreate,
+  onImport,
+  importing,
+  onOpenDeleted,
+  onOpenWorkspaceAgent,
+}: LobbyHeaderProps) {
   const { t } = useTranslation(["dashboard", "common", "assets"]);
   const configComplete = useConfigStatusStore((s) => s.isComplete);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -79,6 +101,10 @@ export function LobbyHeader({ query, onQueryChange, onCreate, onImport, importin
             <TooltipContent>{t("dashboard:lobby_deleted_projects")}</TooltipContent>
           </Tooltip>
           <span aria-hidden className="mx-1 hidden h-5 w-px bg-border @2xl/topbar:block" />
+          <Button variant="outline" onClick={onOpenWorkspaceAgent}>
+            <Sparkles aria-hidden data-icon="inline-start" />
+            <span className="sr-only @xl/topbar:not-sr-only">{t("dashboard:workspace_agent_title")}</span>
+          </Button>
           <ButtonGroup>
             <Button onClick={onCreate} data-onboarding={ONBOARDING_ANCHORS.lobbyCreateProject}>
               <Plus aria-hidden data-icon="inline-start" />

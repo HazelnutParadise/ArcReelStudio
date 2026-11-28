@@ -228,6 +228,7 @@ MESSAGES = {
     "series_name_conflict": "已经有一个叫「{name}」的系列",
     "series_project_not_found": "项目「{name}」不存在",
     "series_asset_not_found": "资产库里没有这条资产",
+    "project_card_field_invalid": "{field} 不能超过 {max_length} 个字符",
     "stock_unknown_source": "没有这个素材来源：{source}",
     "stock_kind_unsupported": "{source} 不提供这种素材",
     "stock_key_missing": "还没有设置 {source} 的密钥。请先在素材库里填入密钥",

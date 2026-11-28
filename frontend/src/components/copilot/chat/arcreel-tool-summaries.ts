@@ -80,4 +80,13 @@ export const ARCREEL_TOOL_SUMMARIES: Record<string, Summarize> = {
   delete_project_file: (i, f) => f.path(i.path),
   list_trash_records: () => "",
   restore_trash_record: () => "",
+  update_project_card: (i, f) => f.join(f.text(i.project_name), f.quote(i.title)),
+  delete_project: (i, f) => f.text(i.project_name),
+  list_series: () => "",
+  get_series: () => "",
+  create_series: (i, f) => f.quote(i.name),
+  update_series: (i, f) => f.quote(i.name),
+  delete_series: () => "",
+  add_project_to_series: (i, f) => f.text(i.project_name),
+  remove_project_from_series: (i, f) => f.text(i.project_name),
 };

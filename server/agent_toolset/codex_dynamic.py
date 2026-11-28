@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,7 +20,7 @@ from server.agent_toolset.declaration import (
     tool_description,
 )
 from server.agent_toolset.envelope import encode_outcome
-from server.tool_runtime import CallerContext, ProjectScope, Services
+from server.tool_runtime import CallerContext, CallerProvider, ProjectScope, Services, resolve_caller
 
 logger = logging.getLogger(__name__)
 
@@ -31,8 +31,8 @@ class CodexDynamicTools:
 
     specs: list[dict[str, Any]]
     _declared: Mapping[str, AgentToolDeclaration]
-    _scope: ProjectScope
-    _caller: CallerContext
+    _scope: ProjectScope | None
+    _caller: CallerContext | CallerProvider
     _services: Services
 
     @property
@@ -46,9 +46,14 @@ class CodexDynamicTools:
         args = arguments if isinstance(arguments, dict) else {}
         try:
             if isinstance(declaration, UnscopedToolDeclaration):
-                outcome = await invoke_unscoped_declaration(declaration, args, self._caller, self._services)
+                outcome = await invoke_unscoped_declaration(
+                    declaration, args, await resolve_caller(self._caller), self._services
+                )
             else:
-                outcome = await invoke_declaration(declaration, args, self._scope, self._caller, self._services)
+                assert self._scope is not None  # 构造时已拒绝没有会话项目时的项目工具
+                outcome = await invoke_declaration(
+                    declaration, args, self._scope, await resolve_caller(self._caller), self._services
+                )
         except Exception as exc:
             logger.exception("Codex dynamic tool %s 抛出意外异常", tool)
             return _error(str(exc))
@@ -62,12 +67,15 @@ class CodexDynamicTools:
 
 
 def codex_dynamic_tools(
-    declarations: Iterable[AgentToolDeclaration],
+    declarations: Sequence[AgentToolDeclaration],
     *,
-    scope: ProjectScope,
-    caller: CallerContext,
+    scope: ProjectScope | None,
+    caller: CallerContext | CallerProvider,
     services: Services,
 ) -> CodexDynamicTools:
+    """工作台会话没有会话项目（``scope`` 为 None），只能给无 scope 声明。"""
+    if scope is None and not all(isinstance(declaration, UnscopedToolDeclaration) for declaration in declarations):
+        raise ValueError("没有会话项目时只能暴露不作用于既有项目的工具")
     declared = {declaration.name: declaration for declaration in declarations}
     specs = [
         {

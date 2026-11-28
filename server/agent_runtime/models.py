@@ -4,11 +4,23 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
+
+from server.agent_runtime.session_scope import SessionKind, session_kind
 
 
 class AgentConnectionMissing(RuntimeError):
     """当前 Agent 引擎没有能用的连线（API Key 或订阅），会话不启动任何进程。"""
+
+
+#: 危险操作确认问题的答复：``{CONFIRMATION_ANSWER_KEY: CONFIRMATION_APPROVE}`` 为用户确认，其余一律按取消处理。
+#: 前端确认卡片按这两个值回答（``frontend/src/components/copilot/ConfirmationCard.tsx``）。
+CONFIRMATION_ANSWER_KEY = "confirmation"
+CONFIRMATION_APPROVE = "approve"
+CONFIRMATION_CANCEL = "cancel"
+#: 等用户确认的上限（秒）。引擎一旦放弃这次工具调用，之后的「确认」就不能再执行，所以上限要短于各引擎的
+#: 工具调用时限；Codex 的 MCP 工具调用缺省 60 秒，取它之下。到点按取消处理，确认卡片随之撤下。
+CONFIRMATION_TIMEOUT_SECONDS = 50.0
 
 
 SessionStatus = Literal["idle", "running", "completed", "error", "interrupted", "closed"]
@@ -61,6 +73,8 @@ class QueuedMessage:
     content: str | list[dict[str, Any]] = ""
     """送入 CLI 的消息内容。「未发送」消息重发、立即发送或被 CLI 丢弃后重排时，原样再送一次。"""
     client_key: str | None = None
+    #: 发送这条消息的账号；它被接纳、开始一轮时成为这一轮的发送者（工作台工具按他的权限执行）
+    sender_id: str | None = None
     state: QueuedMessageState = "queued"
     withdrawal: WithdrawalIntent | Literal["send_now"] | None = None
     """用户要求撤回时的意图，``send_now`` 是立即发送：撤回后以 ``now`` 优先级重新送入。CLI 答复撤回失败后
@@ -107,5 +121,13 @@ class SessionMeta(BaseModel):
     """非空表示本会话由分叉产生，值为被分叉会话的 sdk_session_id。"""
     fork_anchor_uuid: str | None = None
     """分叉锚点在 transcript 域的 entry uuid，与 fork_parent_session_id 同时写入。"""
+    owner_account_id: str | None = None
+    """工作台会话所属的账号；项目会话为 None。"""
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def kind(self) -> SessionKind:
+        """``workspace`` 为不绑定项目的工作台会话（``project_name`` 为空串），其余为项目会话。"""
+        return session_kind(self.project_name)

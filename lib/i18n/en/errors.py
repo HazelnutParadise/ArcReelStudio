@@ -235,6 +235,7 @@ MESSAGES = {
     "series_name_conflict": 'A series named "{name}" already exists',
     "series_project_not_found": 'Project "{name}" does not exist',
     "series_asset_not_found": "This asset is not in the asset library",
+    "project_card_field_invalid": "{field} must be at most {max_length} characters",
     "stock_unknown_source": "There is no stock source named {source}",
     "stock_kind_unsupported": "{source} does not provide this kind of media",
     "stock_key_missing": "No key is set for {source}. Add the key in the stock library first",

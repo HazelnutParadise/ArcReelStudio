@@ -13,6 +13,8 @@ import {
   useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { useAssistantStore } from "@/stores/assistant-store";
+import { isWorkspaceScope } from "@/utils/assistant-scope";
+import { useAssistantScope } from "../assistant-scope-context";
 import { AgentFailureCard } from "./AgentFailureCard";
 import { ArrivedFailuresContext } from "./arrived-failures";
 import { buildDisplayItems } from "./display-items";
@@ -73,6 +75,8 @@ function MessageFlowBody({ ref, onSubmitEdit, onRetryStartup }: MessageFlowProps
 
   const items = useMemo(() => buildDisplayItems(turns, draftTurn), [turns, draftTurn]);
   const arrived = useMemo(() => arrivedFailures(entries, historySeq), [entries, historySeq]);
+  // 工作台会话不开放技能，空状态不提示「/」
+  const workspace = isWorkspaceScope(useAssistantScope());
 
   if (items.length === 0 && !startupFailure) {
     // 加载期间留白，不闪一下空状态
@@ -84,7 +88,7 @@ function MessageFlowBody({ ref, onSubmitEdit, onRetryStartup }: MessageFlowProps
             <Bot aria-hidden />
           </EmptyMedia>
           <EmptyTitle>{t("start_chat_hint")}</EmptyTitle>
-          <EmptyDescription>{t("quick_skill_hint")}</EmptyDescription>
+          {!workspace && <EmptyDescription>{t("quick_skill_hint")}</EmptyDescription>}
         </EmptyHeader>
       </Empty>
     );

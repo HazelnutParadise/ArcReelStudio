@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
 from pathlib import Path
@@ -24,6 +25,8 @@ from lib.db.repositories.project_records import (
 )
 from lib.infra.async_thread import EventLoopBridge, run_noninterruptible_async, run_sync_transaction
 from lib.material.formal_objects import retiring_project_references
+from lib.project import deleted_projects
+from lib.project.project_manager import ProjectManager
 from lib.project.task_project_claim import restore_task_project_claims, revoke_task_project_claims
 
 
@@ -47,6 +50,27 @@ async def retiring_project(session_factory: async_sessionmaker[AsyncSession], pr
             await session.rollback()
             restore_task_project_claims(running_task_ids)
             raise
+
+
+async def delete_project_to_deleted(
+    manager: ProjectManager, session_factory: async_sessionmaker[AsyncSession], project_name: str
+) -> str:
+    """把项目整体移入「已删除项目」，返回墓碑名（即已删除项目的 ID，保留期内按它恢复）。
+
+    项目删除端点与工作台 Agent 的删除项目工具共用。收尾记录与移走目录在同一个事务里：移走或提交失败时记录回滚，
+    目录移回原处。排队任务不会在移走的目录上开跑，执行中的任务照常跑完但放弃落盘。项目不存在时抛
+    ``FileNotFoundError``，项目名不合法时抛 ``ValueError``。
+    """
+    project_dir = await asyncio.to_thread(manager.get_project_path, project_name)
+    tombstone: str | None = None
+    try:
+        async with retiring_project(session_factory, project_dir) as tombstone:
+            await run_sync_transaction(deleted_projects.move_in, manager.layout, project_dir, tombstone)
+    except BaseException:
+        if tombstone is not None:
+            await run_sync_transaction(deleted_projects.move_back, manager.layout, project_dir, tombstone)
+        raise
+    return tombstone
 
 
 async def restore_retired_project(
@@ -107,4 +131,10 @@ def retire_project_on(bridge: EventLoopBridge, session_factory: async_sessionmak
     return _retire
 
 
-__all__ = ["RetireProject", "restore_retired_project", "retire_project_on", "retiring_project"]
+__all__ = [
+    "RetireProject",
+    "delete_project_to_deleted",
+    "restore_retired_project",
+    "retire_project_on",
+    "retiring_project",
+]

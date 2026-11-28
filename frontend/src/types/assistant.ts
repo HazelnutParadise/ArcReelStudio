@@ -12,7 +12,10 @@ export type SessionStatus = "idle" | "running" | "completed" | "error" | "interr
 
 export interface SessionMeta {
   id: string; // 现在就是 sdk_session_id
+  /** 工作台会话为空串。 */
   project_name: string;
+  /** `workspace` 为不绑定项目的工作台会话；旧数据或本地合成的条目可能缺省，按 `project_name` 判断。 */
+  kind?: "project" | "workspace";
   title: string;
   status: SessionStatus;
   created_at: string;
@@ -101,8 +104,23 @@ export interface Turn {
   subtype?: string;
 }
 
+/** 危险操作的确认请求（工作台 Agent 删除项目、删除系列、把项目移出系列）。 */
+export interface PendingConfirmation {
+  action: "delete_project" | "delete_series" | "remove_project_from_series" | (string & {});
+  summary: string;
+  target: {
+    project_name?: string;
+    title?: string;
+    series_id?: number;
+    series_name?: string;
+    project_names?: string[];
+  };
+}
+
 export interface PendingQuestion {
   question_id: string;
+  /** 有值时这是危险操作的确认，按确认卡片回答（见 ConfirmationCard）。 */
+  confirmation?: PendingConfirmation;
   questions: Array<{
     header?: string;
     question: string;

@@ -125,8 +125,18 @@ from server.services.project.project_archive import (
     disabled_recommendations_on,
     provider_asset_link_archive_on,
 )
+from server.services.project.project_card import (
+    PROJECT_CARD_FIELDS,
+    ProjectCardFieldError,
+    apply_project_card_patch,
+    project_card,
+)
 from server.services.project.project_cover import resolve_project_cover
-from server.services.project.project_retirement import restore_retired_project, retire_project_on, retiring_project
+from server.services.project.project_retirement import (
+    delete_project_to_deleted,
+    restore_retired_project,
+    retire_project_on,
+)
 from server.services.project.project_settings_patch import (
     PROJECT_BACKEND_FIELDS,
     ProjectSettingsPatch,
@@ -294,6 +304,8 @@ class UpdateProjectRequest(ProjectSettingsPatch):
     """项目 PATCH：项目设置的字段（见 ``ProjectSettingsPatch``）加上标题、风格提示词、广告诉求与分集。"""
 
     title: str | None = None
+    # 名片上的简短描述（见 server/services/project/project_card.py），与标题同属名片字段
+    description: str | None = None
     style: str | None = None
     # 仅 ad 项目：创作诉求短文本；显式 null 清为空字符串
     brief: str | None = None
@@ -553,6 +565,7 @@ async def list_projects(summaries: WorkflowStateServiceDep, current_user: Curren
                             # title 缺失/为 None/类型异常时统一归一为空串,前端 i18n
                             # 兜底显示「未命名项目」,确保接口契约始终返回 str。
                             "title": raw_title if isinstance(raw_title, str) else "",
+                            "description": project_card(project)["description"],
                             "style": project.get("style", ""),
                             "style_template_id": project.get("style_template_id"),
                             "style_image": project.get("style_image"),
@@ -970,8 +983,15 @@ async def update_project(name: str, req: UpdateProjectRequest, _t: Translator):
             def _mutate(project: dict) -> None:
                 # 整段 read-modify-write 在单一 _project_lock 内完成，避免并发 PATCH / 任务回写丢更新
                 is_ad = project.get("content_mode") == "ad"
-                if req.title is not None:
-                    project["title"] = req.title
+                card_fields = {
+                    field: getattr(req, field) for field in PROJECT_CARD_FIELDS if getattr(req, field) is not None
+                }
+                try:
+                    apply_project_card_patch(project, card_fields)
+                except ProjectCardFieldError as exc:
+                    raise BadRequestError(
+                        "project_card_field_invalid", field=exc.field, max_length=exc.max_length
+                    ) from exc
                 if req.style is not None:
                     project["style"] = req.style
                 apply_project_settings_patch(project, req)
@@ -1033,18 +1053,7 @@ async def update_project(name: str, req: UpdateProjectRequest, _t: Translator):
 async def delete_project(name: str, _t: Translator):
     """删除项目：整体移入「已删除项目」，保留期内可以恢复"""
     try:
-        manager = get_project_manager()
-        project_dir = await asyncio.to_thread(manager.get_project_path, name)
-        # 收尾记录与移走目录在同一个事务里：移走或提交失败时记录回滚，目录移回原处。
-        # 排队任务不会在移走的目录上开跑，执行中的任务照常跑完但放弃落盘。
-        tombstone: str | None = None
-        try:
-            async with retiring_project(async_session_factory, project_dir) as tombstone:
-                await run_sync_transaction(deleted_projects.move_in, manager.layout, project_dir, tombstone)
-        except BaseException:
-            if tombstone is not None:
-                await run_sync_transaction(deleted_projects.move_back, manager.layout, project_dir, tombstone)
-            raise
+        tombstone = await delete_project_to_deleted(get_project_manager(), async_session_factory, name)
         # 已删除项目的 ID 即墓碑名：随响应返回，前端在提示里给「撤销」，直接按它恢复
         return {"success": True, "message": _t("project_deleted", name=name), "deleted_id": tombstone}
     except FileNotFoundError as exc:

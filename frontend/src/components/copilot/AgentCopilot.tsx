@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { History, PanelRightClose, Plus, Users } from "lucide-react";
+import { History, PanelRightClose, Plus, Sparkles, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "wouter";
 import { settingsSectionPath } from "@/app-routes";
@@ -11,9 +11,13 @@ import { useAppStore } from "@/stores/app-store";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { useProjectsStore } from "@/stores/projects-store";
 import type { ImagePayload } from "@/types";
+import { isWorkspaceScope } from "@/utils/assistant-scope";
 import { voidCall } from "@/utils/async";
 import { AgentComposer, type AgentComposerHandle } from "./AgentComposer";
 import { AgentQuestionnaire } from "./AgentQuestionnaire";
+import { AssistantScopeContext } from "./assistant-scope-context";
+import { ConfirmationCard } from "./ConfirmationCard";
+import { isConfirmation } from "./confirmation";
 import { SessionHistory } from "./SessionHistory";
 import { sessionTitle } from "./session-title";
 import { TodoProgress } from "./TodoProgress";
@@ -24,10 +28,19 @@ import { MessageFlow, type MessageFlowHandle } from "./chat/MessageFlow";
 //
 // 顶栏显示当前会话标题；「历史」开关把消息区换成会话列表，输入框仍可用。
 // 消息区下方依次是待办进度、错误条与输入框（排队消息托盘在输入框正上方）；Agent
-// 提问时问题占用输入框的位置。
+// 提问时问题占用输入框的位置；危险操作的确认（工作台 Agent）同样占用这个位置，显示为确认卡片。
+//
+// 缺省作用于当前项目；工作台 Agent 传 `scope={WORKSPACE_SCOPE}` 与 `onClose`（项目大厅里的侧栏）。
 // ---------------------------------------------------------------------------
 
-export function AgentCopilot() {
+interface AgentCopilotProps {
+  /** 会话作用域键（见 `@/utils/assistant-scope`）；缺省为当前项目。 */
+  scope?: string;
+  /** 收起面板；缺省收起项目工作台的 Agent 面板。 */
+  onClose?: () => void;
+}
+
+export function AgentCopilot({ scope, onClose }: AgentCopilotProps = {}) {
   const { t } = useTranslation(["dashboard", "common"]);
   const turns = useAssistantStore((s) => s.turns);
   const draftTurn = useAssistantStore((s) => s.draftTurn);
@@ -44,6 +57,8 @@ export function AgentCopilot() {
 
   const { currentProjectName } = useProjectsStore();
   const toggleAssistantPanel = useAppStore((s) => s.toggleAssistantPanel);
+  const sessionScope = scope ?? currentProjectName;
+  const workspace = isWorkspaceScope(sessionScope);
   const {
     sendMessage,
     rewriteMessage,
@@ -55,7 +70,7 @@ export function AgentCopilot() {
     withdrawQueuedMessage,
     resendQueuedMessage,
     sendQueuedMessageNow,
-  } = useAssistantSession(currentProjectName);
+  } = useAssistantSession(sessionScope);
 
   const flowRef = useRef<MessageFlowHandle>(null);
   const composerRef = useRef<AgentComposerHandle>(null);
@@ -133,105 +148,128 @@ export function AgentCopilot() {
   }, [createNewSession]);
 
   return (
-    <div className="relative isolate flex h-full flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={toggleAssistantPanel}
-          aria-label={t("dashboard:collapse_panel")}
-        >
-          <PanelRightClose aria-hidden />
-        </Button>
-        <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
-          <h2 className="min-w-0 text-sm font-medium">
-            <TruncatedText text={title} />
-          </h2>
-          {(isRunning || sending) && (
-            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <span aria-hidden className="size-1.5 animate-breath rounded-full bg-primary" />
-              {t("dashboard:thinking")}
-            </span>
-          )}
-        </div>
-        <Button
-          variant={historyOpen ? "secondary" : "ghost"}
-          size="icon-sm"
-          aria-pressed={historyOpen}
-          aria-label={t("dashboard:session_history_title")}
-          onClick={() => setHistoryOpen((open) => !open)}
-        >
-          <History aria-hidden />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("dashboard:new_session_action")}
-          onClick={handleNewSession}
-        >
-          <Plus aria-hidden />
-        </Button>
-      </header>
+    <AssistantScopeContext.Provider value={sessionScope}>
+      <div className="relative isolate flex h-full flex-col">
+        <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={onClose ?? toggleAssistantPanel}
+            aria-label={t("dashboard:collapse_panel")}
+          >
+            <PanelRightClose aria-hidden />
+          </Button>
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-1">
+            <h2 className="min-w-0 text-sm font-medium">
+              <TruncatedText text={title} />
+            </h2>
+            {(isRunning || sending) && (
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <span aria-hidden className="size-1.5 animate-breath rounded-full bg-primary" />
+                {t("dashboard:thinking")}
+              </span>
+            )}
+          </div>
+          <Button
+            variant={historyOpen ? "secondary" : "ghost"}
+            size="icon-sm"
+            aria-pressed={historyOpen}
+            aria-label={t("dashboard:session_history_title")}
+            onClick={() => setHistoryOpen((open) => !open)}
+          >
+            <History aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("dashboard:new_session_action")}
+            onClick={handleNewSession}
+          >
+            <Plus aria-hidden />
+          </Button>
+        </header>
 
-      <p className="flex shrink-0 items-center gap-1.5 border-b border-border px-3 py-1 text-xs text-muted-foreground">
-        <Users className="size-3.5 shrink-0" aria-hidden />
-        {t("dashboard:agent_conversation_shared")}
-      </p>
-
-      {historyOpen ? (
-        <SessionHistory onPick={handlePickSession} onDelete={deleteSession} onClose={() => setHistoryOpen(false)} />
-      ) : (
-        <MessageFlow
-          key={currentSessionId ?? "draft"}
-          ref={flowRef}
-          onSubmitEdit={handleSubmitEdit}
-          // 改写失败时原始输入留在仍开着的编辑器里，重试由它的「重新发送」发起：
-          // 卡片这里给重试只会重放主输入框的无关内容（为空时更是毫无反应）
-          onRetryStartup={startupFailureOrigin === "rewrite" ? undefined : () => composerRef.current?.send()}
-        />
-      )}
-
-      <TodoProgress turns={turns} draftTurn={draftTurn} />
-
-      {!pendingQuestion && error && (
-        <p
-          role="alert"
-          className="shrink-0 border-t border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {error}
-          {errorAction === "agent_settings" && (
+        <p className="flex shrink-0 items-center gap-1.5 border-b border-border px-3 py-1 text-xs text-muted-foreground">
+          {workspace ? (
             <>
-              {" "}
-              <Link href={`~${settingsSectionPath("arcreel-agent")}`} className="font-medium underline">
-                {t("dashboard:agent_failure_open_settings")}
-              </Link>
+              <Sparkles className="size-3.5 shrink-0" aria-hidden />
+              {t("dashboard:workspace_agent_hint")}
+            </>
+          ) : (
+            <>
+              <Users className="size-3.5 shrink-0" aria-hidden />
+              {t("dashboard:agent_conversation_shared")}
             </>
           )}
         </p>
-      )}
 
-      {pendingQuestion && (
-        <AgentQuestionnaire
-          pendingQuestion={pendingQuestion}
-          answering={answeringQuestion}
-          error={error}
-          onSubmit={handleSubmitAnswers}
+        {historyOpen ? (
+          <SessionHistory onPick={handlePickSession} onDelete={deleteSession} onClose={() => setHistoryOpen(false)} />
+        ) : (
+          <MessageFlow
+            key={currentSessionId ?? "draft"}
+            ref={flowRef}
+            onSubmitEdit={handleSubmitEdit}
+            // 改写失败时原始输入留在仍开着的编辑器里，重试由它的「重新发送」发起：
+            // 卡片这里给重试只会重放主输入框的无关内容（为空时更是毫无反应）
+            onRetryStartup={startupFailureOrigin === "rewrite" ? undefined : () => composerRef.current?.send()}
+          />
+        )}
+
+        <TodoProgress turns={turns} draftTurn={draftTurn} />
+
+        {!pendingQuestion && error && (
+          <p
+            role="alert"
+            className="shrink-0 border-t border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          >
+            {error}
+            {errorAction === "agent_settings" && (
+              <>
+                {" "}
+                <Link href={`~${settingsSectionPath("arcreel-agent")}`} className="font-medium underline">
+                  {t("dashboard:agent_failure_open_settings")}
+                </Link>
+              </>
+            )}
+          </p>
+        )}
+
+        {pendingQuestion &&
+          (isConfirmation(pendingQuestion) ? (
+            <ConfirmationCard
+              pendingQuestion={pendingQuestion}
+              answering={answeringQuestion}
+              error={error}
+              onSubmit={handleSubmitAnswers}
+            />
+          ) : (
+            <AgentQuestionnaire
+              pendingQuestion={pendingQuestion}
+              answering={answeringQuestion}
+              error={error}
+              onSubmit={handleSubmitAnswers}
+            />
+          ))}
+
+        <AgentComposer
+          ref={composerRef}
+          hidden={Boolean(pendingQuestion)}
+          disabled={inputDisabled}
+          running={isRunning}
+          sending={sending}
+          placeholder={
+            isRunning
+              ? t("dashboard:generating_queue_hint")
+              : t(workspace ? "dashboard:workspace_input_placeholder" : "dashboard:input_placeholder")
+          }
+          onSend={handleSend}
+          onInterrupt={() => voidCall(interrupt())}
+          onWithdrawQueued={withdrawQueuedMessage}
+          onResendQueued={handleResendQueued}
+          onSendQueuedNow={handleSendQueuedNow}
         />
-      )}
-
-      <AgentComposer
-        ref={composerRef}
-        hidden={Boolean(pendingQuestion)}
-        disabled={inputDisabled}
-        running={isRunning}
-        sending={sending}
-        placeholder={isRunning ? t("dashboard:generating_queue_hint") : t("dashboard:input_placeholder")}
-        onSend={handleSend}
-        onInterrupt={() => voidCall(interrupt())}
-        onWithdrawQueued={withdrawQueuedMessage}
-        onResendQueued={handleResendQueued}
-        onSendQueuedNow={handleSendQueuedNow}
-      />
-    </div>
+      </div>
+    </AssistantScopeContext.Provider>
   );
 }

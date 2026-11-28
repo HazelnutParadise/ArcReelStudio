@@ -24,6 +24,7 @@ def _row_to_dict(row: AgentSession) -> dict[str, Any]:
         "superseded_by": row.superseded_by,
         "fork_parent_session_id": row.fork_parent_session_id,
         "fork_anchor_uuid": row.fork_anchor_uuid,
+        "owner_account_id": row.owner_account_id,
         "created_at": dt_to_iso(row.created_at),
         "updated_at": dt_to_iso(row.updated_at),
     }
@@ -40,6 +41,7 @@ class SessionRepository(BaseRepository):
         fork_parent_session_id: str | None = None,
         fork_anchor_uuid: str | None = None,
         engine: str = "claude",
+        owner_account_id: str | None = None,
     ) -> dict[str, Any]:
         now = utc_now()
         row = AgentSession(
@@ -51,6 +53,7 @@ class SessionRepository(BaseRepository):
             engine=engine,
             fork_parent_session_id=fork_parent_session_id,
             fork_anchor_uuid=fork_anchor_uuid,
+            owner_account_id=owner_account_id,
             created_at=now,
             updated_at=now,
             user_id=user_id,
@@ -74,11 +77,15 @@ class SessionRepository(BaseRepository):
         status: str | None = None,
         limit: int = 50,
         offset: int = 0,
+        owner_account_id: str | None = None,
     ) -> list[dict[str, Any]]:
         # 被分叉取代的会话不进列表；数据整行保留，按 sdk_session_id 仍可 get 到。
+        # project_name 为 None 时不按归属筛选；空串只列工作台会话（见 server/agent_runtime/session_scope.py）
         stmt = select(AgentSession).where(AgentSession.superseded_by.is_(None))
-        if project_name:
+        if project_name is not None:
             stmt = stmt.where(AgentSession.project_name == project_name)
+        if owner_account_id is not None:
+            stmt = stmt.where(AgentSession.owner_account_id == owner_account_id)
         if status:
             stmt = stmt.where(AgentSession.status == status)
         stmt = stmt.order_by(AgentSession.updated_at.desc())

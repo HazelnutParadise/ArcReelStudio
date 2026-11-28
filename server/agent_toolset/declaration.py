@@ -148,7 +148,9 @@ class UnscopedToolDeclaration[RequestT: BaseModel, ResultT]:
     request_model: type[RequestT]
     domain_key: str
     handler: UnscopedHandler[RequestT, ResultT]
-    summary: Callable[[ResultT], str] | None = None
+    summary: Callable[[ResultT], str | None] | None = None
+    #: 只读、无副作用。发送者不明的调用方（``CallerContext.sender_unknown``）只能调用只读工具
+    read_only: bool = False
 
     @property
     def input_schema(self) -> dict[str, Any]:
@@ -238,7 +240,17 @@ async def invoke_unscoped_declaration(
     caller: CallerContext,
     services: Services,
 ) -> ToolOutcome[Any]:
-    """按无 scope 声明校验请求并调用 handler；两宿主共用这一个入口。"""
+    """按无 scope 声明校验请求并调用 handler；两宿主共用这一个入口。
+
+    发送者不明时（工作台会话里没有可归属的发送者）拒绝一切写入工具，返回 ``sender_unknown``。
+    """
+    if caller.sender_unknown and not declaration.read_only:
+        return ToolOutcome(
+            problem=ToolProblem(
+                "sender_unknown",
+                f"{declaration.name} 会改动内容，但这一轮没有可以确认身份的发送者，未执行；请用户发一条消息后再试",
+            )
+        )
     request = _validated_request(declaration.request_model, arguments)
     if isinstance(request, ToolProblem):
         return ToolOutcome(problem=request)

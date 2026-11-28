@@ -35,7 +35,14 @@ def _launcher(tmp_path: Path, cli: str, calls: list[tuple[str, Any]]):
     home = tmp_path / "codex-home"
     home.mkdir(exist_ok=True)
 
-    async def build_codex(project_name: str, *, resume_thread_id: str | None = None, locale: str = "zh") -> CodexLaunch:
+    async def build_codex(
+        project_name: str,
+        *,
+        resume_thread_id: str | None = None,
+        locale: str = "zh",
+        confirm: Any = None,
+        sender: Any = None,
+    ) -> CodexLaunch:
         config = CodexSessionConfig(
             codex_home=home,
             project_cwd=tmp_path,

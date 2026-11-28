@@ -60,6 +60,7 @@ from server.agent_runtime.session_branch import (
     SessionBranchService,
 )
 from server.agent_runtime.session_manager import SessionManager
+from server.agent_runtime.session_scope import is_workspace_scope
 from server.agent_runtime.session_store import SessionMetaStore
 
 
@@ -174,13 +175,19 @@ class AssistantService:
         status: SessionStatus | None = None,
         limit: int = 50,
         offset: int = 0,
+        owner_account_id: str | None = None,
     ) -> list[SessionMeta]:
-        """List sessions, injecting SDK summary as title when available."""
-        sessions = await self.meta_store.list(project_name=project_name, status=status, limit=limit, offset=offset)
-        if not sessions or not project_name:
+        """List sessions, injecting SDK summary as title when available. ``owner_account_id`` 只列这个账号的工作台会话。"""
+        sessions = await self.meta_store.list(
+            project_name=project_name, status=status, limit=limit, offset=offset, owner_account_id=owner_account_id
+        )
+        if not sessions or project_name is None:
             return sessions
 
-        project_cwd = str(self.layout.projects_dir / project_name)
+        resolved_cwd = await self._aresolve_project_cwd_safe(project_name)
+        if resolved_cwd is None:
+            return sessions
+        project_cwd = str(resolved_cwd)
         sdk_sessions: list[Any] = []
 
         if self._session_store is not None and list_sessions_from_store is not None:
@@ -228,7 +235,8 @@ class AssistantService:
             # computed from server cwd and never matches inserted rows, so the
             # delete becomes a silent no-op. Resolve project cwd from meta.
             meta = await self.meta_store.get(session_id)
-            project_cwd = str(self.layout.projects_dir / meta.project_name) if meta else None
+            resolved_cwd = await self._aresolve_project_cwd_safe(meta.project_name) if meta else None
+            project_cwd = str(resolved_cwd) if resolved_cwd is not None else None
             try:
                 await delete_session_via_store(self._session_store, session_id, directory=project_cwd)
             except Exception:
@@ -290,7 +298,7 @@ class AssistantService:
         （``entry``）。已被改写取代的会话不再受理消息（``SessionSupersededError``）。新会话：首条消息
         写入日志后才返回，响应携带权威条目。前端不渲染任何本地合成消息。
         """
-        await asyncio.to_thread(self.pm.get_project_path, project_name)  # Validate project
+        await self._validate_scope(project_name)
 
         if session_id:
             # Existing session
@@ -460,7 +468,7 @@ class AssistantService:
         响应与发送端点同构：``client_key`` 为请求侧幂等键，重试不产生第二个分支
         会话；改写后的消息在新会话里先是排队消息（``queued_message``），被接纳后落进新会话的日志。
         """
-        await asyncio.to_thread(self.pm.get_project_path, project_name)  # Validate project
+        await self._validate_scope(project_name)
         if not client_key:
             return await self._rewrite_message_once(
                 project_name,
@@ -856,6 +864,12 @@ class AssistantService:
                         )
                     continue
 
+                if msg_type == "ask_user_question_withdrawn":
+                    yield self._sse_event(
+                        "question_withdrawn", {"session_id": session_id, "question_id": message.get("question_id")}
+                    )
+                    continue
+
                 if msg_type == "ask_user_question":
                     yield self._sse_event(
                         "question",
@@ -935,11 +949,19 @@ class AssistantService:
         per-project key when reading from the SessionStore. If the project
         directory is missing (deleted, never materialized in tests, etc.)
         we fall back to None — the store helper / SDK defaults handle that.
+        工作台会话的工作目录是当前用户的工作台目录。
         """
         try:
+            if is_workspace_scope(project_name):
+                return self.session_manager._resolve_project_cwd(project_name)
             return self.pm.get_project_path(project_name)
         except FileNotFoundError, ValueError:
             return None
+
+    async def _validate_scope(self, project_name: str) -> None:
+        """项目会话校验项目存在（不存在抛 ``FileNotFoundError``）；工作台会话不绑定项目，不校验。"""
+        if not is_workspace_scope(project_name):
+            await asyncio.to_thread(self.pm.get_project_path, project_name)
 
     async def _aresolve_project_cwd_safe(self, project_name: str) -> Path | None:
         """``_resolve_project_cwd_safe`` 的异步入口：项目目录探测会 stat，卸到线程。"""
@@ -1011,7 +1033,9 @@ class AssistantService:
     }
 
     def list_available_skills(self, project_name: str | None = None) -> list[dict[str, str]]:
-        """List available skills."""
+        """List available skills. 工作台会话没有技能（不开放 Skill 工具），返回空清单。"""
+        if project_name is not None and is_workspace_scope(project_name):
+            return []
         if project_name:
             self.pm.get_project_path(project_name)
 

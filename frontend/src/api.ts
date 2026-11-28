@@ -234,6 +234,7 @@ import type {
   UpdateAgentCredentialRequest,
 } from "@/types/agent-credential";
 import i18n from "@/i18n";
+import { isWorkspaceScope } from "@/utils/assistant-scope";
 import { openSseStream, type SseStreamHandle } from "@/utils/sse-stream";
 import {
   API_BASE,
@@ -3023,8 +3024,9 @@ class API {
 
   // ==================== Agent 会话 API ====================
 
-  /** Build the project-scoped assistant base path. */
+  /** 会话接口的前缀：项目会话挂在项目下，工作台会话（`WORKSPACE_SCOPE`）挂在 `/workspace/assistant`。 */
   private static assistantBase(projectName: string): string {
+    if (isWorkspaceScope(projectName)) return "/workspace/assistant";
     return `/projects/${encodeURIComponent(projectName)}/assistant`;
   }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { sessionOwnerFields, sessionScopeOf } from "@/utils/assistant-scope";
 import { errMsg, voidCall } from "@/utils/async";
 import { AgentFailureError, API, isAgentConnectionMissing } from "@/api";
 import { uid } from "@/utils/id";
@@ -175,7 +176,7 @@ export function useAssistantSession(projectName: string | null) {
       // 面板是长生命周期单例，切项目后列表在新项目的响应到达前仍停在上一个项目：合并
       // 时滤掉外来会话，否则新建/改写会把它们一起固化进来，而本项目在途的权威列表又
       // 因为这次写入被判过期丢弃，侧边栏就一直挂着一串在本项目里打不开的会话
-      store.getState().setSessions(sessions.filter((s) => s.project_name === projectName));
+      store.getState().setSessions(sessions.filter((s) => sessionScopeOf(s) === projectName));
     },
     [projectName, store],
   );
@@ -302,6 +303,10 @@ export function useAssistantSession(projectName: string | null) {
           if (pendingQuestion) {
             syncPendingQuestion(pendingQuestion);
           }
+        },
+        // 危险操作的确认超时或被放弃：后端撤下了问题，确认卡片随之消失
+        question_withdrawn(payload) {
+          if (store.getState().pendingQuestion?.question_id === payload.question_id) syncPendingQuestion(null);
         },
       };
 
@@ -535,7 +540,7 @@ export function useAssistantSession(projectName: string | null) {
         if (!sessionId) {
           const newSession: SessionMeta = {
             id: returnedSessionId,
-            project_name: projectName!,
+            ...sessionOwnerFields(projectName!),
             title: content.trim().slice(0, 30) || t("assistant_image_message_title"),
             status: "running",
             created_at: new Date().toISOString(),
@@ -946,8 +951,18 @@ function getPendingQuestionFromEvent(payload: Record<string, unknown>): PendingQ
     return null;
   }
 
-  return {
+  const question: PendingQuestion = {
     question_id: payload.question_id,
     questions: payload.questions as PendingQuestion["questions"],
   };
+  // 危险操作的确认（工作台 Agent）带 confirmation，按确认卡片回答
+  const confirmation = payload.confirmation;
+  if (
+    confirmation &&
+    typeof confirmation === "object" &&
+    typeof (confirmation as { action?: unknown }).action === "string"
+  ) {
+    question.confirmation = confirmation as NonNullable<PendingQuestion["confirmation"]>;
+  }
+  return question;
 }

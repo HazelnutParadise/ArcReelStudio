@@ -39,7 +39,7 @@ class _FakeMetaStore:
     async def get(self, session_id):
         return self.metas.get(session_id)
 
-    async def list(self, project_name=None, status=None, limit=50, offset=0):
+    async def list(self, project_name=None, status=None, limit=50, offset=0, owner_account_id=None):
         return list(self.metas.values())
 
     async def delete(self, session_id):

@@ -43,6 +43,10 @@ from server.agent_runtime.message_serialization import (
     utc_now_iso,
 )
 from server.agent_runtime.models import (
+    CONFIRMATION_ANSWER_KEY,
+    CONFIRMATION_APPROVE,
+    CONFIRMATION_CANCEL,
+    CONFIRMATION_TIMEOUT_SECONDS,
     AgentConnectionMissing,
     Heartbeat,
     LiveMessage,
@@ -58,9 +62,12 @@ from server.agent_runtime.options_assembler import OptionsAssembler, agent_prici
 from server.agent_runtime.result_status import resolve_result_status
 from server.agent_runtime.sdk_frames import CommandLifecycle
 from server.agent_runtime.session_actor import SessionActor, SessionCommand
+from server.agent_runtime.session_scope import ensure_workspace_dir, is_workspace_scope, usage_project_name
 from server.agent_runtime.session_store import SessionMetaStore
 from server.agent_runtime.usage_extraction import ModelTurnUsage, TurnUsageMeter
+from server.services.project_access import current_agent_driver
 from server.sse_channel import IDLE, EvictNonCriticalAndSignal, SseChannel
+from server.tool_runtime import ConfirmationRequest, Confirmer
 
 logger = logging.getLogger(__name__)
 
@@ -276,6 +283,17 @@ def _content_text(content: str | list[dict[str, Any]]) -> str:
     return "\n".join(str(block.get("text", "")) for block in content if block.get("type") == "text")
 
 
+def _workspace_turn_senders(managed: ManagedSession | None) -> tuple[str | None, ...]:
+    """工作台工具这一次调用的发送者：正在执行的一轮由所属账号开始时是他，否则没有（工具按发送者不明拒绝写入）。"""
+    if managed is None or managed.turn_sender is None or managed.turn_sender != managed.owner_account_id:
+        return ()
+    return (managed.turn_sender,)
+
+
+class SessionOwnershipError(FileNotFoundError):
+    """不是工作台会话所属账号的人要在会话里发言：与会话不存在同形（路由回 404）。"""
+
+
 def _make_session_channel() -> SseChannel:
     """会话订阅广播通道：溢出策略为「逐出非关键消息 + 溢出信号」。
 
@@ -340,6 +358,11 @@ class ManagedSession:
     auth_source: AuthSource = "api_key"
     #: 跑这个会话的 Agent 引擎；新会话落库时写进 agent_sessions.engine
     engine: str = "claude"
+    #: 工作台会话所属的账号（只有它能在会话里发言）；项目会话为 None
+    owner_account_id: str | None = None
+    #: 正在执行的这一轮的发送者：一轮由一条排队消息开始时定下，一轮结束时清空。CLI 自行开启、不对应任何消息的一轮
+    #: 没有发送者，工作台工具因此一律拒绝写入（见 workspace_caller）
+    turn_sender: str | None = None
     # 这段连接读到额度用完或认证失败：(读到过, 到期时间)；到期时间 None 表示要等重新配置。离开 running 时结算
     auth_failure: tuple[bool, float | None] = (False, None)
     # 本连接的用量计量：流内请求与 model_usage 的差分基线（docs/adr/0102）。
@@ -688,6 +711,8 @@ class SessionManager:
         self._disconnecting: dict[str, asyncio.Event] = {}
         # 优雅 send_disconnect 的等待上限；超时后各调用点再走无界的 cancel 兜底。
         self._session_actor_shutdown_timeout: float = 15.0
+        # 危险操作确认的等待上限：短于引擎放弃一次工具调用的时限，到点按取消处理（见 CONFIRMATION_TIMEOUT_SECONDS）
+        self._confirmation_timeout: float = CONFIRMATION_TIMEOUT_SECONDS
         self._connect_locks: dict[str, asyncio.Lock] = {}
         # 实例不变量缓存：避免每次构建 access policy 都重做 path resolve。
         self._project_root_resolved = self.project_root.resolve()
@@ -725,6 +750,7 @@ class SessionManager:
             resolve_project_cwd=self._resolve_project_cwd,
             session_factory_provider=lambda: getattr(self, "_session_factory", None),
             user_id_provider=lambda: getattr(self, "_user_id", DEFAULT_USER_ID),
+            agent_profile_root=self._agent_profile_root,
         )
 
     def configure_sandbox_runtime(self, *, in_docker: bool, sandbox_enabled: bool) -> None:
@@ -773,6 +799,8 @@ class SessionManager:
         locale: str = DEFAULT_LOCALE,
         stderr: Callable[[str], None] | None = None,
         session_id: str | None = None,
+        confirm: Confirmer | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> Any:
         """委派给 ``OptionsAssembler.build``——SessionManager 不再直接构建 options 与
         hook，仅调用装配器；凭证注入、prompt 装配、hook 工厂均由装配器持有。"""
@@ -783,6 +811,8 @@ class SessionManager:
             locale=locale,
             stderr=stderr,
             session_id=session_id,
+            confirm=confirm,
+            sender=sender,
         )
 
     async def require_connection(self, engine: str) -> None:
@@ -799,12 +829,19 @@ class SessionManager:
         can_use_tool: Callable[[str, dict[str, Any], Any], Any] | None,
         locale: str,
         stderr: Callable[[str], None] | None,
+        confirm: Confirmer | None = None,
+        sender: Callable[[], tuple[str | None, ...]] | None = None,
     ) -> _SessionLaunch:
-        """按引擎装配会话 client：Claude 走 SDK options，Codex 走 :meth:`OptionsAssembler.build_codex`。"""
+        """按引擎装配会话 client：Claude 走 SDK options，Codex 走 :meth:`OptionsAssembler.build_codex`。
+
+        ``confirm`` 是危险操作的用户确认通道，三种引擎的工具都在本进程执行，同一个通道对它们都有效。
+        """
         if engine == "grok":
             if session_id is not None:
                 raise ValueError("the Grok engine cannot open a session under a preassigned id")
-            grok = await self._options_assembler.build_grok(project_name, resume_session_id=resume_id, locale=locale)
+            grok = await self._options_assembler.build_grok(
+                project_name, resume_session_id=resume_id, locale=locale, confirm=confirm, sender=sender
+            )
             grok_config = grok.config
             return _SessionLaunch(
                 client_factory=lambda: GrokAgentClient(grok_config, on_stderr=stderr),
@@ -815,7 +852,9 @@ class SessionManager:
         if engine == "codex":
             if session_id is not None:
                 raise ValueError("the Codex engine cannot open a session under a preassigned id")
-            launch = await self._options_assembler.build_codex(project_name, resume_thread_id=resume_id, locale=locale)
+            launch = await self._options_assembler.build_codex(
+                project_name, resume_thread_id=resume_id, locale=locale, confirm=confirm, sender=sender
+            )
             config = launch.config
             return _SessionLaunch(
                 client_factory=lambda: CodexAgentClient(config, on_stderr=stderr),
@@ -830,6 +869,8 @@ class SessionManager:
             locale=locale,
             stderr=stderr,
             session_id=session_id,
+            confirm=confirm,
+            sender=sender,
         )
         return _SessionLaunch(
             client_factory=lambda: ClaudeSDKClient(options=options),
@@ -844,7 +885,12 @@ class SessionManager:
         return self._options_assembler.build_session_store()
 
     def _resolve_project_cwd(self, project_name: str) -> Path:
-        """Resolve and validate per-session project working directory."""
+        """Resolve and validate per-session project working directory.
+
+        工作台会话（``project_name`` 为工作台作用域）的工作目录是当前用户的工作台目录，不存在时建出来。
+        """
+        if is_workspace_scope(project_name):
+            return ensure_workspace_dir(self.layout, getattr(self, "_user_id", DEFAULT_USER_ID))
         try:
             project_cwd = safe_join(self.layout.projects_dir, project_name)
         except PathTraversalError as exc:
@@ -997,6 +1043,8 @@ class SessionManager:
                 can_use_tool=await self._build_can_use_tool_callback(temp_id, managed_ref),
                 locale=locale,
                 stderr=startup_stderr,
+                confirm=self._build_tool_confirmer(managed_ref),
+                sender=lambda: _workspace_turn_senders(managed_ref[0]),
             )
         except AgentConnectionMissing:
             # 没有连线：一个进程都没起，原样交给路由层提示去设置
@@ -1025,6 +1073,8 @@ class SessionManager:
             agent_pricing=launch.agent_pricing,
             auth_source=launch.auth_source,
             engine=launch.engine,
+            owner_account_id=current_agent_driver() if is_workspace_scope(project_name) else None,
+            turn_sender=current_agent_driver(),
         )
         if user_entry is not None:
             managed.pending_initial_user_entry = {"entry": user_entry, "client_key": client_key}
@@ -1401,6 +1451,8 @@ class SessionManager:
                 can_use_tool=await self._build_can_use_tool_callback(session_id, managed_ref),
                 locale=locale,
                 stderr=startup_stderr,
+                confirm=self._build_tool_confirmer(managed_ref),
+                sender=lambda: _workspace_turn_senders(managed_ref[0]),
             )
         except AgentConnectionMissing:
             # 没有连线：一个进程都没起，原样交给路由层提示去设置
@@ -1432,6 +1484,7 @@ class SessionManager:
             agent_pricing=launch.agent_pricing,
             auth_source=launch.auth_source,
             engine=launch.engine,
+            owner_account_id=meta.owner_account_id,
             # 恢复会话的 CLI 带着此前的累计用量，差分以恢复后第一条结果为起点
             usage_meter=TurnUsageMeter(resumed=resumable),
             resolved_sdk_id=meta.id,  # 标记为已注册，防止重复创建 DB 记录
@@ -1501,6 +1554,9 @@ class SessionManager:
                 return accepted
 
         managed = await self.get_or_connect(session_id, meta=meta, locale=locale, resumable=resumable)
+        if is_workspace_scope(managed.project_name) and current_agent_driver() != managed.owner_account_id:
+            # 工作台会话只有所属账号能发言，一轮因此只有一个发送者（路由已按所属账号检查，这里守住不变量）
+            raise SessionOwnershipError(f"session not found: {session_id}")
         managed.last_activity = time.monotonic()
 
         # 查重、登记、投递与失败回滚共用一个临界区；重试只认领已完成投递的消息。
@@ -1514,7 +1570,14 @@ class SessionManager:
                 user_entry = build_user_entry(
                     [{"type": "text", "text": content}] if isinstance(content, str) else content
                 )
-            queued = QueuedMessage(entry=user_entry, cli_uuid=str(uuid4()), content=content, client_key=client_key)
+            queued = QueuedMessage(
+                entry=user_entry,
+                cli_uuid=str(uuid4()),
+                content=content,
+                client_key=client_key,
+                # 会话路由在受理前设定发送者；消息被接纳、开始一轮时才成为这一轮的发送者
+                sender_id=current_agent_driver(),
+            )
             managed.queued_messages.append(queued)
             if client_key is not None:
                 managed.sent_client_keys[client_key] = queued.id
@@ -1615,6 +1678,8 @@ class SessionManager:
         if lifecycle.state == "started":
             # 用量按轮次记账：送入时它可能还排在进行中的轮次之后，被接纳时才计入本轮的 prompt
             text = _content_text(queued.entry.get("content", []))
+            # 一轮的发送者在它开始时定下（工作台会话只有所属账号能发言，并入进行中的一轮的消息也是他发的）
+            managed.turn_sender = queued.sender_id
             managed.last_user_prompt = text if managed.turn_usage_recorded else f"{managed.last_user_prompt}\n{text}"
             managed.turn_usage_recorded = False
             if managed.entry_pipeline is not None:
@@ -1960,6 +2025,8 @@ class SessionManager:
         except Exception:
             logger.exception("记录 assistant usage 失败 session_id=%s", managed.session_id)
         managed.turn_usage_recorded = True
+        # 一轮结束：CLI 之后自行开启的一轮不继承这一轮的发送者
+        managed.turn_sender = None
         managed.interrupt_requested = False
 
     async def _settle_cli_idle(self, managed: ManagedSession, epoch: int) -> None:
@@ -2069,7 +2136,7 @@ class SessionManager:
 
         pricing = managed.agent_pricing
         await self.ledger.record_agent_turn(
-            project_name=managed.project_name,
+            project_name=usage_project_name(managed.project_name, managed.owner_account_id),
             session_id=managed.session_id,
             prompt=managed.last_user_prompt,
             user_id=getattr(self, "_user_id", DEFAULT_USER_ID),
@@ -2344,6 +2411,56 @@ class SessionManager:
         merged_input["answers"] = answers
         return PermissionResultAllow(updated_input=merged_input)
 
+    def _build_tool_confirmer(self, managed_ref: list[ManagedSession | None]) -> Confirmer:
+        """危险操作的用户确认通道：沿用 AskUserQuestion 的待答问题机制（广播、重连快照、回答端点）。
+
+        问题载荷多带 ``confirmation``（动作与受影响对象），前端据此画确认卡片；用户的答复只认
+        ``{CONFIRMATION_ANSWER_KEY: CONFIRMATION_APPROVE}`` 为确认，其余答复、会话中断或关闭一律按取消处理。
+        ``managed_ref`` 同 can_use_tool：新会话的 temp_id → sdk_id 换键后仍指向同一会话。
+        """
+
+        async def _confirm(request: ConfirmationRequest) -> bool:
+            managed = managed_ref[0]
+            if managed is None:
+                return False
+            payload = {
+                "type": "ask_user_question",
+                "question_id": f"cf_{uuid4().hex}",
+                "tool_name": request.action,
+                "questions": [
+                    {
+                        "header": request.action,
+                        "question": request.summary,
+                        "options": [
+                            {"label": CONFIRMATION_APPROVE, "description": ""},
+                            {"label": CONFIRMATION_CANCEL, "description": ""},
+                        ],
+                        "multiSelect": False,
+                    }
+                ],
+                "confirmation": {"action": request.action, "summary": request.summary, "target": request.target},
+                "timestamp": utc_now_iso(),
+            }
+            pending = managed.add_pending_question(payload)
+            managed.channel.broadcast(payload)
+            try:
+                answers = await asyncio.wait_for(asyncio.shield(pending.answer_future), self._confirmation_timeout)
+            except Exception:
+                # 超时、会话关闭或中断：按取消处理
+                return False
+            finally:
+                # 没答完就结束等待（超时，或调用方放弃、等待被取消）：撤下问题，确认卡片随之消失，
+                # 之后迟到的「确认」找不到这个问题，不会再执行
+                if managed.pending_questions.pop(pending.question_id, None) is not None:
+                    if not pending.answer_future.done():
+                        pending.answer_future.cancel()
+                    managed.channel.broadcast(
+                        {"type": "ask_user_question_withdrawn", "question_id": pending.question_id}
+                    )
+            return answers.get(CONFIRMATION_ANSWER_KEY) == CONFIRMATION_APPROVE
+
+        return _confirm
+
     async def _build_can_use_tool_callback(
         self,
         session_id: str,
@@ -2436,7 +2553,9 @@ class SessionManager:
             if registered:
                 self._channels[sdk_id] = managed.channel
             try:
-                await self.meta_store.create(managed.project_name, sdk_id, engine=managed.engine)
+                await self.meta_store.create(
+                    managed.project_name, sdk_id, engine=managed.engine, owner_account_id=managed.owner_account_id
+                )
             except BaseException:
                 if registered and self._channels.get(sdk_id) is managed.channel:
                     del self._channels[sdk_id]

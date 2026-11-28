@@ -232,6 +232,7 @@ MESSAGES = {
     "series_name_conflict": "Серия с названием «{name}» уже существует",
     "series_project_not_found": "Проект «{name}» не существует",
     "series_asset_not_found": "Этого ассета нет в библиотеке ассетов",
+    "project_card_field_invalid": "Поле {field}: не более {max_length} символов",
     "stock_unknown_source": "Источника материалов {source} нет",
     "stock_kind_unsupported": "{source} не предоставляет материалы этого типа",
     "stock_key_missing": "Ключ для {source} не задан. Сначала укажите ключ в библиотеке материалов",

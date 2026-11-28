@@ -62,6 +62,11 @@ class SeriesRepository(BaseRepository):
         stmt = stmt.where(SeriesProject.project_name == project_name)
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
+    async def series_by_project(self) -> dict[str, Series]:
+        """项目 ID → 它所属的系列；不属于任何系列的项目不出现。"""
+        stmt = select(SeriesProject.project_name, Series).join(Series, SeriesProject.series_id == Series.id)
+        return {row.project_name: row.Series for row in (await self.session.execute(stmt)).all()}
+
     async def set_project(self, series_id: int, project_name: str) -> None:
         """把项目放进这个系列；它原本在别的系列时改到这里。"""
         row = await self.session.get(SeriesProject, project_name)

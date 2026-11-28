@@ -34,7 +34,7 @@ from lib.workflow.workflow_plan import WorkflowPlanRequest, build_workflow_plan
 from lib.workflow.workflow_state import WorkflowStatus
 from server.agent_toolset.declaration import invoke_declaration
 from server.agent_toolset.script_authoring import GENERATE_EPISODE_SCRIPT
-from server.agent_toolset.toolset import ARCREEL_MCP_TOOL_IDS
+from server.agent_toolset.toolset import AGENT_TOOLSET, ARCREEL_MCP_TOOL_IDS
 from server.auth import create_download_token
 from server.cors_config import resolve_cors_policy
 from server.remote_mcp import (
@@ -463,7 +463,9 @@ async def test_remote_mcp_returns_typed_workflow_plan_and_rejects_bad_project(
         "generate_video_selected",
     }
     listed = {tool.name: tool for tool in tools.tools}
-    assert set(listed) == set(ARCREEL_MCP_TOOL_IDS)
+    # 外部 Agent 拿到项目工具集；工作台工具（删除项目、系列管理等需要用户确认的操作）只给工作台会话
+    assert set(listed) == {declaration.name for declaration in AGENT_TOOLSET}
+    assert set(listed) < set(ARCREEL_MCP_TOOL_IDS)
     assert migrated | readers | drafts | text_and_script | batches <= listed.keys()
     assert retired.isdisjoint(listed)
     assert all(
