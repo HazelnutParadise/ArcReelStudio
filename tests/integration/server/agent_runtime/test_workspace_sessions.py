@@ -43,7 +43,7 @@ PROJECT_TOOL_NAMES = {declaration.name for declaration in AGENT_TOOLSET if isins
 
 
 @pytest.fixture
-def projects(tmp_path: Path) -> ProjectManager:
+def workspace_projects(tmp_path: Path) -> ProjectManager:
     projects_root = ProjectManager(tmp_path / "data")
     for name, title in (("demo", "长安夜"), ("other", "北境")):
         projects_root.create_project(name)
@@ -53,13 +53,15 @@ def projects(tmp_path: Path) -> ProjectManager:
 
 @pytest.fixture
 def workspace_manager(
-    projects: ProjectManager, file_db_factory: async_sessionmaker[AsyncSession], monkeypatch: pytest.MonkeyPatch
+    workspace_projects: ProjectManager,
+    file_db_factory: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> SessionManager:
     # 工作台说明在仓库的 agent_runtime_profile 下，测试默认的最小 profile 里没有
     monkeypatch.setenv("ARCREEL_PROFILE_DIR", str(PROJECT_ROOT / "agent_runtime_profile"))
     session_manager = SessionManager(
         project_root=PROJECT_ROOT,
-        data_root=projects.data_root,
+        data_root=workspace_projects.data_root,
         meta_store=SessionMetaStore(session_factory=file_db_factory),
         event_log_store=EventLogStore(session_factory=file_db_factory),
     )
@@ -218,7 +220,7 @@ async def test_project_and_workspace_sessions_are_listed_apart(workspace_manager
 async def test_deleting_a_project_in_a_workspace_session_waits_for_the_users_answer(
     workspace_manager: SessionManager,
     sdk_options: list[ClaudeAgentOptions],
-    projects: ProjectManager,
+    workspace_projects: ProjectManager,
     answer: str,
     executed: bool,
 ) -> None:
@@ -235,7 +237,7 @@ async def test_deleting_a_project_in_a_workspace_session_waits_for_the_users_ans
         assert workspace_manager.sessions[session_id].get_pending_question_payloads() == [payload]
         await asyncio.sleep(0.05)
         assert not call.done()
-        assert projects.project_exists("demo")
+        assert workspace_projects.project_exists("demo")
 
         await workspace_manager.answer_user_question(
             session_id, payload["question_id"], {CONFIRMATION_ANSWER_KEY: answer}
@@ -245,14 +247,14 @@ async def test_deleting_a_project_in_a_workspace_session_waits_for_the_users_ans
         assert result.is_error is False
         body = _payload(result)["deleted_project"]
         assert (body["confirmed"], body["executed"]) == (executed, executed)
-        assert projects.project_exists("demo") is not executed
-        assert projects.project_exists("other")
+        assert workspace_projects.project_exists("demo") is not executed
+        assert workspace_projects.project_exists("other")
     finally:
         await workspace_manager.close_session(session_id)
 
 
 async def test_a_pending_confirmation_is_cancelled_when_the_session_closes(
-    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], projects: ProjectManager
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], workspace_projects: ProjectManager
 ) -> None:
     set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
     session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "把 demo 删掉")
@@ -264,7 +266,7 @@ async def test_a_pending_confirmation_is_cancelled_when_the_session_closes(
     result = await call
 
     assert _payload(result)["deleted_project"]["executed"] is False
-    assert projects.project_exists("demo")
+    assert workspace_projects.project_exists("demo")
 
 
 # ---------------------------------------------------------------------------
@@ -306,7 +308,7 @@ async def test_a_grok_workspace_launch_has_only_workspace_tools(
 
 
 async def test_codex_and_grok_workspace_tools_ask_the_same_confirmation_channel(
-    workspace_manager: SessionManager, projects: ProjectManager
+    workspace_manager: SessionManager, workspace_projects: ProjectManager
 ) -> None:
     asked: list[ConfirmationRequest] = []
 
@@ -318,7 +320,7 @@ async def test_codex_and_grok_workspace_tools_ask_the_same_confirmation_channel(
     _, callers, names = await build_session_tools(
         project_name=WORKSPACE_SCOPE,
         project_cwd=workspace,
-        data_root=projects.data_root,
+        data_root=workspace_projects.data_root,
         user_id=DEFAULT_USER_ID,
         policy=workspace_manager.access_policy,
         confirm=refuse,
@@ -330,8 +332,10 @@ async def test_codex_and_grok_workspace_tools_ask_the_same_confirmation_channel(
     assert sorted(names) == WORKSPACE_TOOL_NAMES
     assert result["success"] is True
     assert [request.action for request in asked] == ["delete_project"]
-    assert projects.project_exists("demo")
-    read = await callers["Read"]("Read", {"file_path": str(projects.get_project_path("demo") / "project.json")})
+    assert workspace_projects.project_exists("demo")
+    read = await callers["Read"](
+        "Read", {"file_path": str(workspace_projects.get_project_path("demo") / "project.json")}
+    )
     assert read["success"] is False
 
 
@@ -341,7 +345,7 @@ async def test_codex_and_grok_workspace_tools_ask_the_same_confirmation_channel(
 
 
 async def test_a_grok_tool_call_dropped_by_the_client_is_never_executed_after_approval(
-    workspace_manager: SessionManager, projects: ProjectManager
+    workspace_manager: SessionManager, workspace_projects: ProjectManager
 ) -> None:
     """Grok 经本机端点调工具：等确认期间呼叫端断开，工具被取消，用户之后按确认也不会删除项目。"""
     asked = asyncio.Event()
@@ -361,7 +365,7 @@ async def test_a_grok_tool_call_dropped_by_the_client_is_never_executed_after_ap
     specs, callers, _ = await build_session_tools(
         project_name=WORKSPACE_SCOPE,
         project_cwd=workspace,
-        data_root=projects.data_root,
+        data_root=workspace_projects.data_root,
         user_id=DEFAULT_USER_ID,
         policy=workspace_manager.access_policy,
         confirm=confirm,
@@ -419,11 +423,11 @@ async def test_a_grok_tool_call_dropped_by_the_client_is_never_executed_after_ap
 
     assert cancelled == [True]
     assert responses[0]["status"] == 499
-    assert projects.project_exists("demo")
+    assert workspace_projects.project_exists("demo")
 
 
 async def test_an_unanswered_confirmation_expires_and_is_withdrawn(
-    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], projects: ProjectManager
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], workspace_projects: ProjectManager
 ) -> None:
     """等确认超过上限按取消处理：问题撤下（卡片消失），之后的确认找不到问题，项目不会被删除。"""
     workspace_manager._confirmation_timeout = 0.2
@@ -442,7 +446,7 @@ async def test_an_unanswered_confirmation_expires_and_is_withdrawn(
             await workspace_manager.answer_user_question(
                 session_id, payload["question_id"], {CONFIRMATION_ANSWER_KEY: CONFIRMATION_APPROVE}
             )
-        assert projects.project_exists("demo")
+        assert workspace_projects.project_exists("demo")
     finally:
         await workspace_manager.close_session(session_id)
 

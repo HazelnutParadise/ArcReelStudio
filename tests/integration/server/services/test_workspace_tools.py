@@ -30,7 +30,7 @@ _DECLARED = {declaration.name: declaration for declaration in WORKSPACE_TOOLSET}
 
 
 @pytest.fixture
-def projects(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ProjectManager:
+def card_projects(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ProjectManager:
     manager = ProjectManager(str(tmp_path / "projects"))
     for name, title in (("s1", "长安夜"), ("s2", "北境")):
         manager.create_project(name)
@@ -39,8 +39,8 @@ def projects(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> ProjectManager:
     return manager
 
 
-def _services(projects: ProjectManager, sessions: async_sessionmaker[AsyncSession] | None = None) -> Services:
-    services = Services.defaults(projects)
+def _services(card_projects: ProjectManager, sessions: async_sessionmaker[AsyncSession] | None = None) -> Services:
+    services = Services.defaults(card_projects)
     return dataclasses.replace(services, sessions=sessions) if sessions is not None else services
 
 
@@ -69,7 +69,7 @@ def _structured(name: str, outcome: ToolOutcome) -> dict[str, Any]:
 
 
 @pytest.fixture
-async def series_client(db_factory, projects) -> AsyncIterator[AsyncClient]:
+async def series_client(db_factory, card_projects) -> AsyncIterator[AsyncClient]:
     app = FastAPI()
     register_error_handlers(app)
 
@@ -86,7 +86,7 @@ async def series_client(db_factory, projects) -> AsyncIterator[AsyncClient]:
 
 
 @pytest.fixture
-async def projects_client(projects) -> AsyncIterator[AsyncClient]:
+async def projects_client(card_projects) -> AsyncIterator[AsyncClient]:
     app = FastAPI()
     register_error_handlers(app)
     app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="default", sub="bob", role="admin")
@@ -101,9 +101,9 @@ async def projects_client(projects) -> AsyncIterator[AsyncClient]:
 
 
 async def test_series_tools_return_what_the_series_endpoints_return(
-    projects: ProjectManager, db_factory, series_client: AsyncClient
+    card_projects: ProjectManager, db_factory, series_client: AsyncClient
 ) -> None:
-    services, caller = _services(projects, db_factory), _caller()
+    services, caller = _services(card_projects, db_factory), _caller()
 
     created = _structured("create_series", await _invoke("create_series", {"name": " 长安宇宙 "}, services, caller))
     series_id = created["series"]["id"]
@@ -135,9 +135,9 @@ async def test_series_tools_return_what_the_series_endpoints_return(
 
 
 async def test_series_tools_report_the_same_failures_as_the_endpoints(
-    projects: ProjectManager, db_factory, series_client: AsyncClient
+    card_projects: ProjectManager, db_factory, series_client: AsyncClient
 ) -> None:
-    services, caller = _services(projects, db_factory), _caller()
+    services, caller = _services(card_projects, db_factory), _caller()
     await series_client.post("/api/v1/series", json={"name": "长安宇宙"})
 
     conflict = await _invoke("create_series", {"name": "长安宇宙"}, services, caller)
@@ -157,9 +157,9 @@ async def test_series_tools_report_the_same_failures_as_the_endpoints(
 
 @pytest.mark.parametrize("answer", [True, False], ids=["confirmed", "cancelled"])
 async def test_deleting_a_series_waits_for_the_user(
-    projects: ProjectManager, db_factory, series_client: AsyncClient, answer: bool
+    card_projects: ProjectManager, db_factory, series_client: AsyncClient, answer: bool
 ) -> None:
-    services = _services(projects, db_factory)
+    services = _services(card_projects, db_factory)
     series_id = (await series_client.post("/api/v1/series", json={"name": "长安宇宙"})).json()["id"]
     await series_client.put(f"/api/v1/series/{series_id}/projects/s1")
     confirm = _Answers(answer)
@@ -177,9 +177,9 @@ async def test_deleting_a_series_waits_for_the_user(
 
 @pytest.mark.parametrize("answer", [True, False], ids=["confirmed", "cancelled"])
 async def test_removing_a_project_from_a_series_waits_for_the_user(
-    projects: ProjectManager, db_factory, series_client: AsyncClient, answer: bool
+    card_projects: ProjectManager, db_factory, series_client: AsyncClient, answer: bool
 ) -> None:
-    services = _services(projects, db_factory)
+    services = _services(card_projects, db_factory)
     series_id = (await series_client.post("/api/v1/series", json={"name": "长安宇宙"})).json()["id"]
     await series_client.put(f"/api/v1/series/{series_id}/projects/s1")
     confirm = _Answers(answer)
@@ -196,9 +196,9 @@ async def test_removing_a_project_from_a_series_waits_for_the_user(
 
 
 async def test_dangerous_series_tools_never_run_without_a_confirmation_channel(
-    projects: ProjectManager, db_factory, series_client: AsyncClient
+    card_projects: ProjectManager, db_factory, series_client: AsyncClient
 ) -> None:
-    services, caller = _services(projects, db_factory), _caller(confirm=None)
+    services, caller = _services(card_projects, db_factory), _caller(confirm=None)
     series_id = (await series_client.post("/api/v1/series", json={"name": "长安宇宙"})).json()["id"]
     await series_client.put(f"/api/v1/series/{series_id}/projects/s1")
 
@@ -219,13 +219,13 @@ async def test_dangerous_series_tools_never_run_without_a_confirmation_channel(
 # ---------------------------------------------------------------------------
 
 
-async def test_project_card_edits_return_before_and_after(projects: ProjectManager) -> None:
-    before = projects.load_project("s1")
+async def test_project_card_edits_return_before_and_after(card_projects: ProjectManager) -> None:
+    before = card_projects.load_project("s1")
 
     outcome = await _invoke(
         "update_project_card",
         {"project_name": "s1", "title": " 长安十二时辰 ", "description": "一夜之间的长安"},
-        _services(projects),
+        _services(card_projects),
         _caller(),
     )
 
@@ -234,7 +234,7 @@ async def test_project_card_edits_return_before_and_after(projects: ProjectManag
         "before": {"title": "长安夜", "description": ""},
         "after": {"title": "长安十二时辰", "description": "一夜之间的长安"},
     }
-    after = projects.load_project("s1")
+    after = card_projects.load_project("s1")
     # 名片之外的字段原样保留；metadata 记的是写入时间，每次写入都会更新
     unchanged = ("title", "description", "metadata")
     assert {key: value for key, value in after.items() if key not in unchanged} == {
@@ -253,28 +253,30 @@ async def test_project_card_edits_return_before_and_after(projects: ProjectManag
     ids=["style", "content_mode", "episodes", "nothing"],
 )
 async def test_project_card_edits_reject_fields_outside_the_whitelist(
-    projects: ProjectManager, arguments: dict[str, Any]
+    card_projects: ProjectManager, arguments: dict[str, Any]
 ) -> None:
-    before = projects.load_project("s1")
+    before = card_projects.load_project("s1")
 
-    outcome = await _invoke("update_project_card", arguments, _services(projects), _caller())
+    outcome = await _invoke("update_project_card", arguments, _services(card_projects), _caller())
 
     assert outcome.problem is not None
     assert outcome.problem.code == "invalid_request"
-    assert projects.load_project("s1") == before
+    assert card_projects.load_project("s1") == before
 
 
-async def test_project_card_edits_of_a_missing_project_are_refused(projects: ProjectManager) -> None:
+async def test_project_card_edits_of_a_missing_project_are_refused(card_projects: ProjectManager) -> None:
     outcome = await _invoke(
-        "update_project_card", {"project_name": "nope", "title": "x"}, _services(projects), _caller()
+        "update_project_card", {"project_name": "nope", "title": "x"}, _services(card_projects), _caller()
     )
 
     assert outcome.problem is not None
     assert outcome.problem.code == "project_not_found"
 
 
-async def test_list_projects_shows_the_card_and_series(projects: ProjectManager, db_factory, series_client) -> None:
-    services, caller = _services(projects, db_factory), _caller()
+async def test_list_projects_shows_the_card_and_series(
+    card_projects: ProjectManager, db_factory, series_client
+) -> None:
+    services, caller = _services(card_projects, db_factory), _caller()
     await _invoke(
         "create_project",
         {"name": "s3", "title": "南国", "description": "南方小城的夏天"},
@@ -315,8 +317,8 @@ async def test_project_patch_and_listing_carry_the_description(projects_client: 
 # ---------------------------------------------------------------------------
 
 
-async def test_deleting_a_project_is_not_executed_until_the_user_confirms(projects: ProjectManager) -> None:
-    services = _services(projects)
+async def test_deleting_a_project_is_not_executed_until_the_user_confirms(card_projects: ProjectManager) -> None:
+    services = _services(card_projects)
 
     unconfirmable = await _invoke("delete_project", {"project_name": "s1"}, services, _caller(confirm=None))
     cancelled_confirm = _Answers(False)
@@ -333,20 +335,20 @@ async def test_deleting_a_project_is_not_executed_until_the_user_confirms(projec
     envelope = encode_outcome(_DECLARED["delete_project"], cancelled)
     assert envelope.is_error is False
     assert "没有执行" in envelope.texts[0]
-    assert projects.project_exists("s1")
+    assert card_projects.project_exists("s1")
 
 
 async def test_a_confirmed_project_deletion_can_be_restored(
-    projects: ProjectManager, projects_client: AsyncClient
+    card_projects: ProjectManager, projects_client: AsyncClient
 ) -> None:
     confirm = _Answers(True)
 
-    outcome = await _invoke("delete_project", {"project_name": "s1"}, _services(projects), _caller(confirm))
+    outcome = await _invoke("delete_project", {"project_name": "s1"}, _services(card_projects), _caller(confirm))
 
     assert outcome.value is not None
     assert outcome.value["executed"] is True
     deleted_id = outcome.value["deleted_id"]
-    assert not projects.project_exists("s1")
+    assert not card_projects.project_exists("s1")
     deleted = (await projects_client.get("/api/v1/deleted-projects")).json()["projects"]
     assert [entry["id"] for entry in deleted] == [deleted_id]
 
@@ -355,13 +357,13 @@ async def test_a_confirmed_project_deletion_can_be_restored(
 
     assert restored.status_code == 200
     assert restored.json() == {"name": "s1"}
-    assert projects.load_project("s1")["title"] == "长安夜"
+    assert card_projects.load_project("s1")["title"] == "长安夜"
 
 
-async def test_deleting_a_missing_project_asks_nothing(projects: ProjectManager) -> None:
+async def test_deleting_a_missing_project_asks_nothing(card_projects: ProjectManager) -> None:
     confirm = _Answers()
 
-    outcome = await _invoke("delete_project", {"project_name": "nope"}, _services(projects), _caller(confirm))
+    outcome = await _invoke("delete_project", {"project_name": "nope"}, _services(card_projects), _caller(confirm))
 
     assert outcome.problem is not None
     assert outcome.problem.code == "project_not_found"

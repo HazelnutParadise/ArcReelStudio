@@ -27,7 +27,7 @@ from server.tool_runtime import ConfirmationRequest
 
 
 @pytest.fixture
-def projects(tmp_path: Path) -> ProjectManager:
+def member_projects(tmp_path: Path) -> ProjectManager:
     manager = ProjectManager(tmp_path / "data")
     for name in ("alpha", "beta"):
         manager.create_project(name)
@@ -54,10 +54,13 @@ async def _approve(_request: ConfirmationRequest) -> bool:
 class _ClaudeTools:
     """Claude 引擎的 in-process MCP server（工作台作用域），发送者可换。"""
 
-    def __init__(self, projects: ProjectManager) -> None:
+    def __init__(self, member_projects: ProjectManager) -> None:
         self.sender: str | None = None
         self._server = build_arcreel_mcp_server(
-            project_name=WORKSPACE_SCOPE, data_root=projects.data_root, confirm=_approve, sender=lambda: self.sender
+            project_name=WORKSPACE_SCOPE,
+            data_root=member_projects.data_root,
+            confirm=_approve,
+            sender=lambda: self.sender,
         )["instance"]
 
     async def call(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -68,15 +71,17 @@ class _ClaudeTools:
         return json.loads(text.text)
 
 
-async def _codex_tools(projects: ProjectManager, sender: str | None):
+async def _codex_tools(member_projects: ProjectManager, sender: str | None):
     """Codex 与 Grok 引擎共用的工具（Grok 经本机端点调用同一组执行函数）。"""
-    root = projects.data_root.parent
+    root = member_projects.data_root.parent
     _, callers, _ = await build_session_tools(
         project_name=WORKSPACE_SCOPE,
         project_cwd=root / "workspace",
-        data_root=projects.data_root,
+        data_root=member_projects.data_root,
         user_id="default",
-        policy=AgentAccessPolicy(project_root=root, data_root=projects.data_root, agent_profile_root=root / "profile"),
+        policy=AgentAccessPolicy(
+            project_root=root, data_root=member_projects.data_root, agent_profile_root=root / "profile"
+        ),
         confirm=_approve,
         sender=lambda: sender,
     )
@@ -96,8 +101,8 @@ def _problem(payload: dict[str, Any]) -> str | None:
     return payload.get("problem", {}).get("code")
 
 
-async def test_a_view_member_sees_and_changes_only_what_the_web_allows(projects: ProjectManager) -> None:
-    tools = _ClaudeTools(projects)
+async def test_a_view_member_sees_and_changes_only_what_the_web_allows(member_projects: ProjectManager) -> None:
+    tools = _ClaudeTools(member_projects)
     tools.sender = await _account("member", {"alpha": "view"})
 
     listed = await tools.call("list_projects", {})
@@ -109,12 +114,12 @@ async def test_a_view_member_sees_and_changes_only_what_the_web_allows(projects:
     assert _problem(card) == "project_edit_forbidden"
     assert _problem(trash_invisible) == "project_not_found"
     assert _problem(series) == "series_edit_forbidden"
-    assert projects.load_project("alpha")["title"] == "ALPHA"
-    assert projects.project_exists("beta")
+    assert member_projects.load_project("alpha")["title"] == "ALPHA"
+    assert member_projects.project_exists("beta")
 
 
-async def test_a_member_creating_a_project_becomes_its_editor(projects: ProjectManager) -> None:
-    tools = _ClaudeTools(projects)
+async def test_a_member_creating_a_project_becomes_its_editor(member_projects: ProjectManager) -> None:
+    tools = _ClaudeTools(member_projects)
     tools.sender = await _account("member")
 
     created = await tools.call("create_project", {"name": "gamma", "title": "Gamma"})
@@ -127,8 +132,8 @@ async def test_a_member_creating_a_project_becomes_its_editor(projects: ProjectM
 
 
 @pytest.mark.parametrize("role", ["editor_all", "admin"])
-async def test_full_access_roles_manage_projects_and_series(projects: ProjectManager, role: str) -> None:
-    tools = _ClaudeTools(projects)
+async def test_full_access_roles_manage_projects_and_series(member_projects: ProjectManager, role: str) -> None:
+    tools = _ClaudeTools(member_projects)
     tools.sender = await _account(role)
 
     listed = await tools.call("list_projects", {})
@@ -144,9 +149,9 @@ async def test_full_access_roles_manage_projects_and_series(projects: ProjectMan
     assert deleted["deleted_series"]["executed"] is True
 
 
-async def test_each_call_runs_as_the_current_sender(projects: ProjectManager) -> None:
+async def test_each_call_runs_as_the_current_sender(member_projects: ProjectManager) -> None:
     """同一个会话的工具：发送者换人后，下一次调用就按新的发送者；发送者不明时什么都看不到。"""
-    tools = _ClaudeTools(projects)
+    tools = _ClaudeTools(member_projects)
     member = await _account("member", {"alpha": "view"})
     admin = await _account("admin")
 
@@ -160,9 +165,9 @@ async def test_each_call_runs_as_the_current_sender(projects: ProjectManager) ->
     assert (as_member, as_admin, as_nobody) == (["alpha"], ["alpha", "beta"], [])
 
 
-async def test_codex_and_grok_tools_apply_the_same_rules(projects: ProjectManager) -> None:
-    member_call = await _codex_tools(projects, await _account("member", {"alpha": "view"}))
-    editor_call = await _codex_tools(projects, await _account("editor_all"))
+async def test_codex_and_grok_tools_apply_the_same_rules(member_projects: ProjectManager) -> None:
+    member_call = await _codex_tools(member_projects, await _account("member", {"alpha": "view"}))
+    editor_call = await _codex_tools(member_projects, await _account("editor_all"))
 
     assert _listed(await member_call("list_projects", {})) == ["alpha"]
     assert _problem(await member_call("update_project_card", {"project_name": "alpha", "title": "x"})) == (
@@ -175,12 +180,12 @@ async def test_codex_and_grok_tools_apply_the_same_rules(projects: ProjectManage
     assert _listed(await editor_call("list_projects", {})) == ["alpha", "beta"]
     deleted = await editor_call("delete_project", {"project_name": "beta"})
     assert deleted["deleted_project"]["executed"] is True
-    assert not projects.project_exists("beta")
+    assert not member_projects.project_exists("beta")
 
 
-async def test_a_view_member_cannot_move_a_project_between_series(projects: ProjectManager) -> None:
+async def test_a_view_member_cannot_move_a_project_between_series(member_projects: ProjectManager) -> None:
     """系列成员关系另要求对项目有 edit：即便系列授权为 edit，只能检视的项目也不能放进或移出。"""
-    admin = _ClaudeTools(projects)
+    admin = _ClaudeTools(member_projects)
     admin.sender = await _account("admin")
     series_id = (await admin.call("create_series", {"name": f"系列-{uuid.uuid4().hex[:6]}"}))["series"]["id"]
     member_id = await _account("member", {"alpha": "view"})
@@ -188,7 +193,7 @@ async def test_a_view_member_cannot_move_a_project_between_series(projects: Proj
         await ProjectGrantRepository(session).set_series_grant(
             user_id=member_id, series_id=series_id, permission="edit"
         )
-    member = _ClaudeTools(projects)
+    member = _ClaudeTools(member_projects)
     member.sender = member_id
 
     added = await member.call("add_project_to_series", {"series_id": series_id, "project_name": "alpha"})
