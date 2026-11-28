@@ -20,7 +20,7 @@ This document covers ArcReel's default deployment, PostgreSQL production deploym
 
 Regardless of the method you choose, project images, videos, and other generated assets must be stored persistently.
 
-An ArcReel instance is one shared workspace: several accounts can sign in, every member sees all projects and shares the provider credentials and settings, and administrators can also manage members. ArcReel has no per-project permissions and does not isolate members' data from each other, so invite only collaborators you trust. A PostgreSQL production deployment does not add tenant isolation either.
+An ArcReel instance is one shared workspace: several accounts can sign in and share the provider credentials and settings. Members have one of three roles. Administrators can do everything, including managing members and workspace settings such as providers and the Agent. Edit all can edit every project and the shared asset library. Regular members can only use the projects an administrator opens to them, per project or per series, with either edit or view permission. Projects a member cannot see are left out of the project list, tasks, usage, session history, and deleted projects, and the Agent and remote MCP follow the same permissions. Media files inside a project, such as images and videos, are still served from public URLs that anyone who knows the project name and file path can open, so permissions are not tenant isolation: invite only collaborators you trust. A PostgreSQL production deployment does not add tenant isolation either.
 
 ## 1. Default Deployment: SQLite {#sqlite-deployment}
 

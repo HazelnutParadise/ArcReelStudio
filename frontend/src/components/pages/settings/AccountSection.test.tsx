@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { API } from "@/api";
 import { useAppStore } from "@/stores/app-store";
@@ -10,13 +10,13 @@ import type { CurrentAccount, MemberInfo } from "@/types";
 import { AccountSection } from "./AccountSection";
 
 const ADMIN: CurrentAccount = { id: "default", username: "admin", role: "admin" };
-const MEMBER: CurrentAccount = { id: "u2", username: "editor", role: "user" };
+const MEMBER: CurrentAccount = { id: "u2", username: "editor", role: "member" };
 
 function member(overrides: Partial<MemberInfo>): MemberInfo {
   return {
     id: "u2",
     username: "editor",
-    role: "user",
+    role: "member",
     is_active: true,
     created_at: "2026-11-01T00:00:00Z",
     ...overrides,
@@ -36,7 +36,7 @@ describe("AccountSection", () => {
     render(<AccountSection />);
 
     expect(await screen.findByText("editor")).toBeInTheDocument();
-    expect(screen.getByText("成员", { selector: "[data-slot=badge]" })).toBeInTheDocument();
+    expect(screen.getByText("一般成员", { selector: "[data-slot=badge]" })).toBeInTheDocument();
     expect(screen.queryByRole("table", { name: "成员列表" })).not.toBeInTheDocument();
     expect(listMembers).not.toHaveBeenCalled();
   });
@@ -113,7 +113,7 @@ describe("AccountSection", () => {
     await user.type(within(dialog).getByLabelText("初始密码"), "writer-pass");
     await user.click(within(dialog).getByRole("button", { name: "新增" }));
 
-    expect(create).toHaveBeenCalledWith({ username: "writer", password: "writer-pass", role: "user" });
+    expect(create).toHaveBeenCalledWith({ username: "writer", password: "writer-pass", role: "member" });
     const table = await screen.findByRole("table", { name: "成员列表" });
     expect(await within(table).findByText("writer")).toBeInTheDocument();
   });
@@ -127,7 +127,7 @@ describe("AccountSection", () => {
     await user.click(await screen.findByRole("button", { name: "新增成员" }));
     const dialog = await screen.findByRole("dialog");
 
-    expect(within(dialog).getByText(/管理员另外可以管理成员/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/管理员拥有全部权限/)).toBeInTheDocument();
   });
 
   it("管理员替成员重设密码", async () => {
@@ -144,5 +144,55 @@ describe("AccountSection", () => {
 
     expect(update).toHaveBeenCalledWith("u2", { password: "reset-pass-1" });
     await waitFor(() => expect(useAppStore.getState().toast?.text).toBe("已重设 editor 的密码"));
+  });
+});
+
+describe("AccountSection 成员授权", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("管理员为一般成员开放项目的检视权限", async () => {
+    vi.spyOn(API, "getMe").mockResolvedValue(ADMIN);
+    vi.spyOn(API, "listMembers").mockResolvedValue([
+      member({ id: "default", username: "admin", role: "admin" }),
+      member({ id: "u2", username: "editor", role: "member" }),
+    ]);
+    vi.spyOn(API, "listProjects").mockResolvedValue({
+      projects: [
+        {
+          name: "alpha",
+          title: "Alpha",
+          style: "",
+          thumbnail: null,
+          status: {},
+          last_activity_at: null,
+        },
+      ],
+    });
+    vi.spyOn(API, "listSeries").mockResolvedValue({ series: [] });
+    vi.spyOn(API, "getMemberGrants").mockResolvedValue({ projects: [], series: [] });
+    const grant = vi
+      .spyOn(API, "setMemberProjectGrant")
+      .mockResolvedValue({ projects: [{ project_name: "alpha", permission: "view" }], series: [] });
+    const user = userEvent.setup();
+    render(<AccountSection />);
+
+    await user.click(await screen.findByRole("button", { name: "设定 editor 可用的项目" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("combobox", { name: "Alpha 的权限" }));
+    await user.click(await screen.findByRole("option", { name: "检视" }));
+
+    await waitFor(() => expect(grant).toHaveBeenCalledWith("u2", "alpha", "view"));
+  });
+
+  it("管理员与编辑全部的成员没有授权按钮", async () => {
+    vi.spyOn(API, "getMe").mockResolvedValue(ADMIN);
+    vi.spyOn(API, "listMembers").mockResolvedValue([
+      member({ id: "default", username: "admin", role: "admin" }),
+      member({ id: "u2", username: "editor", role: "editor_all" }),
+    ]);
+    render(<AccountSection />);
+
+    await screen.findByRole("table", { name: "成员列表" });
+    expect(screen.queryByRole("button", { name: "设定 editor 可用的项目" })).not.toBeInTheDocument();
   });
 });

@@ -1,13 +1,25 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useParams, useSearch } from "wouter";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, Bot, Brain, Film, Loader2, Mic, Palette, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import {
+  AlertCircle,
+  Bot,
+  Brain,
+  Film,
+  Loader2,
+  Mic,
+  Palette,
+  SlidersHorizontal,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 
 import { API } from "@/api";
 import { PROJECT_SETTINGS_TABS, ROUTE_APP_PROJECTS, projectSettingsPath, type ProjectSettingsTab } from "@/app-routes";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ProjectMemoryFiles } from "@/components/agent-memory/ProjectMemoryFiles";
+import { ProjectMembersTab } from "./project-settings/ProjectMembersTab";
 import { SaveBar } from "@/components/shared/edit-unit/SaveBar";
 import { PartialSaveError, useEditUnit } from "@/components/shared/edit-unit/useEditUnit";
 import { isValidEpisodeTargetDuration } from "@/components/shared/episode-target-duration";
@@ -58,12 +70,14 @@ const TABS: Record<ProjectSettingsTab, { labelKey: string; icon: LucideIcon }> =
   voice: { labelKey: "project_settings_tab_voice", icon: Mic },
   memory: { labelKey: "agent_memory_project_title", icon: Brain },
   agent: { labelKey: "agent_profile_title", icon: Bot },
+  members: { labelKey: "project_settings_tab_members", icon: Users },
 };
 
 /** 侧栏分组：「项目」四个表单分页共用一个编辑单元，「Agent」两页各管各的保存。 */
 const TAB_GROUPS: { id: string; labelKey: string; tabs: ProjectSettingsTab[] }[] = [
   { id: "project", labelKey: "project_settings_group_project", tabs: ["basics", "style", "models", "voice"] },
   { id: "agent", labelKey: "project_settings_group_agent", tabs: ["memory", "agent"] },
+  { id: "access", labelKey: "project_settings_group_access", tabs: ["members"] },
 ];
 
 function parseTab(search: string): ProjectSettingsTab {
@@ -487,6 +501,9 @@ function LoadedProjectSettings({ projectName, loaded }: { projectName: string; l
       break;
     case "agent":
       content = <AgentProfileTab projectName={projectName} />;
+      break;
+    case "members":
+      content = <ProjectMembersTab projectName={projectName} />;
       break;
   }
 

@@ -1,3 +1,4 @@
+import { useProjectViewOnly } from "@/hooks/useProjectViewOnly";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 
@@ -65,6 +66,8 @@ export function StudioLayout({ children }: StudioLayoutProps) {
   const currentProjectName = useProjectsStore((s) => s.currentProjectName);
   // 演示项目在后端不存在：任务 / 项目事件流和 Agent 都是真实写路径，演示态下整条都不接
   const demoMode = useDemoWorkbench();
+  // 只有检视权限：画布只读，Agent 面板换成说明（驱动 Agent 需要编辑权限，后端同样拒绝）
+  const viewOnly = useProjectViewOnly();
 
   // demoMode 演示→真实切换时先于 store 变为 false，currentProjectName 单独判一次
   // 兜住这一帧仍读到旧演示项目名的窗口，避免对不存在的演示项目建一次必然失败的 SSE 连接。
@@ -294,6 +297,7 @@ export function StudioLayout({ children }: StudioLayoutProps) {
               overlay && agentOpen && "w-[calc(100%+var(--workspace-agent-width))]",
             )}
           >
+            {viewOnly && <ViewOnlyNotice />}
             {children}
           </main>
         </ResizablePanel>
@@ -331,11 +335,20 @@ export function StudioLayout({ children }: StudioLayoutProps) {
               !agentOpen && "invisible opacity-0",
             )}
           >
-            {demoMode ? <DemoAssistantPanel /> : <AgentCopilot />}
+            {demoMode ? <DemoAssistantPanel /> : viewOnly ? <ViewOnlyNotice /> : <AgentCopilot />}
           </aside>
         </ResizablePanel>
       </ResizablePanelGroup>
     </div>
+  );
+}
+
+function ViewOnlyNotice() {
+  const { t } = useTranslation("dashboard");
+  return (
+    <p role="status" className="m-3 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
+      {t("project_view_only_notice")}
+    </p>
   );
 }
 

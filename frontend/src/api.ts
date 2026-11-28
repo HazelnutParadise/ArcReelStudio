@@ -55,6 +55,9 @@ import type {
   CreateMemberRequest,
   CurrentAccount,
   MemberInfo,
+  MemberGrants,
+  ProjectMemberGrant,
+  ProjectPermission,
   UpdateMemberRequest,
   AssetLibraryAccount,
   AssetLibraryAccountList,
@@ -560,6 +563,8 @@ class API {
     project: ProjectData;
     scripts: Record<string, EpisodeScript>;
     asset_fingerprints?: Record<string, number>;
+    /** 调用者对项目的权限；`view` 时编辑操作停用。 */
+    permission?: ProjectPermission | null;
   }> {
     return this.request(`/projects/${encodeURIComponent(name)}`, { signal: options.signal });
   }
@@ -3335,6 +3340,43 @@ class API {
   /** 修改成员的角色、启用状态或重设密码（仅管理员）。 */
   static async updateMember(userId: string, body: UpdateMemberRequest): Promise<MemberInfo> {
     return this.request(`/users/${encodeURIComponent(userId)}`, { method: "PATCH", body: JSON.stringify(body) });
+  }
+
+  /** 成员拿到的项目与系列授权（仅管理员）。 */
+  static async getMemberGrants(userId: string, options: { signal?: AbortSignal } = {}): Promise<MemberGrants> {
+    return this.request(`/users/${encodeURIComponent(userId)}/grants`, { signal: options.signal });
+  }
+
+  /** 设定或收回成员对项目的授权（仅管理员）；`permission` 为 null 表示收回。 */
+  static async setMemberProjectGrant(
+    userId: string,
+    projectName: string,
+    permission: ProjectPermission | null,
+  ): Promise<MemberGrants> {
+    const path = `/users/${encodeURIComponent(userId)}/grants/projects/${encodeURIComponent(projectName)}`;
+    return permission === null
+      ? this.request(path, { method: "DELETE" })
+      : this.request(path, { method: "PUT", body: JSON.stringify({ permission }) });
+  }
+
+  /** 设定或收回成员对系列的授权（仅管理员）；系列内现有与之后加入的项目都继承。 */
+  static async setMemberSeriesGrant(
+    userId: string,
+    seriesId: number,
+    permission: ProjectPermission | null,
+  ): Promise<MemberGrants> {
+    const path = `/users/${encodeURIComponent(userId)}/grants/series/${seriesId}`;
+    return permission === null
+      ? this.request(path, { method: "DELETE" })
+      : this.request(path, { method: "PUT", body: JSON.stringify({ permission }) });
+  }
+
+  /** 项目开放给了哪些成员（仅管理员）。 */
+  static async listProjectMembers(
+    projectName: string,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<ProjectMemberGrant[]> {
+    return this.request(`/projects/${encodeURIComponent(projectName)}/members`, { signal: options.signal });
   }
 
   // ==================== 模型目录 API ====================

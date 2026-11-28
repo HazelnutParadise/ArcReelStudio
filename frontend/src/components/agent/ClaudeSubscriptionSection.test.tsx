@@ -94,7 +94,7 @@ describe("ClaudeSubscriptionSection", () => {
   });
 
   it("only shows the status to members", async () => {
-    asRole("user");
+    asRole("editor_all");
     vi.spyOn(API, "getClaudeSubscription").mockResolvedValue(connected);
     render(<ClaudeSubscriptionSection />);
 
