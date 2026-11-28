@@ -288,7 +288,7 @@ async def get_task(
 ):
     queue = get_task_queue()
     task = await queue.get_task(task_id)
-    if not await _task_visible_to(current_user, task, "view"):
+    if task is None or not await _task_visible_to(current_user, task, "view"):
         raise NotFoundError("task_not_found", id=task_id)
     [localized] = await _with_resource_refs([_localize_task(task, _t, names)], _t)
     return {"task": localized}

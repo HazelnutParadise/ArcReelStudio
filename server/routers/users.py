@@ -9,6 +9,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from lib.access.project_access import as_permission
 from lib.db import async_session_factory
 from lib.db.models.user import User
 from lib.db.repositories.project_grant_repo import ProjectGrantRepository
@@ -196,8 +197,8 @@ async def list_project_members(project_name: str, _admin: AdminUser) -> list[Pro
             user_id=user.id,
             username=user.username,
             role=user.role,
-            project_permission=direct.get(user.id),
-            series_permission=inherited.get(user.id),
+            project_permission=as_permission(direct.get(user.id)),
+            series_permission=as_permission(inherited.get(user.id)),
         )
         for user in members
         if user.id in direct or user.id in inherited

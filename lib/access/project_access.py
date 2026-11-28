@@ -26,6 +26,15 @@ ProjectPermission = Literal["view", "edit"]
 _RANK = {permission: rank for rank, permission in enumerate(PROJECT_PERMISSIONS)}
 
 
+def as_permission(value: object) -> ProjectPermission | None:
+    """把数据库里读出的字符串收窄成权限值；不认识的值视为没有授权。"""
+    if value == "view":
+        return "view"
+    if value == "edit":
+        return "edit"
+    return None
+
+
 def higher_permission(a: ProjectPermission | None, b: ProjectPermission | None) -> ProjectPermission | None:
     """两个来源里较高的权限；``None`` 表示该来源没有授权。"""
     if a is None:
@@ -101,7 +110,7 @@ async def load_project_access(session: AsyncSession, *, user_id: str, role: str)
         select(ProjectGrant.project_name, ProjectGrant.permission).where(ProjectGrant.user_id == user_id)
     )
     permissions: dict[str, ProjectPermission] = {
-        name: permission for name, permission in project_rows.all() if permission in _RANK
+        name: granted for name, permission in project_rows.all() if (granted := as_permission(permission)) is not None
     }
     inherited_rows = await session.execute(
         select(SeriesProject.project_name, SeriesGrant.permission)
@@ -109,8 +118,8 @@ async def load_project_access(session: AsyncSession, *, user_id: str, role: str)
         .where(SeriesGrant.user_id == user_id)
     )
     for name, permission in inherited_rows.all():
-        if permission in _RANK:
-            permissions[name] = higher_permission(permissions.get(name), permission) or permission
+        if (granted := as_permission(permission)) is not None:
+            permissions[name] = higher_permission(permissions.get(name), granted) or granted
     return ProjectAccess(unrestricted=False, permissions=permissions)
 
 
@@ -130,7 +139,9 @@ async def load_series_permissions(session: AsyncSession, *, user_id: str) -> dic
     rows = await session.execute(
         select(SeriesGrant.series_id, SeriesGrant.permission).where(SeriesGrant.user_id == user_id)
     )
-    return {series_id: permission for series_id, permission in rows.all() if permission in _RANK}
+    return {
+        series_id: granted for series_id, permission in rows.all() if (granted := as_permission(permission)) is not None
+    }
 
 
 async def grant_project_creator(sessions: async_sessionmaker[AsyncSession], *, user_id: str, project_name: str) -> None:
@@ -152,6 +163,7 @@ __all__ = [
     "NO_ACCESS",
     "ProjectAccess",
     "ProjectPermission",
+    "as_permission",
     "grant_project_creator",
     "higher_permission",
     "load_account_access",
