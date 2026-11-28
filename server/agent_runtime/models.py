@@ -121,6 +121,8 @@ class SessionMeta(BaseModel):
     """非空表示本会话由分叉产生，值为被分叉会话的 sdk_session_id。"""
     fork_anchor_uuid: str | None = None
     """分叉锚点在 transcript 域的 entry uuid，与 fork_parent_session_id 同时写入。"""
+    owner_account_id: str | None = None
+    """工作台会话所属的账号；项目会话为 None。"""
     created_at: datetime
     updated_at: datetime
 

@@ -20,11 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lib import PROJECT_ROOT
 from lib.backends.subscription_shared import PROVIDER_CHATGPT_SUBSCRIPTION, PROVIDER_GROK_SUBSCRIPTION
-from lib.db import async_session_factory
 from lib.db.base import DEFAULT_USER_ID
 from lib.db.repositories.credential_repository import CredentialRepository
-from lib.db.repositories.project_grant_repo import ProjectGrantRepository
-from lib.db.repositories.user_repo import UserRepository
 from lib.infra.data_root_layout import DataRootLayout
 from lib.project.project_manager import ProjectManager
 from server.agent_runtime import session_tool_endpoint
@@ -32,7 +29,7 @@ from server.agent_runtime.codex_engine import build_session_tools
 from server.agent_runtime.event_log import EventLogStore
 from server.agent_runtime.models import CONFIRMATION_ANSWER_KEY, CONFIRMATION_APPROVE, CONFIRMATION_CANCEL
 from server.agent_runtime.options_assembler import WORKSPACE_BUILTIN_TOOLS
-from server.agent_runtime.session_manager import ManagedSession, SessionManager
+from server.agent_runtime.session_manager import ManagedSession, SessionManager, SessionOwnershipError
 from server.agent_runtime.session_scope import WORKSPACE_SCOPE, WORKSPACE_USAGE_PROJECT
 from server.agent_runtime.session_store import SessionMetaStore
 from server.agent_runtime.session_tool_endpoint import SessionTools, session_tool_registry
@@ -94,6 +91,19 @@ def sdk_options(monkeypatch: pytest.MonkeyPatch) -> list[ClaudeAgentOptions]:
     def sdk_client(options: ClaudeAgentOptions) -> FakeSDKClient:
         seen.append(options)
         return _turn("sdk-workspace", str(len(seen)))
+
+    use_sdk_client(monkeypatch, sdk_client)
+    return seen
+
+
+@pytest.fixture
+def open_turn_options(monkeypatch: pytest.MonkeyPatch) -> list[ClaudeAgentOptions]:
+    """CLI 开始了一轮但还没结束：这一轮里的工具调用按开始这一轮的发送者执行。"""
+    seen: list[ClaudeAgentOptions] = []
+
+    def sdk_client(options: ClaudeAgentOptions) -> FakeSDKClient:
+        seen.append(options)
+        return FakeSDKClient(frames=[system_frame("init", session_id="sdk-open", uuid=f"init-open-{len(seen)}")])
 
     use_sdk_client(monkeypatch, sdk_client)
     return seen
@@ -227,7 +237,7 @@ async def test_project_and_workspace_sessions_are_listed_apart(workspace_manager
 )
 async def test_deleting_a_project_in_a_workspace_session_waits_for_the_users_answer(
     workspace_manager: SessionManager,
-    sdk_options: list[ClaudeAgentOptions],
+    open_turn_options: list[ClaudeAgentOptions],
     workspace_projects: ProjectManager,
     answer: str,
     executed: bool,
@@ -235,8 +245,8 @@ async def test_deleting_a_project_in_a_workspace_session_waits_for_the_users_ans
     set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
     session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "把 demo 删掉")
     try:
-        managed = await _until_idle(workspace_manager, session_id)
-        call = asyncio.create_task(_call(sdk_options[0], "delete_project", {"project_name": "demo"}))
+        managed = workspace_manager.sessions[session_id]
+        call = asyncio.create_task(_call(open_turn_options[0], "delete_project", {"project_name": "demo"}))
 
         payload = await _pending_confirmation(managed)
         assert payload["type"] == "ask_user_question"
@@ -262,12 +272,12 @@ async def test_deleting_a_project_in_a_workspace_session_waits_for_the_users_ans
 
 
 async def test_a_pending_confirmation_is_cancelled_when_the_session_closes(
-    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], workspace_projects: ProjectManager
+    workspace_manager: SessionManager, open_turn_options: list[ClaudeAgentOptions], workspace_projects: ProjectManager
 ) -> None:
     set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
     session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "把 demo 删掉")
-    managed = await _until_idle(workspace_manager, session_id)
-    call = asyncio.create_task(_call(sdk_options[0], "delete_project", {"project_name": "demo"}))
+    managed = workspace_manager.sessions[session_id]
+    call = asyncio.create_task(_call(open_turn_options[0], "delete_project", {"project_name": "demo"}))
     await _pending_confirmation(managed)
 
     await workspace_manager.close_session(session_id)
@@ -435,15 +445,15 @@ async def test_a_grok_tool_call_dropped_by_the_client_is_never_executed_after_ap
 
 
 async def test_an_unanswered_confirmation_expires_and_is_withdrawn(
-    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions], workspace_projects: ProjectManager
+    workspace_manager: SessionManager, open_turn_options: list[ClaudeAgentOptions], workspace_projects: ProjectManager
 ) -> None:
     """等确认超过上限按取消处理：问题撤下（卡片消失），之后的确认找不到问题，项目不会被删除。"""
     workspace_manager._confirmation_timeout = 0.2
     set_agent_driver(DEFAULT_USER_ID)  # 发送者：出厂的默认管理员
     session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "把 demo 删掉")
     try:
-        managed = await _until_idle(workspace_manager, session_id)
-        call = asyncio.create_task(_call(sdk_options[0], "delete_project", {"project_name": "demo"}))
+        managed = workspace_manager.sessions[session_id]
+        call = asyncio.create_task(_call(open_turn_options[0], "delete_project", {"project_name": "demo"}))
         payload = await _pending_confirmation(managed)
 
         result = await asyncio.wait_for(call, 5)
@@ -500,27 +510,12 @@ async def test_workspace_usage_is_recorded_under_the_workspace_key(
     assert [call["project_name"] for call in recorded] == [WORKSPACE_USAGE_PROJECT]
 
 
-async def _member_with_view(project_name: str) -> str:
-    async with async_session_factory() as session, session.begin():
-        user = await UserRepository(session).create(
-            username=f"ws-{uuid.uuid4().hex[:8]}", password_hash="x", role="member"
-        )
-        await ProjectGrantRepository(session).set_project_grant(
-            user_id=user.id, project_name=project_name, permission="view"
-        )
-        return user.id
-
-
-@pytest.mark.parametrize("merged", [False, True], ids=["next_turn", "merged_into_turn"])
-async def test_a_turn_keeps_the_permissions_of_its_own_sender(
-    workspace_manager: SessionManager, monkeypatch: pytest.MonkeyPatch, merged: bool
+async def test_a_turn_runs_as_its_sender_and_a_cli_started_turn_has_none(
+    workspace_manager: SessionManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """管理员的一轮还在跑时成员发来消息：这一轮的工具仍按管理员执行；成员的消息开始下一轮后才按成员执行。
-
-    CLI 把成员的消息并入管理员这一轮时，这一轮同时代表两人，权限取交集（只剩成员能看的项目）。
-    """
-    member = await _member_with_view("demo")
-    client = FakeSDKClient(frames=[system_frame("init", session_id="sdk-race", uuid="init-race")])
+    """一轮按开始它的消息的发送者（会话所属账号）执行；一轮结束后发送者清空，CLI 自行开启的一轮发送者不明、拒绝写入；
+    所属账号的下一条消息开始新一轮后恢复。"""
+    client = FakeSDKClient(frames=[system_frame("init", session_id="sdk-turns", uuid="init-turns")])
     seen: list[ClaudeAgentOptions] = []
 
     def sdk_client(options: ClaudeAgentOptions) -> FakeSDKClient:
@@ -528,29 +523,54 @@ async def test_a_turn_keeps_the_permissions_of_its_own_sender(
         return client
 
     use_sdk_client(monkeypatch, sdk_client)
-    set_agent_driver(DEFAULT_USER_ID)  # 管理员开始这一轮
+    set_agent_driver(DEFAULT_USER_ID)
     session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "列出项目")
+    managed = workspace_manager.sessions[session_id]
     try:
-        set_agent_driver(member)  # 管理员这一轮还没结束，成员发来消息
-        await workspace_manager.send_message(session_id, "我也看看")
-
         during = _listed(_payload(await _call(seen[0], "list_projects", {})))
-        if not merged:
-            client.push_frame(result_frame(session_id="sdk-race", uuid="r-admin"))
-        client.push_frame(command_lifecycle_frame(client.sent_messages[-1]["uuid"], "started", session_id="sdk-race"))
-        managed = workspace_manager.sessions[session_id]
+
+        client.push_frame(result_frame(session_id="sdk-turns", uuid="r-1"))
         for _ in range(250):
-            if member in managed.turn_senders:
+            if managed.turn_sender is None:
                 break
             await asyncio.sleep(0.02)
-        after = _listed(_payload(await _call(seen[0], "list_projects", {})))
-        created = _payload(await _call(seen[0], "create_series", {"name": f"系列-{uuid.uuid4().hex[:6]}"}))
+        # CLI 自行开启的一轮（没有对应的消息）：没有发送者
+        cli_listed = _listed(_payload(await _call(seen[0], "list_projects", {})))
+        cli_write = _payload(await _call(seen[0], "create_series", {"name": f"系列-{uuid.uuid4().hex[:6]}"}))
+
+        await workspace_manager.send_message(session_id, "再列一次")
+        client.push_frame(command_lifecycle_frame(client.sent_messages[-1]["uuid"], "started", session_id="sdk-turns"))
+        for _ in range(250):
+            if managed.turn_sender == DEFAULT_USER_ID:
+                break
+            await asyncio.sleep(0.02)
+        next_turn = _listed(_payload(await _call(seen[0], "list_projects", {})))
     finally:
         await workspace_manager.close_session(session_id)
 
     assert during == ["demo", "other"]
-    assert after == ["demo"]
-    assert created["problem"]["code"] == "series_edit_forbidden"
+    assert cli_listed == []
+    assert cli_write["problem"]["code"] == "sender_unknown"
+    assert next_turn == ["demo", "other"]
+
+
+async def test_only_the_owner_can_send_into_a_workspace_session(
+    workspace_manager: SessionManager, sdk_options: list[ClaudeAgentOptions]
+) -> None:
+    """工作台会话只有所属账号能发言：路由已回 404，会话层另守住这个不变量，一轮因此只有一个发送者。"""
+    set_agent_driver(DEFAULT_USER_ID)
+    session_id = await workspace_manager.send_new_session(WORKSPACE_SCOPE, "想个题材")
+    try:
+        await _until_idle(workspace_manager, session_id)
+        meta = await workspace_manager.meta_store.get(session_id)
+        assert meta is not None
+        assert meta.owner_account_id == DEFAULT_USER_ID
+
+        set_agent_driver("another-member")
+        with pytest.raises(SessionOwnershipError):
+            await workspace_manager.send_message(session_id, "我也想说")
+    finally:
+        await workspace_manager.close_session(session_id)
 
 
 async def test_an_unknown_sender_reads_nothing_and_writes_nothing(

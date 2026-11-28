@@ -41,7 +41,28 @@ from server.auth import CurrentUser, reject_embedded_agent
 from server.i18n import Translator, get_locale
 from server.services.project_access import set_agent_driver
 
-router = APIRouter()
+
+async def _require_workspace_session_owner(request: Request, current_user: CurrentUser) -> None:
+    """工作台会话只属于建立它的账号：别人对它的一切操作（读取、订阅、发言、改写、排队消息、中断、删除、回答）
+    都与会话不存在同形，回 404，不暴露它的存在。挂在整个 router 上，项目前缀下不做事（项目会话按项目权限）。
+
+    发送接口的会话 id 在请求体里，由 :func:`send_message` 自己检查。
+    """
+    if request.path_params.get("project_name") is not None:
+        return
+    session_id = request.path_params.get("session_id")
+    if session_id is None:
+        return
+    await _ensure_workspace_owner(get_assistant_service(), session_id, current_user.id)
+
+
+async def _ensure_workspace_owner(service: AssistantService, session_id: str, account_id: str) -> None:
+    meta = await service.get_session(session_id)
+    if meta is None or meta.project_name != WORKSPACE_SCOPE or meta.owner_account_id != account_id:
+        raise NotFoundError("session_not_found", session_id=session_id)
+
+
+router = APIRouter(dependencies=[Depends(_require_workspace_session_owner)])
 
 
 def _session_scope(request: Request) -> str:
@@ -186,6 +207,9 @@ async def send_message(
 ):
     # 驱动 Agent 要求项目 edit（路由的项目权限依赖已查过）；开始新会话时 Agent 以这位成员的身份工作
     set_agent_driver(current_user.id)
+    if project_name == WORKSPACE_SCOPE and req.session_id:
+        # 工作台会话只有所属账号能发言；别人当作会话不存在
+        await _ensure_workspace_owner(get_assistant_service(), req.session_id, current_user.id)
     try:
         service = get_assistant_service()
         return await service.send_or_create(
@@ -297,6 +321,7 @@ async def rewrite_message(
 @router.get("/sessions")
 async def list_sessions(
     project_name: SessionScope,
+    current_user: CurrentUser,
     _t: Translator,
     status: Literal["idle", "running", "completed", "error", "interrupted"] | None = None,
     limit: int = Query(default=50, ge=1, le=200),
@@ -304,7 +329,12 @@ async def list_sessions(
 ):
     try:
         sessions = await get_assistant_service().list_sessions(
-            project_name=project_name, status=status, limit=limit, offset=offset
+            project_name=project_name,
+            status=status,
+            limit=limit,
+            offset=offset,
+            # 工作台会话只列出自己的
+            owner_account_id=current_user.id if project_name == WORKSPACE_SCOPE else None,
         )
         return {"sessions": [s.model_dump() for s in sessions]}
     except HTTPException:

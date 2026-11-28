@@ -175,9 +175,12 @@ class AssistantService:
         status: SessionStatus | None = None,
         limit: int = 50,
         offset: int = 0,
+        owner_account_id: str | None = None,
     ) -> list[SessionMeta]:
-        """List sessions, injecting SDK summary as title when available."""
-        sessions = await self.meta_store.list(project_name=project_name, status=status, limit=limit, offset=offset)
+        """List sessions, injecting SDK summary as title when available. ``owner_account_id`` 只列这个账号的工作台会话。"""
+        sessions = await self.meta_store.list(
+            project_name=project_name, status=status, limit=limit, offset=offset, owner_account_id=owner_account_id
+        )
         if not sessions or project_name is None:
             return sessions
 

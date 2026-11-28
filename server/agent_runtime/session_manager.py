@@ -283,6 +283,17 @@ def _content_text(content: str | list[dict[str, Any]]) -> str:
     return "\n".join(str(block.get("text", "")) for block in content if block.get("type") == "text")
 
 
+def _workspace_turn_senders(managed: ManagedSession | None) -> tuple[str | None, ...]:
+    """工作台工具这一次调用的发送者：正在执行的一轮由所属账号开始时是他，否则没有（工具按发送者不明拒绝写入）。"""
+    if managed is None or managed.turn_sender is None or managed.turn_sender != managed.owner_account_id:
+        return ()
+    return (managed.turn_sender,)
+
+
+class SessionOwnershipError(FileNotFoundError):
+    """不是工作台会话所属账号的人要在会话里发言：与会话不存在同形（路由回 404）。"""
+
+
 def _make_session_channel() -> SseChannel:
     """会话订阅广播通道：溢出策略为「逐出非关键消息 + 溢出信号」。
 
@@ -347,9 +358,11 @@ class ManagedSession:
     auth_source: AuthSource = "api_key"
     #: 跑这个会话的 Agent 引擎；新会话落库时写进 agent_sessions.engine
     engine: str = "claude"
-    #: 正在执行（或最近一轮）的发送者，一轮开始时定下；CLI 把后来的消息并入这一轮时追加。
-    #: 工作台会话的工具按他们的权限执行（见 workspace_caller），别人在这一轮进行中发来的消息不改变它
-    turn_senders: tuple[str | None, ...] = ()
+    #: 工作台会话所属的账号（只有它能在会话里发言）；项目会话为 None
+    owner_account_id: str | None = None
+    #: 正在执行的这一轮的发送者：一轮由一条排队消息开始时定下，一轮结束时清空。CLI 自行开启、不对应任何消息的一轮
+    #: 没有发送者，工作台工具因此一律拒绝写入（见 workspace_caller）
+    turn_sender: str | None = None
     # 这段连接读到额度用完或认证失败：(读到过, 到期时间)；到期时间 None 表示要等重新配置。离开 running 时结算
     auth_failure: tuple[bool, float | None] = (False, None)
     # 本连接的用量计量：流内请求与 model_usage 的差分基线（docs/adr/0102）。
@@ -1031,7 +1044,7 @@ class SessionManager:
                 locale=locale,
                 stderr=startup_stderr,
                 confirm=self._build_tool_confirmer(managed_ref),
-                sender=lambda: managed_ref[0].turn_senders if managed_ref[0] is not None else (),
+                sender=lambda: _workspace_turn_senders(managed_ref[0]),
             )
         except AgentConnectionMissing:
             # 没有连线：一个进程都没起，原样交给路由层提示去设置
@@ -1060,7 +1073,8 @@ class SessionManager:
             agent_pricing=launch.agent_pricing,
             auth_source=launch.auth_source,
             engine=launch.engine,
-            turn_senders=(current_agent_driver(),),
+            owner_account_id=current_agent_driver() if is_workspace_scope(project_name) else None,
+            turn_sender=current_agent_driver(),
         )
         if user_entry is not None:
             managed.pending_initial_user_entry = {"entry": user_entry, "client_key": client_key}
@@ -1438,7 +1452,7 @@ class SessionManager:
                 locale=locale,
                 stderr=startup_stderr,
                 confirm=self._build_tool_confirmer(managed_ref),
-                sender=lambda: managed_ref[0].turn_senders if managed_ref[0] is not None else (),
+                sender=lambda: _workspace_turn_senders(managed_ref[0]),
             )
         except AgentConnectionMissing:
             # 没有连线：一个进程都没起，原样交给路由层提示去设置
@@ -1470,6 +1484,7 @@ class SessionManager:
             agent_pricing=launch.agent_pricing,
             auth_source=launch.auth_source,
             engine=launch.engine,
+            owner_account_id=meta.owner_account_id,
             # 恢复会话的 CLI 带着此前的累计用量，差分以恢复后第一条结果为起点
             usage_meter=TurnUsageMeter(resumed=resumable),
             resolved_sdk_id=meta.id,  # 标记为已注册，防止重复创建 DB 记录
@@ -1539,6 +1554,9 @@ class SessionManager:
                 return accepted
 
         managed = await self.get_or_connect(session_id, meta=meta, locale=locale, resumable=resumable)
+        if is_workspace_scope(managed.project_name) and current_agent_driver() != managed.owner_account_id:
+            # 工作台会话只有所属账号能发言，一轮因此只有一个发送者（路由已按所属账号检查，这里守住不变量）
+            raise SessionOwnershipError(f"session not found: {session_id}")
         managed.last_activity = time.monotonic()
 
         # 查重、登记、投递与失败回滚共用一个临界区；重试只认领已完成投递的消息。
@@ -1660,10 +1678,8 @@ class SessionManager:
         if lifecycle.state == "started":
             # 用量按轮次记账：送入时它可能还排在进行中的轮次之后，被接纳时才计入本轮的 prompt
             text = _content_text(queued.entry.get("content", []))
-            # 一轮的发送者在它开始时定下；并入进行中的一轮的消息让这一轮同时代表它的发送者（权限取交集）
-            managed.turn_senders = (
-                (queued.sender_id,) if managed.turn_usage_recorded else (*managed.turn_senders, queued.sender_id)
-            )
+            # 一轮的发送者在它开始时定下（工作台会话只有所属账号能发言，并入进行中的一轮的消息也是他发的）
+            managed.turn_sender = queued.sender_id
             managed.last_user_prompt = text if managed.turn_usage_recorded else f"{managed.last_user_prompt}\n{text}"
             managed.turn_usage_recorded = False
             if managed.entry_pipeline is not None:
@@ -2009,6 +2025,8 @@ class SessionManager:
         except Exception:
             logger.exception("记录 assistant usage 失败 session_id=%s", managed.session_id)
         managed.turn_usage_recorded = True
+        # 一轮结束：CLI 之后自行开启的一轮不继承这一轮的发送者
+        managed.turn_sender = None
         managed.interrupt_requested = False
 
     async def _settle_cli_idle(self, managed: ManagedSession, epoch: int) -> None:
@@ -2535,7 +2553,9 @@ class SessionManager:
             if registered:
                 self._channels[sdk_id] = managed.channel
             try:
-                await self.meta_store.create(managed.project_name, sdk_id, engine=managed.engine)
+                await self.meta_store.create(
+                    managed.project_name, sdk_id, engine=managed.engine, owner_account_id=managed.owner_account_id
+                )
             except BaseException:
                 if registered and self._channels.get(sdk_id) is managed.channel:
                     del self._channels[sdk_id]
