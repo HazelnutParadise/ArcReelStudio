@@ -287,3 +287,34 @@ def test_grants_follow_a_deleted_project_and_come_back_on_restore(member_app_cli
         _get(member_app_client, f"/api/v1/projects/{listing_world['a']}", listing_world["member"]).json()["permission"]
         == "view"
     )
+
+
+def test_shared_assets_hide_source_projects_the_caller_cannot_see(member_app_client, listing_world):
+    from lib.db.repositories.asset_repo import AssetRepository
+
+    async def seed(session):
+        repo = AssetRepository(session)
+        a = await repo.create(type="character", name=f"from-a-{listing_world['a']}", source_project=listing_world["a"])
+        b = await repo.create(type="character", name=f"from-b-{listing_world['b']}", source_project=listing_world["b"])
+        return a.id, b.id
+
+    asset_a, asset_b = _run(seed)
+    listed = {
+        item["id"]: item["source_project"]
+        for item in _get(member_app_client, "/api/v1/assets", listing_world["member"], limit=200).json()["items"]
+    }
+    assert listed[asset_a] == listing_world["a"]
+    assert listed[asset_b] is None
+    detail = _get(member_app_client, f"/api/v1/assets/{asset_b}", listing_world["member"]).json()["asset"]
+    assert detail["source_project"] is None
+    editor = _get(member_app_client, f"/api/v1/assets/{asset_b}", listing_world["editor"]).json()["asset"]
+    assert editor["source_project"] == listing_world["b"]
+
+
+def test_public_media_404_does_not_reveal_whether_a_project_exists(member_app_client, listing_world):
+    """匿名可达的媒体端点：项目不存在与文件不存在的 404 一模一样。"""
+    existing = member_app_client.get(f"/api/v1/files/{listing_world['b']}/characters/missing.png")
+    missing = member_app_client.get("/api/v1/files/no-such-project-x/characters/missing.png")
+
+    assert existing.status_code == missing.status_code == 404
+    assert existing.json() == missing.json()

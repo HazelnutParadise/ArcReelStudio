@@ -70,11 +70,11 @@ from lib.project.asset_types import (
 from lib.project.project_change_hints import project_change_source
 from lib.project.project_manager import ProjectManager, get_project_manager
 from lib.project.resource_paths import CHARACTER_DERIVATIVE_RESOURCE_TYPE
-from server.auth import CurrentUser
+from server.auth import CurrentUser, CurrentUserInfo
 from server.i18n import Translator
 from server.routers._asset_router_factory import localize_project_asset_name_conflict
 from server.services.asset_library_fields import update_library_asset_fields
-from server.services.project_access import ensure_project_permission
+from server.services.project_access import ensure_project_permission, visible_project_filter
 from server.services.workspace_access import member_use
 
 logger = logging.getLogger(__name__)
@@ -113,6 +113,16 @@ def _serialize(asset, derivatives: Sequence[AssetDerivative] = ()) -> dict:
             {"name": d.name, "description": d.description, "image_path": d.image_path} for d in derivatives
         ],
     }
+
+
+async def _hide_invisible_sources(user: CurrentUserInfo, *payloads: dict | None) -> None:
+    """来源项目调用者看不到时不回传项目名（Spec #43）：共用素材本身人人可用，来源项目只给看得到的人。"""
+    visible = await visible_project_filter(user)
+    if visible is None:
+        return
+    for payload in payloads:
+        if payload is not None and payload.get("source_project") not in visible:
+            payload["source_project"] = None
 
 
 async def _serialize_one(repo: AssetRepository, asset) -> dict:
@@ -228,6 +238,7 @@ async def _delete_global_asset_files(rel_paths: Iterable[str]) -> None:
 
 @router.get("")
 async def list_assets(
+    current_user: CurrentUser,
     _t: Translator,
     type: str | None = None,
     q: str | None = None,
@@ -245,21 +256,25 @@ async def list_assets(
         by_asset = await repo.list_derivatives_by_asset_ids([a.id for a in items])
         matched = await repo.count_by_type(q=q)
     counts = {asset_type: matched.get(asset_type, 0) for asset_type in sorted(GLOBAL_LIBRARY_ASSET_TYPES)}
+    serialized = [_serialize(a, by_asset.get(a.id, ())) for a in items]
+    await _hide_invisible_sources(current_user, *serialized)
     return {
-        "items": [_serialize(a, by_asset.get(a.id, ())) for a in items],
+        "items": serialized,
         "total": matched.get(type, 0) if type else sum(counts.values()),
         "counts": counts,
     }
 
 
 @router.get("/{asset_id}")
-async def get_asset(asset_id: str, _t: Translator):
+async def get_asset(asset_id: str, current_user: CurrentUser, _t: Translator):
     async with async_session_factory() as s:
         repo = AssetRepository(s)
         a = await repo.get_by_id(asset_id)
         if not a:
             raise HTTPException(status_code=404, detail=_t("asset_not_found", name=asset_id))
-        return {"asset": await _serialize_one(repo, a)}
+        payload = await _serialize_one(repo, a)
+    await _hide_invisible_sources(current_user, payload)
+    return {"asset": payload}
 
 
 @router.post("")
@@ -320,12 +335,14 @@ class UpdateAssetRequest(BaseModel):
 async def update_asset(
     asset_id: str,
     req: UpdateAssetRequest,
+    current_user: CurrentUser,
     _t: Translator,
 ):
     changes = {k: v for k, v in req.model_dump().items() if v is not None}
     async with async_session_factory() as s:
         a = await update_library_asset_fields(s, asset_id, changes)
         payload = await _serialize_one(AssetRepository(s), a)
+    await _hide_invisible_sources(current_user, payload)
     return {"asset": payload}
 
 
@@ -356,6 +373,7 @@ async def delete_asset(asset_id: str, _t: Translator):
 @router.post("/{asset_id}/image")
 async def replace_image(
     asset_id: str,
+    current_user: CurrentUser,
     _t: Translator,
     image: UploadFile = File(...),
 ):
@@ -396,6 +414,7 @@ async def replace_image(
         if old_image is not None and old_image.path != new_image.path:
             await _delete_global_asset_files([old_image.path])
 
+    await _hide_invisible_sources(current_user, payload)
     return {"asset": payload}
 
 
@@ -460,7 +479,7 @@ async def from_project(
         located = await asyncio.to_thread(
             _locate_sources, source_project_dir, req.resource_type, resource_key, resource
         )
-        return await _store_from_project(req, _t, resource, located)
+        return await _store_from_project(req, _t, resource, located, current_user)
 
 
 def _project_dir_or_none(project_name: str) -> Path | None:
@@ -583,15 +602,16 @@ async def _store_from_project(
     _t: Translator,
     resource: dict,
     located: tuple[_Source, list[tuple[str, str, _Source]], Path | None],
+    user: CurrentUserInfo,
 ) -> dict:
     asset_name = _validate_asset_name(req.override_name or req.resource_id, _t)
     async with async_session_factory() as s:
         found = await AssetRepository(s).get_by_type_name(req.resource_type, asset_name)
     if found is None:
-        return await _write_from_project(req, _t, resource, located, asset_name)
+        return await _write_from_project(req, _t, resource, located, asset_name, user)
     # 覆盖已有条目与换图串行：锁内重新读取条目，提交后撤下的是这次真正换下的图片
     async with library_entry_lock(found.id):
-        return await _write_from_project(req, _t, resource, located, asset_name)
+        return await _write_from_project(req, _t, resource, located, asset_name, user)
 
 
 async def _write_from_project(
@@ -600,6 +620,7 @@ async def _write_from_project(
     resource: dict,
     located: tuple[_Source, list[tuple[str, str, _Source]], Path | None],
     asset_name: str,
+    user: CurrentUserInfo,
 ) -> dict:
     sheet_source, derivative_sources, source_audio_path = located
     description = resource.get("description") or ""
@@ -613,6 +634,7 @@ async def _write_from_project(
         stale_derivatives = await repo.list_derivatives(existing.id) if existing is not None else []
         conflict_payload = await _serialize_one(repo, existing) if existing is not None else None
 
+    await _hide_invisible_sources(user, conflict_payload)
     if conflict_payload is not None and not req.overwrite:
         raise HTTPException(
             status_code=409,

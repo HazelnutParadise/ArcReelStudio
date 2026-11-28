@@ -411,7 +411,8 @@ async def serve_project_file(
             media_type=media_type,
         )
     except FileNotFoundError as exc:
-        raise NotFoundError("project_not_found", name=project_name) from exc
+        # 匿名可达的端点：项目不存在与文件不存在同形，不让 404 的差异成为项目名探针（Spec #43）
+        raise HTTPException(status_code=404, detail=_t("file_not_found", path=path)) from exc
 
 
 @public_router.get("/global-assets/{asset_type}/{filename}")
