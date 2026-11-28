@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Router } from "wouter";
@@ -239,6 +239,19 @@ describe("ProjectStatusBar", () => {
     await user.click(await screen.findByRole("button", { name: /AI 分集规划/ }));
     await user.click(screen.getByRole("button", { name: "新建一集" }));
     expect(location.history?.at(-1)).toBe("/episodes?create=1");
+  });
+
+  it("hides the next-step actions from members who can only view the project", async () => {
+    setProject({ ...SUMMARY, episodes_summary: { total: 0, scripted: 0, in_production: 0, completed: 0 } }, []);
+    useProjectsStore.setState({ projectPermissions: { demo: "view" } });
+    const status = vi.spyOn(API, "getWorkflowStatus").mockResolvedValue(
+      workflowStatus(action("plan_episodes"), { next_alternatives: [action("create_episode")] }),
+    );
+    renderBar();
+
+    await waitFor(() => expect(status).toHaveBeenCalled());
+    expect(screen.queryByText("下一步")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /AI 分集规划/ })).not.toBeInTheDocument();
   });
 
   it("states all complete without an action once every episode is done and no source remains", async () => {

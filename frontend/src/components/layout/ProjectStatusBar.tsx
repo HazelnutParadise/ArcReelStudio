@@ -1,3 +1,4 @@
+import { useProjectViewOnly } from "@/hooks/useProjectViewOnly";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation } from "wouter";
@@ -423,6 +424,8 @@ export function ProjectStatusBar({ projectName }: { projectName: string }) {
   const { t } = useTranslation("dashboard");
   const [, setLocation] = useLocation();
   const demoMode = useDemoWorkbench();
+  // 「下一步」里全是推进项目的写入操作（上传原文、新增一集、交给 Agent），只能检视的成员不显示
+  const viewOnly = useProjectViewOnly();
   const project = useProjectsStore((s) => s.currentProjectData);
   const currentEpisode = useCurrentEpisodeId();
   const [open, setOpen] = useState<Open>(null);
@@ -493,7 +496,7 @@ export function ProjectStatusBar({ projectName }: { projectName: string }) {
           <EpisodeList projectName={projectName} episodes={episodes} current={currentEpisode} onNavigate={navigate} />
         </PopoverContent>
       </Popover>
-      {guide && !yieldToPanel && (
+      {guide && !yieldToPanel && !viewOnly && (
         <>
           <Divider />
           <Popover open={open === "next"} onOpenChange={openChange("next")}>
