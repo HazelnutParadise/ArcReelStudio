@@ -9,7 +9,9 @@ from pathlib import Path
 from google import genai
 from PIL import Image
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.config.url_utils import normalize_base_url
+from lib.infra.app_failures import AppValueError
 from lib.infra.logging_utils import format_kwargs_for_log
 
 from ..gemini_shared import VERTEX_SCOPES, gemini_http_options, with_retry_async
@@ -124,7 +126,7 @@ class GeminiTextBackend:
             from google.oauth2 import service_account
 
             if not credentials_path:
-                raise ValueError("Vertex AI 后端需要连线的凭证文件路径（credentials_path）")
+                raise AppValueError("vertex_connection_missing")
             credentials_file = Path(credentials_path)
 
             with open(credentials_file, encoding="utf-8") as f:
@@ -132,7 +134,7 @@ class GeminiTextBackend:
             project_id = creds_data.get("project_id")
 
             if not project_id:
-                raise ValueError(f"凭证文件 {credentials_file} 中未找到 project_id")
+                raise AppValueError("vertex_project_id_missing", file=str(credentials_file))
 
             credentials = service_account.Credentials.from_service_account_file(
                 str(credentials_file), scopes=VERTEX_SCOPES
@@ -147,7 +149,7 @@ class GeminiTextBackend:
             logger.info("GeminiTextBackend: 使用 Vertex AI 后端（凭证: %s）", credentials_file.name)
         else:
             if not api_key:
-                raise ValueError("Gemini API Key 未提供（API Key is required for AI Studio mode）。")
+                raise ProviderCredentialMissingError.api_key("gemini-aistudio")
             effective_base_url = normalize_base_url(base_url)
             self._client = genai.Client(
                 api_key=api_key, http_options=gemini_http_options(effective_base_url, transport_layer)

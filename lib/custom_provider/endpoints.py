@@ -113,6 +113,7 @@ from lib.custom_provider.path_overrides import (
     path_override_layer,
     placeholder_names,
 )
+from lib.infra.app_failures import AppValueError
 
 if TYPE_CHECKING:
     from arcreel_catalog_core import CatalogEntry
@@ -1280,7 +1281,7 @@ def declarative_requires_api_key(definition: Mapping[str, Any]) -> bool:
 
 def _require_declarative_base_url(definition: Mapping[str, Any], provider: CustomProvider) -> None:
     if declarative_requires_base_url(definition) and not provider.base_url:
-        raise ValueError("声明式调用端点需要 base_url")
+        raise AppValueError("endpoint_base_url_required")
 
 
 def _build_declarative_video(
@@ -1439,7 +1440,7 @@ def _build_comfyui_runtime(
         if media_type not in ("image", "video"):
             raise ComfyuiError("provider_unsupported_media", provider_id=provider.provider_id, media_type=media_type)
         if not provider.base_url:
-            raise ValueError("ComfyUI 调用端点需要 base_url")
+            raise AppValueError("endpoint_base_url_required")
         if media_type == "image":
             image_delegate = ComfyuiImageBackend(
                 provider_id=provider.provider_id,

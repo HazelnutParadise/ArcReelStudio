@@ -48,6 +48,7 @@ from lib.backends.video_backends.metering import video_usage
 from lib.backends.video_backends.name_family import EntryBoundCapabilities
 from lib.billing.metering import Usage
 from lib.config.url_utils import normalize_base_url
+from lib.infra.app_failures import AppRuntimeError, AppTimeoutError, AppValueError
 from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
@@ -99,7 +100,7 @@ class GeminiVideoBackend(EntryBoundCapabilities, ProviderJobIdPersistenceMixin):
             from google.oauth2 import service_account
 
             if not credentials_path:
-                raise ValueError("Vertex AI 后端需要连线的凭证文件路径（credentials_path）")
+                raise AppValueError("vertex_connection_missing")
             credentials_file = Path(credentials_path)
 
             with open(credentials_file, encoding="utf-8") as f:
@@ -199,7 +200,7 @@ class GeminiVideoBackend(EntryBoundCapabilities, ProviderJobIdPersistenceMixin):
             # fail-fast：缺 operation.name 意味着 submit 成功但无法持久化 provider_job_id，
             # 一旦进程中断，孤儿处理会走 [restart_lost] 回退到重新提交路径——这正是要避免的
             # 重复扣费场景。直接抛错让 worker finally 标 failed，比静默继续 poll 安全。
-            raise RuntimeError("Gemini 提交成功但未返回 operation.name，无法持久化 provider_job_id")
+            raise AppRuntimeError("provider_submit_no_task_id", vendor="Gemini", detail="operation.name")
         # 一并写回本次实际请求的域名：续跑据此回放，否则在途改了 base_url 会按新域名去查旧 operation
         await self._persist_provider_job_id(request, op_name, provider=PROVIDER_GEMINI, endpoint=self._request_base_url)
         done_operation = await self._poll_until_done(operation, request)
@@ -360,8 +361,8 @@ class GeminiVideoBackend(EntryBoundCapabilities, ProviderJobIdPersistenceMixin):
                 metadata,
             )
             if error_detail:
-                raise RuntimeError(f"视频生成失败: {error_detail}")
-            raise RuntimeError("视频生成失败: API 返回空结果")
+                raise AppRuntimeError("provider_task_failed_plain", vendor="Gemini", reason=str(error_detail))
+            raise AppRuntimeError("provider_result_no_video", vendor="Gemini", detail="empty result")
 
         # 提取并下载视频
         generated_video = operation.response.generated_videos[0]
@@ -447,7 +448,7 @@ class GeminiVideoBackend(EntryBoundCapabilities, ProviderJobIdPersistenceMixin):
                 uri = video_ref.uri
                 write_atomically(output_path, lambda target: _fetch_uri(uri, target, deadline))
             else:
-                raise RuntimeError("视频生成成功但无法获取视频数据")
+                raise AppRuntimeError("provider_result_no_video", vendor="Gemini", detail="no video data")
         else:
             # AI Studio 模式：files.download 带 destination 时分块直写，不把整段视频读进内存。
             def write(target: Path) -> None:
@@ -480,7 +481,7 @@ class _DeadlineWriter(io.RawIOBase):
 
     def write(self, b: Buffer, /) -> int:
         if time.monotonic() >= self._deadline:
-            raise TimeoutError("Gemini 成片下载超出取件预算")
+            raise AppTimeoutError("provider_download_budget_exceeded", vendor="Gemini")
         written = self._handle.write(b)
         self.written += written
         return written
@@ -490,7 +491,7 @@ def _io_timeout(deadline: float) -> float:
     """单次网络读写的超时：不超过 I/O 超时上限，也不越过期限；期限已过则直接抛 ``TimeoutError``。"""
     remaining = deadline - time.monotonic()
     if remaining <= 0:
-        raise TimeoutError("Gemini 成片下载超出取件预算")
+        raise AppTimeoutError("provider_download_budget_exceeded", vendor="Gemini")
     return min(_DOWNLOAD_IO_TIMEOUT_SECONDS, remaining)
 
 

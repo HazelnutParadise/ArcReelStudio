@@ -28,6 +28,7 @@ from lib.backends.text_backends.base import (
 )
 from lib.backends.text_backends.openai import DEFAULT_MODEL
 from lib.backends.transport_layer import TransportLayer
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
 
@@ -143,7 +144,9 @@ class OpenAIResponsesTextBackend:
         if response.status == "failed":
             # 部分网关以 200 + status=failed 回报失败，output_text 为空，不能当成功结果
             detail = response.error.message if response.error else "unknown error"
-            raise RuntimeError(f"Responses 调用失败 (model={self._model}): {detail}")
+            raise AppRuntimeError(
+                "provider_call_failed", vendor="Responses", model=str(self._model), detail=str(detail)
+            )
 
         usage = response.usage
         output_tokens = usage.output_tokens if usage else None

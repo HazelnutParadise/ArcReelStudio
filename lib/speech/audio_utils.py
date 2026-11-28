@@ -7,6 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 
+from lib.infra.app_failures import AppValueError
 from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
 from lib.infra.ffmpeg import FfmpegUnavailableError
 from lib.infra.media_probe import MediaProbe, MediaProbeError, probe_media
@@ -105,18 +106,18 @@ async def probe_audio_duration_seconds(content: bytes, suffix: str) -> float | N
             logger.info("随包 ffmpeg 不可用，跳过音频时长探测", exc_info=True)
             return None
         except MediaProbeError:
-            raise ValueError("音频文件无法解析") from None
+            raise AppValueError("invalid_audio_file") from None
     finally:
         for path in created:
             await run_noninterruptible_sync(path.unlink, missing_ok=True)  # hard-delete: temp -- 时长探测的临时文件
 
     if probe.first_stream("audio") is None:
-        raise ValueError("音频文件无法解析")
+        raise AppValueError("invalid_audio_file")
     expected_tokens = _CONTAINER_FORMAT_TOKENS.get(suffix.lower())
     if expected_tokens is not None and not probe.container_formats & expected_tokens:
-        raise ValueError("音频文件无法解析")
+        raise AppValueError("invalid_audio_file")
     if probe.duration_seconds is None:
-        raise ValueError("音频文件无法解析")
+        raise AppValueError("invalid_audio_file")
     return probe.duration_seconds
 
 

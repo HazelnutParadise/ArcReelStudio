@@ -42,6 +42,7 @@ from lib.backends.vidu_shared import (
     vidu_failure_reason,
 )
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
 
@@ -194,5 +195,5 @@ class ViduImageBackend:
                 raise redacted_status_error(exc) from None
         data = resp.json()
         if not data.get("task_id"):
-            raise RuntimeError(f"Vidu 图片任务创建响应缺少 task_id: {data}")
+            raise AppRuntimeError("provider_submit_no_task_id", vendor="Vidu", detail=str(data))
         return data

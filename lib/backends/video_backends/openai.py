@@ -36,6 +36,7 @@ from lib.backends.video_backends.name_family import (
     EntryBoundCapabilities,
 )
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
@@ -340,7 +341,7 @@ class OpenAIVideoBackend(EntryBoundCapabilities, ProviderJobIdPersistenceMixin):
             poll_fn=lambda: client.videos.retrieve(video_id),  # pyright: ignore[reportDeprecated]  # openai 3.x 把 Sora 视频接口标为弃用（官方宣布停服），后端下线另行决定
             is_done=lambda v: _video_status(v) in TERMINAL_PROVIDER_STATUSES,
             is_failed=lambda v: (
-                f"Sora 视频生成失败: {_video_error_message(v)}"
+                AppRuntimeError("provider_task_failed_plain", vendor="Sora", reason=str(_video_error_message(v)))
                 if _video_status(v) is ProviderJobStatus.FAILED
                 else None
             ),

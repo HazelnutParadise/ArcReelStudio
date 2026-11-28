@@ -129,8 +129,8 @@ class TestFailureReason:
     def test_nonzero_status_returns_reason(self):
         reason = minimax_failure_reason({"base_resp": {"status_code": 1004, "status_msg": "invalid api key"}})
         assert reason is not None
-        assert "1004" in reason
-        assert "invalid api key" in reason
+        assert "1004" in str(reason)
+        assert "invalid api key" in str(reason)
 
 
 class TestSafeBodyForLog:
@@ -211,7 +211,7 @@ class TestVideoStateMachine:
         assert is_minimax_video_terminal(payload) is True
         reason = minimax_video_failure_reason(payload)
         assert reason is not None
-        assert "2013" in reason
+        assert "2013" in str(reason)
 
     def test_query_base_resp_hard_error_is_failure(self):
         # 查询接口本身失败（如 task_id 不存在）：base_resp 非 0 即终态失败

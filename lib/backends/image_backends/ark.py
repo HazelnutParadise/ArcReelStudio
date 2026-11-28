@@ -21,6 +21,7 @@ from lib.backends.image_backends.base import (
 from lib.backends.providers import PROVIDER_ARK
 from lib.backends.transport_layer import TransportLayer
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
 
@@ -144,7 +145,7 @@ class ArkImageBackend:
         data = getattr(response, "data", None) or []
         if not data:
             # 空 data 通常是内容安全过滤命中或上游网关异常，给出清晰错误便于排查
-            raise RuntimeError(f"Ark 图片生成响应 data 为空 (model={self._model})，可能触发内容安全过滤或上游服务异常")
+            raise AppRuntimeError("provider_image_empty_response", vendor="Ark", model=str(self._model))
         await save_image_from_response_item(data[0], request.output_path)
 
         return ImageGenerationResult(

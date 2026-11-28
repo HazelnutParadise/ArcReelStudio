@@ -33,6 +33,7 @@ from lib.backends.http_status_errors import (
     provider_rejected_error,
     redacted_status_error,
 )
+from lib.infra.app_failures import AppRuntimeError, AppTimeoutError
 from lib.infra.async_thread import run_noninterruptible_async
 from lib.infra.logging_utils import redact_diagnostic_text, sanitize_diagnostic_payload
 from lib.infra.mp4_faststart import FASTSTART_SUFFIXES, ensure_faststart
@@ -380,7 +381,7 @@ async def poll_with_retry[T](
     *,
     poll_fn: Callable[[], Awaitable[T]],
     is_done: Callable[[T], bool],
-    is_failed: Callable[[T], str | None],
+    is_failed: Callable[[T], str | BaseException | None],
     max_wait: float,
     poll_interval: float = VIDEO_POLL_INTERVAL_SECONDS,
     retryable_errors: tuple[type[Exception], ...] = BASE_RETRYABLE_ERRORS,
@@ -403,7 +404,7 @@ async def poll_with_retry[T](
     Args:
         poll_fn: 每次轮询调用的异步函数，返回最新状态。
         is_done: 判断轮询结果是否表示任务完成。
-        is_failed: 判断轮询结果是否表示任务失败，返回错误信息或 None。
+        is_failed: 判断轮询结果是否表示任务失败，返回错误信息（字符串或要抛出的异常）或 None。
         max_wait: 最大等待时间（秒），超时抛出 TimeoutError。
         poll_interval: 成功响应后的轮询间隔，同时是失败退避的基数；视频调用通道统一用默认 5 秒。
         retryable_errors: 可重试的异常类型元组（未指定 retry_if 时生效）。
@@ -430,8 +431,8 @@ async def poll_with_retry[T](
             consecutive_failures += 1
             logger.warning("%s轮询异常（将重试）: %s - %s", prefix, type(e).__name__, str(e)[:200])
             if consecutive_failures >= VIDEO_POLL_MAX_CONSECUTIVE_FAILURES:
-                raise RuntimeError(
-                    f"{prefix}连续轮询失败 {VIDEO_POLL_MAX_CONSECUTIVE_FAILURES} 次，最后错误: {e}"
+                raise AppRuntimeError(
+                    "provider_poll_failed", prefix=prefix, count=VIDEO_POLL_MAX_CONSECUTIVE_FAILURES, error=str(e)
                 ) from e
             retry_after = _retry_after_seconds(e)
             wait_time = (
@@ -446,7 +447,7 @@ async def poll_with_retry[T](
             consecutive_failures = 0
             error_msg = is_failed(result)
             if error_msg is not None:
-                raise RuntimeError(error_msg)
+                raise error_msg if isinstance(error_msg, BaseException) else RuntimeError(error_msg)
             if is_done(result):
                 return result
             if on_progress is not None:
@@ -455,7 +456,7 @@ async def poll_with_retry[T](
 
         remaining = max_wait - (active_clock.monotonic() - start)
         if remaining <= 0:
-            raise TimeoutError(f"{prefix}任务超时（{max_wait:.0f}秒）")
+            raise AppTimeoutError("provider_poll_timeout", prefix=prefix, seconds=f"{max_wait:.0f}")
         # 等待不越过剩余预算：下一次轮询必定发在 max_wait 截止时刻或之前。
         await active_clock.sleep(min(wait_time, remaining))
 

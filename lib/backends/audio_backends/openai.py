@@ -21,6 +21,7 @@ from lib.backends.audio_backends.base import (
 from lib.backends.openai_shared import OPENAI_RETRYABLE_ERRORS, create_openai_client
 from lib.backends.providers import PROVIDER_OPENAI
 from lib.backends.transport_layer import TransportLayer
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.retry import with_retry_async
 
@@ -146,5 +147,5 @@ class OpenAIAudioBackend:
         if not content:
             # 宽松 shim 可能 200 + 空体；不落 0 字节文件、不计成功。该次合成已在供应商侧
             # 发生，重试等于再次计费，故直接抛错交由任务层失败（重生成廉价）。
-            raise RuntimeError("OpenAI 兼容语音合成返回空响应体")
+            raise AppRuntimeError("provider_result_no_audio", vendor="OpenAI")
         return content

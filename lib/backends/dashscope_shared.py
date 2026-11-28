@@ -21,6 +21,7 @@ from pathlib import Path
 from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.backends.data_uri import image_to_data_uri as _image_to_data_uri
 from lib.db.repositories.usage_repo import MAX_BILLED_DURATION_SECONDS
+from lib.infra.app_failures import AppRuntimeError
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +143,7 @@ def is_dashscope_expired(payload: dict) -> bool:
     return _task_status(payload) == DASHSCOPE_STATUS_UNKNOWN
 
 
-def dashscope_failure_reason(payload: dict) -> str | None:
+def dashscope_failure_reason(payload: dict) -> AppRuntimeError | None:
     """FAILED/CANCELED 返回错误描述；UNKNOWN 不算失败（由 expired 单独处理）。
 
     同时兜底提交阶段的顶层错误响应（``{code, message, request_id}`` 无 output）。
@@ -152,10 +153,17 @@ def dashscope_failure_reason(payload: dict) -> str | None:
     if status in _FAILURE_STATES:
         code = output.get("code") or "unknown"
         message = output.get("message") or ""
-        return f"DashScope 任务失败 status={status} code={code}: {message}".strip()
+        return AppRuntimeError(
+            "provider_task_failed", vendor="DashScope", tag=f"status={status} code={code}", reason=str(message)
+        )
     # 提交阶段顶层错误（如 InvalidApiKey），无 output.task_status
     if status is None and payload.get("code"):
-        return f"DashScope 提交失败 code={payload.get('code')}: {payload.get('message', '')}".strip()
+        return AppRuntimeError(
+            "provider_submit_failed",
+            vendor="DashScope",
+            tag=f"code={payload.get('code')}",
+            reason=str(payload.get("message", "")),
+        )
     return None
 
 
@@ -164,7 +172,7 @@ def extract_task_id(submit_payload: dict) -> str:
     task_id = _as_dict(submit_payload.get("output")).get("task_id")
     if not task_id:
         reason = dashscope_failure_reason(submit_payload)
-        raise RuntimeError(reason or f"DashScope 提交响应缺少 task_id: {submit_payload}")
+        raise reason or AppRuntimeError("provider_submit_no_task_id", vendor="DashScope", detail=str(submit_payload))
     return task_id
 
 
@@ -172,7 +180,7 @@ def extract_video_url(payload: dict) -> str:
     """从 SUCCEEDED 轮询响应提取 output.video_url。"""
     url = _as_dict(payload.get("output")).get("video_url")
     if not url:
-        raise RuntimeError(f"DashScope 任务完成但缺少 video_url: {payload}")
+        raise AppRuntimeError("provider_result_no_video", vendor="DashScope", detail=str(payload))
     return url
 
 
@@ -206,7 +214,7 @@ def extract_image_url(payload: dict) -> str:
     choices = _as_dict(payload.get("output")).get("choices")
     if not isinstance(choices, list) or not choices:
         reason = dashscope_failure_reason(payload)
-        raise RuntimeError(reason or f"DashScope 图像响应缺少 choices: {payload}")
+        raise reason or AppRuntimeError("provider_result_no_image", vendor="DashScope", detail=str(payload))
     # 上游异常结构（choices[0]/message 非 dict）归一化为空 dict，避免 .get 抛 AttributeError
     content = _as_dict(_as_dict(choices[0]).get("message")).get("content")
     # 显式校验 list：content 为 truthy 非 list（如 int / bool / dict）时 `or []` 兜不住，
@@ -215,7 +223,7 @@ def extract_image_url(payload: dict) -> str:
         for item in content:
             if isinstance(item, dict) and (url := item.get("image")):
                 return url
-    raise RuntimeError(f"DashScope 图像响应 content 无 image 字段: {payload}")
+    raise AppRuntimeError("provider_result_no_image", vendor="DashScope", detail=str(payload))
 
 
 # ── 同步音频响应工具 ──────────────────────────────────────────────────────────
@@ -226,7 +234,7 @@ def extract_audio_url(payload: dict) -> str:
     url = _as_dict(_as_dict(payload.get("output")).get("audio")).get("url")
     if not url:
         reason = dashscope_failure_reason(payload)
-        raise RuntimeError(reason or f"DashScope 语音合成响应缺少 audio.url: {payload}")
+        raise reason or AppRuntimeError("provider_result_no_audio", vendor="DashScope")
     return url
 
 

@@ -121,7 +121,7 @@ class KlingBackendBase:
     def _is_terminal(self, payload: dict) -> bool:
         return is_kling_task_terminal(payload)
 
-    def _failure_reason(self, payload: dict) -> str | None:
+    def _failure_reason(self, payload: dict) -> str | BaseException | None:
         return kling_task_failure_reason(payload)
 
     # ── HTTP submit / poll 骨架 ─────────────────────────────────────────

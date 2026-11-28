@@ -110,19 +110,19 @@ class TestFailureReason:
             {"output": {"task_status": "FAILED", "code": "InternalError", "message": "boom"}}
         )
         assert reason is not None
-        assert "FAILED" in reason
-        assert "InternalError" in reason
-        assert "boom" in reason
+        assert "FAILED" in str(reason)
+        assert "InternalError" in str(reason)
+        assert "boom" in str(reason)
 
     def test_canceled_returns_reason(self):
         reason = dashscope_failure_reason({"output": {"task_status": "CANCELED"}})
         assert reason is not None
-        assert "CANCELED" in reason
+        assert "CANCELED" in str(reason)
 
     def test_top_level_submit_error(self):
         reason = dashscope_failure_reason({"code": "InvalidApiKey", "message": "No API-key provided."})
         assert reason is not None
-        assert "InvalidApiKey" in reason
+        assert "InvalidApiKey" in str(reason)
 
     def test_unknown_is_not_failure(self):
         # UNKNOWN（过期）不算失败，交由 expired 单独处理
@@ -144,7 +144,7 @@ class TestExtractors:
         assert extract_video_url({"output": {"video_url": "https://x/o.mp4"}}) == "https://x/o.mp4"
 
     def test_extract_video_url_missing_raises(self):
-        with pytest.raises(RuntimeError, match="video_url"):
+        with pytest.raises(RuntimeError, match="没有可用的视频"):
             extract_video_url({"output": {"task_status": "SUCCEEDED"}})
 
     def test_extract_billing_duration(self):

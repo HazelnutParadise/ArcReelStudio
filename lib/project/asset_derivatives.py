@@ -20,6 +20,7 @@ from lib.artifacts.artifact_manifest import ArtifactBasis, ArtifactKey
 from lib.artifacts.input_gap import InputGap
 from lib.artifacts.visual_artifact_provenance import VisualReference, build_asset_sheet_visual_basis
 from lib.infra.api_errors import BadRequestError, NotFoundError
+from lib.infra.app_failures import AppKeyError
 from lib.project.asset_types import (
     ASSET_SPECS,
     DERIVATIVES_FIELD,
@@ -249,7 +250,7 @@ def resolve_derivative_target(
     owner_key = resolve_asset_key(bucket, owner_name)
     entry = bucket.get(owner_key) if isinstance(bucket, Mapping) and owner_key is not None else None
     if owner_key is None or not isinstance(entry, Mapping):
-        raise KeyError(f"{spec.label_zh} '{owner_name}' 不存在")
+        raise AppKeyError("asset_target_missing", asset_kind=spec.asset_type, name=owner_name)
     table = derivative_table(entry)
     derivative_key = resolve_asset_key(table, derivative_name)
     if derivative_key is None or not isinstance(table.get(derivative_key), Mapping):

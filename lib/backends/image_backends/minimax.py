@@ -40,6 +40,7 @@ from lib.backends.minimax_shared import (
 from lib.backends.providers import PROVIDER_MINIMAX
 from lib.backends.transport_layer import TransportLayer
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
@@ -226,7 +227,7 @@ class MiniMaxImageBackend:
         """
         reason = minimax_failure_reason(data)
         if reason:
-            raise RuntimeError(reason)
+            raise reason
 
         url = extract_image_url(data)
         if url:
@@ -241,7 +242,7 @@ class MiniMaxImageBackend:
         # 完整响应体记日志便于诊断，但不嵌进异常消息——避免 body 里的 "503"/"timeout" 等子串
         # 被默认 should_retry 误判为可重试（仓库已确立按状态码而非字符串判重试）。
         logger.error("MiniMax 图像响应缺少 image_urls/image_base64: %s", data)
-        raise RuntimeError("MiniMax 图像响应缺少 image_urls/image_base64")
+        raise AppRuntimeError("provider_result_no_image", vendor="MiniMax", detail="image_urls/image_base64")
 
     async def _download_result(self, url: str, output_path: Path) -> None:
         """下载已签发的结果图 URL（幂等 GET），走共用的产物下载预算。

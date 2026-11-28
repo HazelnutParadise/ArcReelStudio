@@ -45,6 +45,7 @@ from lib.backends.dashscope_shared import (
 )
 from lib.backends.providers import PROVIDER_DASHSCOPE
 from lib.backends.transport_layer import TransportLayer
+from lib.infra.app_failures import AppRuntimeError
 from lib.infra.async_thread import run_noninterruptible_sync
 from lib.infra.logging_utils import format_kwargs_for_log
 from lib.infra.retry import with_retry_async
@@ -89,7 +90,7 @@ _VOICE_CATALOG: tuple[VoiceOption, ...] = (
 )
 
 
-class _EmptyDownloadError(RuntimeError):
+class _EmptyDownloadError(AppRuntimeError):
     """200 但空响应体（瞬时代理/CDN 异常），视为瞬态触发下载重试。"""
 
 
@@ -226,12 +227,12 @@ class DashScopeAudioBackend:
                 # 不用 raise_for_status：它生成的异常文本携带完整预签名 URL；
                 # 手动构造保留异常类型与 .response.status_code，消息只带脱敏 URL。
                 raise httpx2.HTTPStatusError(
-                    f"DashScope 音频下载返回 {resp.status_code}: {safe_url}",
+                    f"DashScope audio download returned {resp.status_code}: {safe_url}",
                     request=resp.request,
                     response=await buffered_error_response(resp),
                 )
             content = await read_body_capped(resp, max_bytes=AUDIO_ARTIFACT_MAX_BYTES)
         if not content:
             # 200 但空体：不写 0 字节 wav
-            raise _EmptyDownloadError(f"DashScope 音频下载返回空内容: {safe_url}")
+            raise _EmptyDownloadError("provider_result_no_audio", vendor="DashScope")
         return content

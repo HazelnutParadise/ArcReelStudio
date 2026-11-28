@@ -24,6 +24,7 @@ from lib.backends.audio_backends.base import (
 from lib.backends.gemini_shared import VERTEX_SCOPES, gemini_http_options, resolve_gemini_api_key, with_retry_async
 from lib.backends.transport_layer import TransportLayer
 from lib.config.url_utils import normalize_base_url
+from lib.infra.app_failures import AppRuntimeError, AppValueError
 from lib.infra.async_thread import run_noninterruptible_sync
 
 if TYPE_CHECKING:
@@ -93,7 +94,7 @@ def _write_audio(data: bytes, mime_type: str | None, output_path: Path) -> None:
         return
     # 只有裸 PCM 才能封装成 WAV；中转站回了 mp3 等压缩格式时，硬封装只会得到一段噪声
     if mime_type and not mime_type.lower().startswith(("audio/l16", "audio/pcm")):
-        raise RuntimeError(f"Gemini 语音合成返回了不支持的音频格式: {mime_type}")
+        raise AppRuntimeError("provider_audio_format_unsupported", vendor="Gemini", format=str(mime_type))
     rate, channels = _pcm_params(mime_type)
     with wave.open(str(output_path), "wb") as wav:
         wav.setnchannels(channels)
@@ -129,7 +130,7 @@ class GeminiAudioBackend:
             from google.oauth2 import service_account
 
             if not credentials_path:
-                raise ValueError("Vertex AI 后端需要连线的凭证文件路径（credentials_path）")
+                raise AppValueError("vertex_connection_missing")
             credentials_file = Path(credentials_path)
             with open(credentials_file, encoding="utf-8") as f:
                 project_id = json_module.load(f).get("project_id")
@@ -210,4 +211,4 @@ class GeminiAudioBackend:
                 if part.inline_data is not None and part.inline_data.data:
                     return part.inline_data.data, part.inline_data.mime_type, response.usage_metadata
         # 合成已在供应商侧计费，重试等于再次计费，直接失败交由任务层处理
-        raise RuntimeError("Gemini 语音合成未返回音频")
+        raise AppRuntimeError("provider_result_no_audio", vendor="Gemini")

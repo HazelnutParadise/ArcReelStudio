@@ -65,6 +65,7 @@ from lib.generation.video_request_facts import (
     audio_switch_conflict,
     require_video_request_facts,
 )
+from lib.infra.app_failures import AppValueError
 from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
 from lib.infra.path_safety import safe_join, try_safe_join
 from lib.infra.thumbnail import extract_video_thumbnail
@@ -627,10 +628,10 @@ async def execute_tts_task(
             text = canonical_narration_text(admission.preparation)
             if not admission.allowed:
                 if not text:
-                    raise ValueError(f"segment {resource_id} 无可合成的旁白文本")
+                    raise AppValueError("tts_no_narration_text", resource_id=resource_id)
                 raise SpeechAdmissionError(admission)
             if not text:
-                raise ValueError(f"segment {resource_id} 无可合成的旁白文本")
+                raise AppValueError("tts_no_narration_text", resource_id=resource_id)
             return (
                 current_project,
                 project_path,
@@ -993,13 +994,15 @@ async def execute_character_voice_sample_task(
 
     content = await asyncio.to_thread(_read_bytes)
     if len(content) > AUDIO_REFERENCE_MAX_BYTES:
-        raise ValueError(f"生成的语音样本超过 {AUDIO_REFERENCE_MAX_BYTES // (1024 * 1024)}MB 限制")
+        raise AppValueError("voice_sample_too_large", limit_mb=AUDIO_REFERENCE_MAX_BYTES // (1024 * 1024))
 
     duration = await probe_audio_duration_seconds(content, audio_abs.suffix)
     if duration is not None and not (AUDIO_REFERENCE_MIN_SECONDS <= duration <= AUDIO_REFERENCE_MAX_SECONDS):
-        raise ValueError(
-            f"生成的语音样本时长 {duration:.1f}s 超出 "
-            f"{AUDIO_REFERENCE_MIN_SECONDS:.0f}-{AUDIO_REFERENCE_MAX_SECONDS:.0f} 秒范围"
+        raise AppValueError(
+            "voice_sample_duration_out_of_range",
+            duration=f"{duration:.1f}",
+            min=f"{AUDIO_REFERENCE_MIN_SECONDS:.0f}",
+            max=f"{AUDIO_REFERENCE_MAX_SECONDS:.0f}",
         )
 
     return {

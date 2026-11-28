@@ -43,6 +43,7 @@ from lib.config.service import DEFAULT_VIDEO_POLL_TIMEOUT_SECONDS
 from lib.db.base import DEFAULT_USER_ID
 from lib.generation.deleted_target import trash_result_if_target_deleted
 from lib.generation.video_request_facts import DEFAULT_PLANNED_DURATION_SECONDS
+from lib.infra.app_failures import AppValueError
 from lib.infra.async_thread import run_noninterruptible_sync, run_sync_transaction
 from lib.infra.path_safety import PathTraversalError, safe_join
 from lib.project.resource_paths import resource_relative_path
@@ -573,7 +574,7 @@ class MediaGenerator:
         try:
             return safe_join(self.project_path, relative_path)
         except PathTraversalError as exc:
-            raise ValueError(f"非法资源 ID: '{resource_id}'") from exc
+            raise AppValueError("invalid_resource_id", resource_id=resource_id) from exc
 
     def _ensure_parent_dir(self, output_path: Path) -> None:
         """确保输出目录存在"""

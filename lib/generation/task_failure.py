@@ -21,6 +21,7 @@ from typing import Any, TypeGuard
 from lib.custom_provider.comfyui.artifacts import expected_suffixes_text
 from lib.i18n import render_generation_input_error, render_message
 from lib.i18n.display_names import DisplayNames
+from lib.infra.app_failures import APP_FAILURE_ACTIONS
 
 # Backend capability rejections (``ImageCapabilityError`` / ``VideoCapabilityError`` /
 # ``ReferencePayloadFloorError``). Their ``.code`` is already an ``errors`` catalog key,
@@ -135,6 +136,8 @@ FAILURE_CODE_KEYS: dict[str, str] = {
     **{code: code for code in GENERATION_INPUT_FAILURE_CODES},
     **{code: code for code in VIDEO_REQUEST_FACTS_FAILURE_CODES},
     **{code: code for code in PROVIDER_ASSET_FAILURE_CODES},
+    # 应用自己抛出的失败（``lib.infra.app_failures``）：失败码即文案键。
+    **{code: code for code in APP_FAILURE_ACTIONS},
     "provider_unsupported_media": "task_fail_provider_unsupported_media",
     # 内置供应商的模型引用不在模型清单中（已改名或从未收录）：引用原样保留，由用户重新选择。
     "model_not_in_provider_catalog": "model_not_in_provider_catalog",

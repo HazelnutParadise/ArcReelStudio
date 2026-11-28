@@ -38,6 +38,7 @@ from lib.artifacts.artifact_manifest import (
 )
 from lib.generation.task_failure import CASCADE_FAILURE_CODE, parse_failure
 from lib.i18n import _ as translate_default
+from lib.infra.app_failures import APP_FAILURE_ACTIONS
 from lib.project.project_migration_failure import (
     MIGRATION_FAILURE_CODE,
     RETRY_MIGRATION_ACTION,
@@ -177,6 +178,7 @@ _TASK_FAILURE_ACTIONS: dict[str, GenerationAction] = {
     "credential_not_found": GenerationAction.CONFIGURE_PROVIDER,
     "vertex_credential_file_missing": GenerationAction.CONFIGURE_PROVIDER,
     "vertex_connection_missing": GenerationAction.CONFIGURE_PROVIDER,
+    **{code: GenerationAction(action) for code, action in APP_FAILURE_ACTIONS.items()},
     "provider_api_key_missing": GenerationAction.CONFIGURE_PROVIDER,
     "kling_access_secret_missing": GenerationAction.CONFIGURE_PROVIDER,
     "kling_api_key_only": GenerationAction.CONFIGURE_PROVIDER,

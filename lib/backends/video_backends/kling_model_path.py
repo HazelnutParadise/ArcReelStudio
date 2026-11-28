@@ -55,6 +55,7 @@ from lib.backends.transport_layer import TransportLayer
 from lib.backends.video_backends.metering import video_usage
 from lib.backends.video_backends.name_family import EntryBoundCapabilities
 from lib.billing.metering import Usage
+from lib.infra.app_failures import AppValueError
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +104,7 @@ def decode_job_id(job_id: str) -> str:
     """从持久化 job_id 复原新版 API 的任务 id；不是本通道写下的 job_id 时拒绝，不拿它去查询。"""
     task_id = job_id.removeprefix(_JOB_ID_PREFIX)
     if task_id == job_id or not task_id:
-        raise ValueError(f"可灵新版 API 认不出这个任务 ID，它不是由本调用端点提交的: {job_id}")
+        raise AppValueError("kling_job_id_unrecognized", job_id=job_id)
     return task_id
 
 
@@ -192,7 +193,7 @@ class KlingModelPathVideoBackend(EntryBoundCapabilities, KlingBackendBase, Provi
     def _is_terminal(self, payload: dict) -> bool:
         return is_kling_model_path_terminal(payload)
 
-    def _failure_reason(self, payload: dict) -> str | None:
+    def _failure_reason(self, payload: dict) -> str | BaseException | None:
         return kling_model_path_failure_reason(payload)
 
     # ── 请求构造 ────────────────────────────────────────────────────────
