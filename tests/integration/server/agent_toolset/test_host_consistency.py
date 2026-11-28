@@ -78,7 +78,12 @@ from server.agent_toolset.script_authoring import (
     PROMOTE_DRAFT,
 )
 from server.agent_toolset.script_editing import PATCH_EPISODE_SCRIPT
-from server.agent_toolset.toolset import AGENT_TOOLSET, ARCREEL_MCP_TOOL_IDS, MIGRATION_BLOCKED_TOOL_IDS
+from server.agent_toolset.toolset import (
+    AGENT_TOOLSET,
+    ARCREEL_MCP_TOOL_IDS,
+    MIGRATION_BLOCKED_TOOL_IDS,
+    WORKSPACE_TOOLSET,
+)
 from server.agent_toolset.video_review import INSPECT_VIDEO_UNITS
 from server.agent_toolset.video_versions import SELECT_VIDEO_VERSION
 from server.agent_toolset.workflow_completion import COMPLETE_SCRIPT_PLAN_REBUILD
@@ -372,7 +377,9 @@ async def test_every_tool_both_hosts_expose_is_defined_by_a_declaration(
     remote = {tool.name for tool in await build_remote_mcp_server(services=services).list_tools()}
     declared = {declaration.name for declaration in AGENT_TOOLSET}
 
-    assert embedded == remote == declared == set(ARCREEL_MCP_TOOL_IDS) == set(SAMPLE_ARGUMENTS)
+    assert embedded == remote == declared == set(SAMPLE_ARGUMENTS)
+    # 前端显示名的工具 id 另含只给工作台会话的工具，外部 Agent 与项目会话都拿不到它们
+    assert set(ARCREEL_MCP_TOOL_IDS) == declared | {declaration.name for declaration in WORKSPACE_TOOLSET}
 
 
 @_DECLARATIONS

@@ -227,6 +227,7 @@ MESSAGES = {
     "series_name_conflict": "已經有一個叫「{name}」的系列",
     "series_project_not_found": "專案「{name}」不存在",
     "series_asset_not_found": "資產庫裡沒有這筆資產",
+    "project_card_field_invalid": "{field} 不能超過 {max_length} 個字元",
     "stock_unknown_source": "沒有這個素材來源：{source}",
     "stock_kind_unsupported": "{source} 不提供這種素材",
     "stock_key_missing": "還沒有設定 {source} 的金鑰。請先在素材庫裡填入金鑰",

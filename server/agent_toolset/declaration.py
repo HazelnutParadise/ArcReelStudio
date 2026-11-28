@@ -148,7 +148,7 @@ class UnscopedToolDeclaration[RequestT: BaseModel, ResultT]:
     request_model: type[RequestT]
     domain_key: str
     handler: UnscopedHandler[RequestT, ResultT]
-    summary: Callable[[ResultT], str] | None = None
+    summary: Callable[[ResultT], str | None] | None = None
 
     @property
     def input_schema(self) -> dict[str, Any]:

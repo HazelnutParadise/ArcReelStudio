@@ -5,46 +5,41 @@
 
 成员权限（Spec #43）：所有成员都看得到系列，但系列里只列出自己有权限的项目；改系列（设定、项目归属、共用资产）要求
 对系列有 edit（``admin``、``editor_all`` 或系列授权为 edit 的成员），建立与删除系列只给 ``admin`` 与 ``editor_all``。
-系列名称与设定不属于任何项目，人人可读。
+系列名称与设定不属于任何项目，人人可读。规则在 ``server/services/series.py`` 检查，工作台 Agent 的系列工具共用。
 """
 
 from __future__ import annotations
 
-import asyncio
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import get_async_session
-from lib.db.models.series import SERIES_NAME_MAX_LENGTH, SERIES_SETTING_MAX_LENGTH, Series
-from lib.db.repositories.asset_repo import AssetRepository
-from lib.db.repositories.project_grant_repo import ProjectGrantRepository
-from lib.db.repositories.series_repo import SeriesRepository
+from lib.db.models.series import SERIES_NAME_MAX_LENGTH, SERIES_SETTING_MAX_LENGTH
 from lib.infra.api_errors import ApiError
 from lib.project.project_manager import get_project_manager
 from server.auth import CurrentUser, CurrentUserInfo
 from server.i18n import Translator
-from server.services.project_access import ensure_series_edit, series_permission, visible_project_names
+from server.services import series as series_service
+from server.services.project_access import access_of
+from server.services.series import (
+    SeriesActor,
+    SeriesAssetNotFoundError,
+    SeriesError,
+    SeriesForbiddenError,
+    SeriesNameConflictError,
+    SeriesNameRequiredError,
+    SeriesNotFoundError,
+    SeriesProjectEditForbiddenError,
+    SeriesProjectNotFoundError,
+    SeriesView,
+)
 
 router = APIRouter(prefix="/series", tags=["系列"])
 
 Session = Annotated[AsyncSession, Depends(get_async_session)]
-
-
-class SeriesView(BaseModel):
-    id: int
-    name: str
-    description: str
-    world_setting: str
-    plot_setting: str
-    #: 属于这个系列、且目前存在的项目（项目 ID）
-    project_names: list[str]
-    #: 这个系列共用的全局资产库条目 id
-    asset_ids: list[str]
-    updated_at: str | None
 
 
 class SeriesListResponse(BaseModel):
@@ -69,159 +64,116 @@ class UpdateSeriesRequest(BaseModel):
     plot_setting: str | None = Field(default=None, max_length=SERIES_SETTING_MAX_LENGTH)
 
 
-async def _existing_projects() -> set[str]:
-    return set(await asyncio.to_thread(get_project_manager().list_projects))
+async def _actor(user: CurrentUserInfo) -> SeriesActor:
+    # 项目 Agent 的令牌没有系列授权（与 project_access.series_permission 同一口径）
+    return SeriesActor(access=await access_of(user), account_id=None if user.agent_project else user.id)
 
 
-async def _visible_existing(user: CurrentUserInfo) -> set[str]:
-    """存在、且调用者看得到的项目。"""
-    return set(await visible_project_names(user, await _existing_projects()))
-
-
-async def _require_series_edit(user: CurrentUserInfo, series_id: int) -> None:
-    if await series_permission(user, series_id) != "edit":
-        raise ApiError("shared_content_editor_only", status_code=403)
-
-
-async def _view(repo: SeriesRepository, series: Series, existing: set[str]) -> SeriesView:
-    return SeriesView(
-        id=series.id,
-        name=series.name,
-        description=series.description,
-        world_setting=series.world_setting,
-        plot_setting=series.plot_setting,
-        project_names=[name for name in await repo.project_names(series.id) if name in existing],
-        asset_ids=await repo.asset_ids(series.id),
-        updated_at=series.updated_at.isoformat() if series.updated_at else None,
-    )
-
-
-async def _require(repo: SeriesRepository, series_id: int, _t: Translator) -> Series:
-    series = await repo.get(series_id)
-    if series is None:
-        raise HTTPException(status_code=404, detail=_t("series_not_found"))
-    return series
-
-
-def _clean_name(name: str, _t: Translator) -> str:
-    cleaned = name.strip()
-    if not cleaned:
-        raise HTTPException(status_code=422, detail=_t("series_name_required"))
-    return cleaned
+def _raise_http(exc: SeriesError, _t: Translator) -> NoReturn:
+    if isinstance(exc, SeriesNotFoundError):
+        raise HTTPException(status_code=404, detail=_t("series_not_found")) from exc
+    if isinstance(exc, SeriesNameRequiredError):
+        raise HTTPException(status_code=422, detail=_t("series_name_required")) from exc
+    if isinstance(exc, SeriesNameConflictError):
+        raise HTTPException(status_code=409, detail=_t("series_name_conflict", name=exc.name)) from exc
+    if isinstance(exc, SeriesProjectNotFoundError):
+        raise HTTPException(status_code=404, detail=_t("series_project_not_found", name=exc.project_name)) from exc
+    if isinstance(exc, SeriesForbiddenError):
+        raise ApiError("shared_content_editor_only", status_code=403) from exc
+    if isinstance(exc, SeriesProjectEditForbiddenError):
+        raise ApiError("project_edit_forbidden", status_code=403, name=exc.project_name) from exc
+    if isinstance(exc, SeriesAssetNotFoundError):
+        raise HTTPException(status_code=404, detail=_t("series_asset_not_found")) from exc
+    raise exc
 
 
 @router.get("", response_model=SeriesListResponse)
 async def list_series(session: Session, user: CurrentUser) -> SeriesListResponse:
-    repo = SeriesRepository(session)
-    existing = await _visible_existing(user)
-    return SeriesListResponse(series=[await _view(repo, series, existing) for series in await repo.list()])
+    return SeriesListResponse(series=await series_service.list_series(session, get_project_manager(), await _actor(user)))
 
 
 @router.post("", response_model=SeriesView, status_code=201)
 async def create_series(body: CreateSeriesRequest, _t: Translator, session: Session, user: CurrentUser) -> SeriesView:
-    await ensure_series_edit(user)
-    repo = SeriesRepository(session)
-    name = _clean_name(body.name, _t)
-    if await repo.get_by_name(name) is not None:
-        raise HTTPException(status_code=409, detail=_t("series_name_conflict", name=name))
     try:
-        series = await repo.create(name=name, description=body.description.strip())
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise HTTPException(status_code=409, detail=_t("series_name_conflict", name=name)) from exc
-    return await _view(repo, series, set())
+        return await series_service.create_series(
+            session, await _actor(user), name=body.name, description=body.description
+        )
+    except SeriesError as exc:
+        _raise_http(exc, _t)
 
 
 @router.get("/{series_id}", response_model=SeriesView)
 async def get_series(series_id: int, _t: Translator, session: Session, user: CurrentUser) -> SeriesView:
-    repo = SeriesRepository(session)
-    return await _view(repo, await _require(repo, series_id, _t), await _visible_existing(user))
+    try:
+        return await series_service.get_series(session, get_project_manager(), await _actor(user), series_id)
+    except SeriesError as exc:
+        _raise_http(exc, _t)
 
 
 @router.patch("/{series_id}", response_model=SeriesView)
 async def update_series(
     series_id: int, body: UpdateSeriesRequest, _t: Translator, session: Session, user: CurrentUser
 ) -> SeriesView:
-    repo = SeriesRepository(session)
-    series = await _require(repo, series_id, _t)
-    await _require_series_edit(user, series_id)
     fields = body.model_dump(exclude_unset=True, exclude_none=True)
-    if "name" in fields:
-        fields["name"] = _clean_name(fields["name"], _t)
-        other = await repo.get_by_name(fields["name"])
-        if other is not None and other.id != series.id:
-            raise HTTPException(status_code=409, detail=_t("series_name_conflict", name=fields["name"]))
     try:
-        await repo.update(series, **fields)
-        await session.commit()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise HTTPException(status_code=409, detail=_t("series_name_conflict", name=fields.get("name", ""))) from exc
-    return await _view(repo, series, await _visible_existing(user))
+        return await series_service.update_series(session, get_project_manager(), await _actor(user), series_id, fields)
+    except SeriesError as exc:
+        _raise_http(exc, _t)
 
 
 @router.delete("/{series_id}", status_code=204)
 async def delete_series(series_id: int, _t: Translator, session: Session, user: CurrentUser) -> None:
     """删除系列：它的项目回到不属于任何系列，项目本身与资产库里的资产都不受影响；系列授权一并删除。"""
-    await ensure_series_edit(user)
-    repo = SeriesRepository(session)
-    await _require(repo, series_id, _t)
-    await ProjectGrantRepository(session).delete_series_grants(series_id)
-    await repo.delete(series_id)
-    await session.commit()
+    try:
+        await series_service.delete_series(session, await _actor(user), series_id)
+    except SeriesError as exc:
+        _raise_http(exc, _t)
 
 
 @router.put("/{series_id}/projects/{project_name}", response_model=SeriesView)
 async def add_project(
     series_id: int, project_name: str, _t: Translator, session: Session, user: CurrentUser
 ) -> SeriesView:
-    """把项目放进这个系列。一个项目至多属于一个系列：它原本在别的系列时改到这里。
-
-    项目的 edit 由路由的项目权限依赖检查；改系列归属另要求对系列有 edit——放进系列等于把项目开放给系列的授权对象。
-    """
-    repo = SeriesRepository(session)
-    series = await _require(repo, series_id, _t)
-    await _require_series_edit(user, series_id)
-    existing = await _visible_existing(user)
-    if project_name not in existing:
-        raise HTTPException(status_code=404, detail=_t("series_project_not_found", name=project_name))
-    await repo.set_project(series_id, project_name)
-    await session.commit()
-    return await _view(repo, series, existing)
+    """把项目放进这个系列。一个项目至多属于一个系列：它原本在别的系列时改到这里。"""
+    try:
+        return await series_service.add_project(
+            session, get_project_manager(), await _actor(user), series_id, project_name
+        )
+    except SeriesError as exc:
+        _raise_http(exc, _t)
 
 
 @router.delete("/{series_id}/projects/{project_name}", response_model=SeriesView)
 async def remove_project(
     series_id: int, project_name: str, _t: Translator, session: Session, user: CurrentUser
 ) -> SeriesView:
-    repo = SeriesRepository(session)
-    series = await _require(repo, series_id, _t)
-    await _require_series_edit(user, series_id)
-    await repo.remove_project(series_id, project_name)
-    await session.commit()
-    return await _view(repo, series, await _visible_existing(user))
+    try:
+        return await series_service.remove_project(
+            session, get_project_manager(), await _actor(user), series_id, project_name
+        )
+    except SeriesError as exc:
+        _raise_http(exc, _t)
 
 
 @router.put("/{series_id}/assets/{asset_id}", response_model=SeriesView)
-async def add_asset(series_id: int, asset_id: str, _t: Translator, session: Session, user: CurrentUser) -> SeriesView:
-    repo = SeriesRepository(session)
-    series = await _require(repo, series_id, _t)
-    await _require_series_edit(user, series_id)
-    if await AssetRepository(session).get_by_id(asset_id) is None:
-        raise HTTPException(status_code=404, detail=_t("series_asset_not_found"))
-    await repo.add_asset(series_id, asset_id)
-    await session.commit()
-    return await _view(repo, series, await _visible_existing(user))
+async def add_asset(
+    series_id: int, asset_id: str, _t: Translator, session: Session, user: CurrentUser
+) -> SeriesView:
+    try:
+        return await series_service.add_asset(
+            session, get_project_manager(), await _actor(user), series_id, asset_id
+        )
+    except SeriesError as exc:
+        _raise_http(exc, _t)
 
 
 @router.delete("/{series_id}/assets/{asset_id}", response_model=SeriesView)
 async def remove_asset(
     series_id: int, asset_id: str, _t: Translator, session: Session, user: CurrentUser
 ) -> SeriesView:
-    repo = SeriesRepository(session)
-    series = await _require(repo, series_id, _t)
-    await _require_series_edit(user, series_id)
-    await repo.remove_asset(series_id, asset_id)
-    await session.commit()
-    return await _view(repo, series, await _visible_existing(user))
+    try:
+        return await series_service.remove_asset(
+            session, get_project_manager(), await _actor(user), series_id, asset_id
+        )
+    except SeriesError as exc:
+        _raise_http(exc, _t)

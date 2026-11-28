@@ -232,6 +232,7 @@ MESSAGES = {
     "series_name_conflict": 'Đã có loạt phim tên "{name}"',
     "series_project_not_found": 'Dự án "{name}" không tồn tại',
     "series_asset_not_found": "Tài sản này không có trong thư viện tài sản",
+    "project_card_field_invalid": "{field} không được vượt quá {max_length} ký tự",
     "stock_unknown_source": "Không có nguồn tư liệu {source}",
     "stock_kind_unsupported": "{source} không cung cấp loại tư liệu này",
     "stock_key_missing": "Chưa đặt khóa cho {source}. Hãy nhập khóa trong thư viện tư liệu trước",

@@ -30,6 +30,7 @@ from lib.catalog.errors import ModelNotInCatalogError
 from lib.config.resolver import ConfigResolver, caps_generation_mode, video_bucket_for_generation_mode
 from lib.db import async_session_factory
 from lib.db.base import DEFAULT_USER_ID
+from lib.db.repositories.series_repo import SeriesRepository
 from lib.db.repositories.task_repo import TaskNotCancellableError
 from lib.episode.episode_ids import describe_episode_for_agent, episode_position
 from lib.episode.episode_ledger import is_derived_episode_name, normalize_source_text
@@ -217,6 +218,13 @@ from server.draft_workflow import (
 from server.services.admission.prompt_preview import ItemPromptPreview, ScriptItemNotFound, preview_item_prompts
 from server.services.admission.video_batch_admission import generation_action_for
 from server.services.project.narration_settings import NarrationSettingsInput, new_project_narration_fields
+from server.services.project.project_card import (
+    PROJECT_DESCRIPTION_MAX_LENGTH,
+    PROJECT_TITLE_MAX_LENGTH,
+    project_card,
+    validate_project_card_fields,
+)
+from server.services.project.project_directory import listed_project_names
 from server.services.project.workflow_planner import WorkflowPlanner
 from server.services.tasks.episode_activity import episode_has_active_tasks
 from server.services.tasks.video_caps import (
@@ -267,6 +275,23 @@ type BatchWaiter = Callable[..., Awaitable[tuple[list[BatchTaskResult], list[Bat
 
 
 @dataclass(frozen=True, slots=True)
+class ConfirmationRequest:
+    """危险操作执行前交给用户确认的内容。
+
+    ``action`` 是发起确认的工具名；``summary`` 是给用户看的一句话（要做什么、影响谁）；``target`` 是受影响的项目
+    或系列的身份与名称，前端据此画确认卡片。
+    """
+
+    action: str
+    summary: str
+    target: dict[str, Any]
+
+
+#: 请用户确认一项危险操作，用户按确认时为 True，取消或会话中断时为 False。
+type Confirmer = Callable[[ConfirmationRequest], Awaitable[bool]]
+
+
+@dataclass(frozen=True, slots=True)
 class CallerContext:
     """调用方身份与宿主。
 
@@ -283,6 +308,9 @@ class CallerContext:
     #: 发起调用的账号（远程 MCP 是 API Key 的持有者）；新项目的建立者授权记在它名下，缺省同 ``user_id``。
     #: ``user_id`` 另有任务队列归属的用途（远程调用固定记在 default 名下），两者因此分开。
     account_id: str | None = None
+    #: 危险操作的用户确认：内嵌 Agent 会话经对话界面的确认卡片取得答复；没有确认通道的宿主为 None，
+    #: 需要确认的工具此时拒绝执行。
+    confirm: Confirmer | None = None
 
     def waiting_with(self, **options: Any) -> CallerContext:
         """给等待器绑定额外选项（如 ``on_enqueued`` / ``stop_on_failure``）；没有等待器时原样返回。"""
@@ -1709,7 +1737,12 @@ class CreateProjectToolRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     name: str = Field(description="项目唯一标识，只能包含字母、数字和连字符；后续工具以它寻址项目")
-    title: str = Field(default="", description="用户可见的项目标题")
+    title: str = Field(default="", max_length=PROJECT_TITLE_MAX_LENGTH, description="用户可见的项目标题")
+    description: str = Field(
+        default="",
+        max_length=PROJECT_DESCRIPTION_MAX_LENGTH,
+        description="项目名片上的简短描述，让用户在项目列表里认出这个项目；不参与生成",
+    )
     content_mode: ContentMode = Field(
         default="narration", description="内容模式：narration 说书解说、drama 剧集、ad 广告/短片"
     )
@@ -1791,9 +1824,9 @@ async def list_projects(
     _caller: CallerContext,
     services: Services,
 ) -> ToolOutcome[list[dict[str, Any]]]:
-    def _list() -> list[dict[str, Any]]:
+    def _list(names: set[str]) -> list[dict[str, Any]]:
         result = []
-        for name in caller_visible_projects(_caller, sorted(services.projects.list_projects())):
+        for name in caller_visible_projects(_caller, sorted(names)):
             try:
                 project = services.projects.load_project(name)
             except FileNotFoundError, ValueError:
@@ -1801,7 +1834,7 @@ async def list_projects(
             result.append(
                 {
                     "name": name,
-                    "title": project.get("title", ""),
+                    **project_card(project),
                     "content_mode": project.get("content_mode"),
                     "generation_mode": project.get("generation_mode"),
                 }
@@ -1809,9 +1842,15 @@ async def list_projects(
         return result
 
     try:
-        return ToolOutcome(value=await asyncio.to_thread(_list))
+        projects = await asyncio.to_thread(_list, await listed_project_names(services.projects))
+        async with services.sessions() as session:
+            series_of = await SeriesRepository(session).series_by_project()
     except Exception as exc:
         return ToolOutcome(problem=ToolProblem("internal_error", f"list_projects 失败: {exc}"))
+    for project in projects:
+        series = series_of.get(project["name"])
+        project["series"] = None if series is None else {"id": series.id, "name": series.name}
+    return ToolOutcome(value=projects)
 
 
 _NARRATION_CONFIG_PROBLEMS = {
@@ -1855,6 +1894,7 @@ async def create_project(
                 extras={
                     "generation_mode": value.generation_mode,
                     "grid_storyboard": value.grid_storyboard,
+                    **validate_project_card_fields({"description": value.description}),
                 },
                 target_duration=value.target_duration,
                 brief=value.brief,
@@ -3886,6 +3926,8 @@ __all__ = [
     "CallerContext",
     "CompleteScriptPlanRebuildRequest",
     "ConfirmScriptReviewRequest",
+    "ConfirmationRequest",
+    "Confirmer",
     "CreateProjectToolRequest",
     "DiscardDraftRequest",
     "DraftLocator",

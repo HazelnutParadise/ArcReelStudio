@@ -20,7 +20,8 @@ from server.tool_runtime import (
 LIST_PROJECTS = UnscopedToolDeclaration(
     name="list_projects",
     description=(
-        "列出当前项目根下可供后续工具寻址的 ArcReel 项目，返回每个项目的 name、标题、内容模式与生成模式。"
+        "列出当前项目根下可供后续工具寻址的 ArcReel 项目，返回每个项目的 name、标题（title）、描述（description）、"
+        "内容模式、生成模式与所属系列（series，含 id 与 name；不属于任何系列时为 null）。"
         "缺少 project.json 或无法读取的目录不列出。只读，无副作用。"
     ),
     request_model=NoArguments,
@@ -31,7 +32,7 @@ LIST_PROJECTS = UnscopedToolDeclaration(
 CREATE_PROJECT = UnscopedToolDeclaration(
     name="create_project",
     description=(
-        "创建一个 ArcReel 项目并写入完整的项目元数据（标题、内容模式、生成模式、画面比例、旁白交付方式等），"
+        "创建一个 ArcReel 项目并写入完整的项目元数据（标题、描述、内容模式、生成模式、画面比例、旁白交付方式等），"
         "返回规范化后的项目 name 与 project.json 内容；后续工具以该 name 寻址项目。"
         "旁白交付方式缺省后期配音；选 use_tts 时省略的 TTS 模型、音色与语速以全局默认预填，写入后成为项目快照。"
         "同名项目已存在时返回 project_exists，不覆盖。广告/短片项目（content_mode=ad）不接受 default_duration "
