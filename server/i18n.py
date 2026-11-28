@@ -16,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from lib.db import async_session_factory, get_async_session
 from lib.db.repositories.display_names import build_display_names, load_display_names
-from lib.i18n import DEFAULT_LOCALE, SUPPORTED_LOCALES, _
+from lib.i18n import DEFAULT_LOCALE, SUPPORTED_LOCALES, _, join_list_params
 from lib.i18n.display_names import DisplayNames
+from lib.infra.api_errors import ApiError
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,19 @@ def get_translator(request: Request) -> Callable[..., str]:
 
 
 Translator = Annotated[Callable[..., str], Depends(get_translator)]
+
+
+def describe_error(exc: BaseException, translate: Callable[..., str], names: DisplayNames | None = None) -> str:
+    """把异常写进面向用户的文案时用它，不直接插 ``str(exc)``。
+
+    ``ApiError``（含 ``lib.infra.app_failures`` 的各类）按请求语言渲染文案键与参数；其余异常取 ``str(exc)``。
+    ``str(exc)`` 对 ``ApiError`` 只给默认语言，直接插进译文会在 en、zh-TW 等界面混进简体中文。
+    ``names`` 给出时，参数里的供应商与模型 ID 换成显示名。
+    """
+    if isinstance(exc, ApiError):
+        params = names.apply(exc.params) if names is not None else dict(exc.params)
+        return translate(exc.key, **join_list_params(params, translate))
+    return str(exc)
 
 
 class LocalizedHTTPException(HTTPException):

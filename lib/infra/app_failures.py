@@ -13,6 +13,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any, Literal
 
 from lib.i18n import _
@@ -75,7 +77,37 @@ class AppFailure(ApiError):
 
     def __str__(self) -> str:
         params: dict[str, Any] = dict(self.params)
+        nested = params.get("error")
+        if isinstance(nested, str) and (parsed := _decode(nested)) is not None:
+            params["error"] = _(parsed[0], **parsed[1])
         return _(self.key, **params)
+
+    def encoded(self) -> str:
+        """存成任务失败的结构化编码（``[code] {params}``），嵌进别的失败的参数里，由读侧按请求语言展开。
+
+        格式与 ``lib.generation.task_failure.encode_failure`` 一致（测试钉住）；这里不直接调它，
+        因为 ``lib.infra`` 不能依赖 ``lib.generation``。
+        """
+        if not self.params:
+            return f"[{self.key}]"
+        return f"[{self.key}] {json.dumps(self.params, ensure_ascii=False, sort_keys=True, default=str)}"
+
+
+_ENCODED = re.compile(r"^\[(\w+)\](?:[ ](\{.*\}))?$", re.DOTALL)
+
+
+def _decode(text: str) -> tuple[str, dict[str, Any]] | None:
+    """拆开 :meth:`AppFailure.encoded` 编出的字符串；不是本模块登记的失败码就返回 ``None``。"""
+    match = _ENCODED.match(text)
+    if match is None or match.group(1) not in APP_FAILURE_ACTIONS:
+        return None
+    if not match.group(2):
+        return match.group(1), {}
+    try:
+        params = json.loads(match.group(2))
+    except ValueError:
+        return None
+    return (match.group(1), params) if isinstance(params, dict) else None
 
 
 class AppValueError(AppFailure, ValueError):

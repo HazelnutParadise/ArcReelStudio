@@ -71,7 +71,7 @@ from lib.db.repositories.builtin_provider_model_repo import BuiltinProviderModel
 from lib.db.repositories.credential_repository import CredentialRepository
 from lib.db.repositories.custom_endpoint_repo import CustomEndpointRepository
 from lib.db.repositories.custom_provider_repo import CustomProviderRepository
-from server.i18n import Translator
+from server.i18n import Translator, describe_error
 from server.routers.catalog import NewEntryBody, build_new_entry
 from server.routers.custom_providers import (
     CUSTOM_MODEL_SETTING_FIELDS,
@@ -672,7 +672,7 @@ async def discover_provider_models(
     except builtin_discovery.BuiltinDiscoveryConfigError as exc:
         raise HTTPException(status_code=422, detail=_t(exc.code, **exc.params)) from exc
     except Exception as exc:
-        err_msg = str(exc) or type(exc).__name__
+        err_msg = describe_error(exc, _t) or type(exc).__name__
         if len(err_msg) > 200:
             err_msg = err_msg[:200] + "..."
         logger.warning("获取模型失败 [%s]: %s", provider_id, err_msg)

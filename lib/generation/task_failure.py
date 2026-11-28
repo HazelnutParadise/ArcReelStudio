@@ -444,6 +444,11 @@ def render_failure(error_message: str | None, translate: Callable[..., str], nam
         nested_reason = params.get("reason")
         if isinstance(nested_reason, str):
             params = {**params, "reason": render_failure(nested_reason, translate, names)}
+    if code == "provider_poll_failed":
+        # 最后一次轮询错误本身可能是应用自己的失败（嵌套存成结构化编码），渲染时一并按请求语言展开
+        nested_error = params.get("error")
+        if isinstance(nested_error, str):
+            params = {**params, "error": render_failure(nested_error, translate, names)}
     if code in {"declarative_template_render_failed", "declarative_response_extract_failed"}:
         detail = params.get("detail")
         if _is_validation_message(detail):

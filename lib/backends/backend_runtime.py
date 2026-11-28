@@ -33,7 +33,7 @@ from lib.backends.http_status_errors import (
     provider_rejected_error,
     redacted_status_error,
 )
-from lib.infra.app_failures import AppRuntimeError, AppTimeoutError
+from lib.infra.app_failures import AppFailure, AppRuntimeError, AppTimeoutError
 from lib.infra.async_thread import run_noninterruptible_async
 from lib.infra.logging_utils import redact_diagnostic_text, sanitize_diagnostic_payload
 from lib.infra.mp4_faststart import FASTSTART_SUFFIXES, ensure_faststart
@@ -432,7 +432,10 @@ async def poll_with_retry[T](
             logger.warning("%s轮询异常（将重试）: %s - %s", prefix, type(e).__name__, str(e)[:200])
             if consecutive_failures >= VIDEO_POLL_MAX_CONSECUTIVE_FAILURES:
                 raise AppRuntimeError(
-                    "provider_poll_failed", prefix=prefix, count=VIDEO_POLL_MAX_CONSECUTIVE_FAILURES, error=str(e)
+                    "provider_poll_failed",
+                    prefix=prefix,
+                    count=VIDEO_POLL_MAX_CONSECUTIVE_FAILURES,
+                    error=e.encoded() if isinstance(e, AppFailure) else str(e),
                 ) from e
             retry_after = _retry_after_seconds(e)
             wait_time = (

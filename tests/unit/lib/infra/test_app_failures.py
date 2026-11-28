@@ -133,3 +133,28 @@ def test_ark_expiry_detection_still_sees_status_in_the_default_text():
     exc = AppRuntimeError("provider_task_failed", vendor="Ark", tag="status=expired", reason="Unknown error")
 
     assert _is_ark_not_found(exc)
+
+
+@pytest.mark.parametrize(("locale", "expected"), [("en", "has no usable audio"), ("zh-TW", "沒有可用的音訊")])
+def test_a_nested_app_failure_in_a_poll_failure_renders_in_the_request_language(locale, expected):
+    nested = AppRuntimeError("provider_result_no_audio", vendor="DashScope")
+    exc = AppRuntimeError("provider_poll_failed", prefix="DashScope ", count=10, error=nested.encoded())
+    names = build_display_names(locale, custom_providers={}, custom_models={})
+
+    rendered = render_failure(
+        encode_task_failure_message(exc), lambda key, **params: _(key, locale=locale, **params), names
+    )
+
+    assert rendered is not None
+    assert expected in rendered
+    assert not re.search("[一-鿿]", rendered) or locale == "zh-TW"
+    assert "[provider_result_no_audio]" not in rendered
+    assert "[provider_result_no_audio]" not in str(exc)
+
+
+def test_encoded_matches_the_task_failure_encoding():
+    exc = AppRuntimeError("provider_poll_failed", prefix="Kling ", count=3, error="boom")
+    plain = AppRuntimeError("provider_wait_timeout", vendor="Kling")
+
+    assert exc.encoded() == encode_failure("provider_poll_failed", prefix="Kling ", count=3, error="boom")
+    assert plain.encoded() == encode_failure("provider_wait_timeout", vendor="Kling")

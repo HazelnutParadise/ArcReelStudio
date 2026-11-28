@@ -55,7 +55,7 @@ from lib.infra.async_thread import run_sync_transaction
 from lib.infra.data_root_layout import DataRootLayout
 from lib.subscriptions.connection_home import remove_credentials
 from server.dependencies import get_config_service
-from server.i18n import Locale, Translator, load_display_names_or_builtin
+from server.i18n import Locale, Translator, describe_error, load_display_names_or_builtin
 from server.routers._validators import split_video_backend_query
 from server.services.credential_references import clear_credential_references, find_credential_references
 from server.services.tasks.video_caps import capability_request_facts, duration_constraints_payload
@@ -1234,7 +1234,7 @@ async def check_provider_connectivity(
             message=_t("connectivity_check_timeout"),
         )
     except Exception as exc:
-        err_msg = str(exc)
+        err_msg = describe_error(exc, _t, await load_display_names_or_builtin(session, locale))
         if len(err_msg) > 200:
             err_msg = err_msg[:200] + "..."
         logger.warning("连通性检查失败 [%s]: %s", provider_id, err_msg)

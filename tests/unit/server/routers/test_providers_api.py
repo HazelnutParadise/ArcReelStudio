@@ -14,10 +14,12 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from lib.backends.credential_errors import ProviderCredentialMissingError
 from lib.config.service import ConfigService, ProviderStatus
 from lib.db import get_async_session
 from lib.db.models.credential import ProviderCredential
 from lib.db.repositories.credential_repository import CredentialRepository
+from lib.infra.app_failures import AppRuntimeError
 from server.dependencies import get_config_service
 from server.i18n import get_translator
 from server.routers import providers
@@ -834,6 +836,50 @@ class TestTestProviderConnection:
         body = resp.json()
         assert body["success"] is False
         assert "API key invalid" in body["message"]
+
+    @pytest.mark.parametrize(
+        ("language", "expected"),
+        [
+            ("zh-TW", "連通性檢查失敗：HTTP 401：憑證無效"),
+            ("en", "Connectivity check failed: HTTP 401: the credentials are invalid"),
+        ],
+    )
+    def test_failed_check_describes_app_failures_in_the_request_language(self, language, expected):
+        def _failing_fn(config: dict, _t=None) -> providers.ConnectivityCheckResponse:
+            raise AppRuntimeError("provider_credentials_invalid", status=401)
+
+        app, _ = _make_session_app()
+        app.dependency_overrides[get_translator] = lambda: make_translator(language)
+        with (
+            patch("server.routers.providers.CredentialRepository", return_value=self._mock_cred_repo_configured()),
+            patch("server.routers.providers.ConfigService", return_value=self._mock_svc()),
+            patch.dict(providers._CONNECTIVITY_CHECK_DISPATCH, {"gemini-aistudio": _failing_fn}),
+            TestClient(app) as client,
+        ):
+            resp = client.post("/api/v1/providers/gemini-aistudio/test", headers={"Accept-Language": language})
+        assert resp.json()["message"] == expected
+
+    @pytest.mark.parametrize(
+        ("language", "expected"),
+        [
+            ("zh-TW", "還沒有填寫 Vidu 的 API Key"),
+            ("en", "No API key is set for Vidu."),
+        ],
+    )
+    def test_failed_check_for_a_missing_api_key_uses_the_provider_display_name(self, language, expected):
+        def _failing_fn(config: dict, _t=None) -> providers.ConnectivityCheckResponse:
+            raise ProviderCredentialMissingError.api_key("vidu")
+
+        app, _ = _make_session_app()
+        app.dependency_overrides[get_translator] = lambda: make_translator(language)
+        with (
+            patch("server.routers.providers.CredentialRepository", return_value=self._mock_cred_repo_configured()),
+            patch("server.routers.providers.ConfigService", return_value=self._mock_svc()),
+            patch.dict(providers._CONNECTIVITY_CHECK_DISPATCH, {"gemini-aistudio": _failing_fn}),
+            TestClient(app) as client,
+        ):
+            resp = client.post("/api/v1/providers/gemini-aistudio/test", headers={"Accept-Language": language})
+        assert expected in resp.json()["message"]
 
     def test_unsupported_check_survives_a_failing_display_name_catalog(self):
         """没有连通性检查的供应商走 connectivity_check_unsupported；目录查询失败时仍如实回执。"""
