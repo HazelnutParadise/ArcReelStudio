@@ -160,6 +160,7 @@ export default {
   'members_grant_select': '{{name}} 的权限',
   'project_view_only_notice':
     '你对这个项目只有检视权限：可以浏览内容，不能修改，也不能让 Agent 执行。需要修改时请联系管理员。',
+  'project_edit_forbidden_notice': '你对这个项目只有检视权限，这项修改没有保存',
   'project_settings_tab_members': '成员权限',
   'project_settings_group_access': '权限',
   'project_members_title': '这个项目开放给谁',

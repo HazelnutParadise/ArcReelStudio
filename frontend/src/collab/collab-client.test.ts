@@ -258,6 +258,18 @@ describe("CollabClient", () => {
     });
   });
 
+  it("shows a refused edit as a save error instead of staying live", async () => {
+    const client = new CollabClient("ws://test/collab");
+    const room = client.acquire(REF);
+    await waitFor(room, "synced");
+
+    server.sockets[0].deliver({ type: "error", code: "read_only", room: REF });
+    await settle();
+
+    expect(room.getSnapshot().saveState).toBe("error");
+    expect(room.getSnapshot().error?.code).toBe("read_only");
+  });
+
   it("answers flush requests", async () => {
     const client = new CollabClient("ws://test/collab");
     const room = client.acquire(REF);

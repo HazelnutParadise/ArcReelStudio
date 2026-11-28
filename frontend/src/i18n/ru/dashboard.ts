@@ -173,6 +173,7 @@ export default {
   'members_grant_select': 'Право для {{name}}',
   'project_view_only_notice':
     'У вас есть только право просмотра этого проекта: можно смотреть содержимое, но нельзя его менять или запускать Агента. Если нужно редактировать, обратитесь к администратору.',
+  'project_edit_forbidden_notice': 'У вас есть только право просмотра этого проекта, поэтому изменение не сохранено',
   'project_settings_tab_members': 'Доступ участников',
   'project_settings_group_access': 'Доступ',
   'project_members_title': 'Кому открыт этот проект',

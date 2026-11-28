@@ -103,6 +103,8 @@ interface LoadedSettings {
   providers: ProviderInfo[];
   customProviders: CustomProviderInfo[];
   narrationDefaults: NarrationDefaultsResponse | null;
+  /** 当前账号对项目只有检视权限：表单全部停用、不加入协作房间、不显示保存栏。 */
+  viewOnly: boolean;
 }
 
 async function loadSettings(projectName: string, signal: AbortSignal): Promise<LoadedSettings> {
@@ -151,6 +153,7 @@ async function loadSettings(projectName: string, signal: AbortSignal): Promise<L
     providers,
     customProviders,
     narrationDefaults,
+    viewOnly: projectRes.permission === "view",
   };
 }
 
@@ -380,7 +383,14 @@ function LoadedProjectSettings({ projectName, loaded }: { projectName: string; l
       fromUnit: (unit: UnitJson) => projectSettingsFromUnit(unit, options),
     };
   }, [projectName, facts, globals]);
-  const unit = useEditUnit({ source: loaded.source, save, isEqual: formEqual, allowNavigation, collab });
+  // 只有检视权限时不加入协作房间：服务端不收这位成员的改动，界面也就不该显示「实时同步中」
+  const unit = useEditUnit({
+    source: loaded.source,
+    save,
+    isEqual: formEqual,
+    allowNavigation,
+    collab: loaded.viewOnly ? undefined : collab,
+  });
   const { value, savedValue, setValue } = unit;
   useImpactfulSettingNotice(unit.live?.remoteEdits ?? null, facts.contentMode === "ad");
 
@@ -513,8 +523,23 @@ function LoadedProjectSettings({ projectName, loaded }: { projectName: string; l
       title={getProjectDisplayName(loaded.title, t("untitled_project"))}
       badges={badges}
     >
-      {content}
-      {isFormTab(tab) && (
+      {loaded.viewOnly ? (
+        <>
+          <p
+            role="status"
+            className="mb-4 rounded-lg border border-border bg-muted px-3 py-2 text-sm text-muted-foreground"
+          >
+            {t("project_view_only_notice")}
+          </p>
+          {/* 原生 disabled 会传给其中所有输入框、选择器与按钮 */}
+          <fieldset disabled className="contents">
+            {content}
+          </fieldset>
+        </>
+      ) : (
+        content
+      )}
+      {isFormTab(tab) && !loaded.viewOnly && (
         <PageShellFooter>
           <SaveBar unit={unit} />
         </PageShellFooter>

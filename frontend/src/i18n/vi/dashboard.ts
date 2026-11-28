@@ -171,6 +171,7 @@ export default {
   'members_grant_select': 'Quyền với {{name}}',
   'project_view_only_notice':
     'Bạn chỉ có quyền xem dự án này: có thể duyệt nội dung nhưng không thể chỉnh sửa hay chạy Agent. Hãy liên hệ quản trị viên nếu cần chỉnh sửa.',
+  'project_edit_forbidden_notice': 'Bạn chỉ có quyền xem dự án này nên thay đổi này chưa được lưu',
   'project_settings_tab_members': 'Quyền thành viên',
   'project_settings_group_access': 'Quyền',
   'project_members_title': 'Ai được dùng dự án này',

@@ -168,6 +168,7 @@ export default {
   'members_grant_select': 'Permission for {{name}}',
   'project_view_only_notice':
     'You can only view this project: you can browse its content but not change it or run the Agent. Ask an administrator if you need to edit.',
+  'project_edit_forbidden_notice': 'You can only view this project, so this change was not saved',
   'project_settings_tab_members': 'Member access',
   'project_settings_group_access': 'Access',
   'project_members_title': 'Who can use this project',

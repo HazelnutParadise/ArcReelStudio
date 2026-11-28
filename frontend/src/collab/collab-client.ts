@@ -285,6 +285,15 @@ export class CollabRoom {
       case "removed":
         this.update({ phase: "removed" });
         return;
+      case "error":
+        // 只能检视的成员改了内容：服务端不收，房间按保存失败显示原因，界面不会误显示「已同步」
+        if (message.code === "read_only") {
+          this.update({
+            saveState: "error",
+            error: { code: "read_only", message: i18n.t("dashboard:project_edit_forbidden_notice") },
+          });
+        }
+        return;
     }
   }
 
@@ -440,7 +449,7 @@ type ServerMessage =
   | { type: "status"; room: CollabRef; state: RoomSaveState; error?: { code: string; message: string } }
   | { type: "flushed"; room: CollabRef; id: number; ok: boolean }
   | { type: "removed"; room: CollabRef; reason: string }
-  | { type: "error"; code: string };
+  | { type: "error"; code: string; room?: CollabRef };
 
 export class CollabClient {
   private socket: WebSocket | null = null;
@@ -561,7 +570,11 @@ export class CollabClient {
       for (const room of this.rooms.values()) room.onConnected(message.user);
       return;
     }
-    if (message.type === "error") return;
+    if (message.type === "error") {
+      // 带房间的错误（如 read_only）交给房间；不带房间的（坏消息）没有可显示的地方
+      if (message.room) this.rooms.get(roomId(message.room))?.onMessage(message);
+      return;
+    }
     this.rooms.get(roomId(message.room))?.onMessage(message);
   }
 

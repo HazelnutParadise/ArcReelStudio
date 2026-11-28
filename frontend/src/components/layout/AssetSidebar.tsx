@@ -1,3 +1,4 @@
+import { useProjectViewOnly } from "@/hooks/useProjectViewOnly";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -73,6 +74,8 @@ export function AssetSidebar({ collapsed, onCollapsedChange }: AssetSidebarProps
   const isAd = currentProjectData?.content_mode === "ad";
   // 演示项目没有服务端侧数据，「分集」入口与添加菜单隐藏（导航其余项与分集列表照常渲染）
   const demoMode = useDemoWorkbench();
+  // 只有检视权限：不能加集、调序或删集，分集列表与演示态一样只读
+  const viewOnly = useProjectViewOnly();
   const route = normalizeRoute(currentProjectData?.generation_mode);
 
   useEffect(() => {
@@ -168,7 +171,7 @@ export function AssetSidebar({ collapsed, onCollapsedChange }: AssetSidebarProps
 
   const sectionTitle = isAd ? t("dashboard:ad_video_section_title") : t("dashboard:episodes_section_title");
   const addEpisodeMenu =
-    isAd || demoMode ? null : (
+    isAd || demoMode || viewOnly ? null : (
       <AddEpisodeMenu
         onCreate={() => setCreateAfter(null)}
         onUpload={() => setLocation(episodesViewPath({ upload: "episode" }))}
@@ -245,7 +248,7 @@ export function AssetSidebar({ collapsed, onCollapsedChange }: AssetSidebarProps
               <p className="px-2 py-6 text-center text-xs text-muted-foreground">
                 {episodes.length === 0 ? t("dashboard:no_episodes_yet") : t("dashboard:no_episode_search_results")}
               </p>
-            ) : isAd || demoMode ? (
+            ) : isAd || demoMode || viewOnly ? (
               filteredEps.map(({ ep, position }) => (
                 <EpisodeCard
                   key={ep.episode}

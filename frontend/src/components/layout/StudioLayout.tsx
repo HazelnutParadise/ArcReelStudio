@@ -298,7 +298,14 @@ export function StudioLayout({ children }: StudioLayoutProps) {
             )}
           >
             {viewOnly && <ViewOnlyNotice />}
-            {children}
+            {viewOnly ? (
+              // 只有检视权限：画布里的输入框与按钮统一停用（原生 disabled 传给其中全部表单控件），连结与播放照常
+              <fieldset disabled className="contents">
+                {children}
+              </fieldset>
+            ) : (
+              children
+            )}
           </main>
         </ResizablePanel>
         {/* 面板收起时手柄贴在分栏右缘，命中区会伸出外壳，因此隐藏；手柄仍留在 DOM 里并禁用，库就不在这条边界上生成拖动区域 */}
