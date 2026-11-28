@@ -244,9 +244,9 @@ describe("ProjectStatusBar", () => {
   it("hides the next-step actions from members who can only view the project", async () => {
     setProject({ ...SUMMARY, episodes_summary: { total: 0, scripted: 0, in_production: 0, completed: 0 } }, []);
     useProjectsStore.setState({ projectPermissions: { demo: "view" } });
-    const status = vi.spyOn(API, "getWorkflowStatus").mockResolvedValue(
-      workflowStatus(action("plan_episodes"), { next_alternatives: [action("create_episode")] }),
-    );
+    const status = vi
+      .spyOn(API, "getWorkflowStatus")
+      .mockResolvedValue(workflowStatus(action("plan_episodes"), { next_alternatives: [action("create_episode")] }));
     renderBar();
 
     await waitFor(() => expect(status).toHaveBeenCalled());
