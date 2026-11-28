@@ -184,7 +184,9 @@ async def update_account(
     if password is not None:
         _validate_password(password)
 
-    loses_admin = user.role == "admin" and user.is_active and (role == "user" or is_active is False)
+    loses_admin = (
+        user.role == "admin" and user.is_active and ((role is not None and role != "admin") or is_active is False)
+    )
     if loses_admin:
         if user.id == actor_id:
             raise BadRequestError("cannot_change_own_admin_access")

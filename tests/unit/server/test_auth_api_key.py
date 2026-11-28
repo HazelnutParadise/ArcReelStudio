@@ -58,7 +58,7 @@ async def _seed_member(factory, username: str) -> str:
     from lib.db.repositories.user_repo import UserRepository
 
     async with factory() as session, session.begin():
-        user = await UserRepository(session).create(username=username, password_hash="x", role="user")
+        user = await UserRepository(session).create(username=username, password_hash="x", role="editor_all")
         return user.id
 
 
