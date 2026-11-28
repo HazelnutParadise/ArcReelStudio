@@ -1024,7 +1024,7 @@ _Avoid_: 把它称为一次性或低权限凭证；把会话 JWT 放进任何 UR
 _Avoid_: 浏览器直发请求；把 SSE 归入此类——事件流是普通的带凭证 API 请求（见 `docs/adr/0071`）。
 
 **媒体 Cookie（media cookie）**：
-登录时与会话 JWT 一并下发的 HttpOnly Cookie，只随媒体端点（`/api/v1/files`、`/api/v1/global-assets`）的路径发送，也只被这两个只读端点接受；与会话 JWT 同账号、同令牌版本、同到期时刻，改密码、停用或改角色后随之失效，登出时删除（见 `docs/adr/0137`）。
+登录时与会话 JWT 一并下发的 HttpOnly Cookie，只随媒体端点（`/api/v1/files`、`/api/v1/global-assets`）的路径发送，也只被这两个只读端点接受；与会话 JWT 同账号、同令牌版本、同到期时刻，改密码、停用或改角色后随之失效，登出时删除（见 `docs/adr/0138`）。
 _Avoid_: Cookie 登录、会话 Cookie——它不能调用任何其他接口。
 
 **自带认证端点（self-authenticated endpoint）**：

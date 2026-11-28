@@ -1,4 +1,4 @@
-"""媒体按登录与项目权限读取（Issue #52，docs/adr/0137）。
+"""媒体按登录与项目权限读取（Issue #52，docs/adr/0138）。
 
 ``/files/{project}/{path}`` 与 ``/global-assets/...`` 认 Bearer 或登录时下发的媒体 Cookie：
 未登录 401、看不到的项目与文件不存在同形 404；Cookie 只随媒体路径发送，也只被媒体端点接受，

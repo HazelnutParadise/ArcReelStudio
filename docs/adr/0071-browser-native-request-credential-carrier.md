@@ -4,7 +4,7 @@ status: accepted
 
 # 浏览器原生请求的凭证载体：SSE 走带 header 的 fetch，媒体匿名可读，导出用下载 token
 
-> 本 ADR 中「静态媒体维持匿名可读」一节与「明确不采用 Cookie 认证」一条已由 `docs/adr/0137` 取代：媒体改为要求登录并按项目权限读取，浏览器靠只随媒体路径发送的媒体 Cookie 加载。媒体白名单的范围、SSE 走 `fetch` 与导出下载 token 的决定不变。
+> 本 ADR 中「静态媒体维持匿名可读」一节与「明确不采用 Cookie 认证」一条已由 `docs/adr/0138` 取代：媒体改为要求登录并按项目权限读取，浏览器靠只随媒体路径发送的媒体 Cookie 加载。媒体白名单的范围、SSE 走 `fetch` 与导出下载 token 的决定不变。
 
 浏览器原生请求带不了 `Authorization` header，ArcReel 曾对三处场景各给一个答案：SSE 把长效会话 JWT 拼进 `?token=`，项目导出用短时效的下载 token，静态媒体不设认证。三处强度与暴露面倒挂：SSE 携带的是全权限长效凭证，却经 query param 落进访问日志。本决策把三处按成因分开处理，而不是统一到同一种载体。
 

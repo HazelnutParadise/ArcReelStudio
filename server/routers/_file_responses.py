@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.staticfiles import NotModifiedResponse
 
 #: 带版本键（?v= / ?fp= / versions/ 快照）的 URL 内容不变，浏览器可永久复用；媒体要求登录与项目权限，
-#: 标 private，不让 CDN 等共享缓存把一位成员取到的媒体交给别人（docs/adr/0137）
+#: 标 private，不让 CDN 等共享缓存把一位成员取到的媒体交给别人（docs/adr/0138）
 IMMUTABLE_CACHE_CONTROL = "private, max-age=31536000, immutable"
 #: 无版本键的 URL 内容可能被原地覆盖：允许缓存，但每次使用前必须再验证（命中返回 304）
 REVALIDATE_CACHE_CONTROL = "no-cache"

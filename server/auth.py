@@ -8,7 +8,7 @@
 凭证只经 ``Authorization`` header 传递，不接受 query param 形态的会话凭证。
 浏览器原生请求（``<img>`` / ``<video>`` src 与原生下载导航）带不了该 header：
 - 导出下载端点使用短时效下载 token（``purpose=download``）作为 query param 唯一认证方式
-- 媒体端点认 Bearer 或登录时下发的媒体 Cookie（``purpose=media``，只随媒体路径发送，见 ``docs/adr/0137``）
+- 媒体端点认 Bearer 或登录时下发的媒体 Cookie（``purpose=media``，只随媒体路径发送，见 ``docs/adr/0138``）
 SSE 由前端以 fetch 带 header 消费，与普通受保护端点走同一依赖（见 ``docs/adr/0071``）。
 """
 
@@ -534,7 +534,7 @@ async def reject_embedded_agent(user: CurrentUser) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 媒体 Cookie：<img> / <video> src 与原生下载带不了 Authorization header（见 docs/adr/0137）
+# 媒体 Cookie：<img> / <video> src 与原生下载带不了 Authorization header（见 docs/adr/0138）
 # ---------------------------------------------------------------------------
 
 #: 只用于读取媒体的 HttpOnly Cookie。值是 ``purpose=media`` 的 JWT：带账号 id 与令牌版本，

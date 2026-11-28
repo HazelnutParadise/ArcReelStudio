@@ -108,7 +108,7 @@ async def login_for_access_token(
         )
 
     token = create_token(user.username, user_id=user.id, token_version=user.token_version)
-    # 媒体 Cookie 与令牌同生同灭：<img> / <video> 靠它读取媒体（docs/adr/0137）
+    # 媒体 Cookie 与令牌同生同灭：<img> / <video> 靠它读取媒体（docs/adr/0138）
     set_media_cookie(response, request, token)
     logger.info("用户登录成功: %s", user.username)
     return TokenResponse(access_token=token, token_type="bearer")
