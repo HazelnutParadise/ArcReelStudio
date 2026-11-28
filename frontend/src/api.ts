@@ -989,8 +989,8 @@ class API {
 
   // ==================== 系列 ====================
 
-  static async listSeries(): Promise<{ series: Series[] }> {
-    return this.request("/series");
+  static async listSeries(options: { signal?: AbortSignal } = {}): Promise<{ series: Series[] }> {
+    return this.request("/series", { signal: options.signal });
   }
 
   static async getSeries(seriesId: number): Promise<Series> {
