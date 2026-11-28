@@ -11,8 +11,8 @@ import { useProjectsStore } from "@/stores/projects-store";
 import type { PendingQuestion, Turn } from "@/types";
 import { sessionScopeOf, WORKSPACE_SCOPE } from "@/utils/assistant-scope";
 import { AgentCopilot } from "./AgentCopilot";
-import { CONFIRMATION_APPROVE, CONFIRMATION_CANCEL } from "./ConfirmationCard";
-import { toolPayload } from "./chat/WorkspaceToolResult";
+import { CONFIRMATION_APPROVE, CONFIRMATION_CANCEL } from "./confirmation";
+import { toolPayload } from "./chat/workspace-tool-payload";
 
 vi.mock("@/hooks/useAssistantSession", () => ({
   useAssistantSession: vi.fn(),

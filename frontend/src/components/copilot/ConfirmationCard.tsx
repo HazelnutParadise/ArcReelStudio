@@ -3,6 +3,7 @@ import { Loader2, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import type { PendingConfirmation, PendingQuestion } from "@/types";
+import { CONFIRMATION_ANSWER_KEY, CONFIRMATION_APPROVE, CONFIRMATION_CANCEL } from "./confirmation";
 
 // ---------------------------------------------------------------------------
 // ConfirmationCard — 工作台 Agent 要做危险操作（删除项目、删除系列、把项目移出系列）时，
@@ -10,10 +11,6 @@ import type { PendingConfirmation, PendingQuestion } from "@/types";
 // 答复的键与取值和后端约定一致（server/agent_runtime/models.py 的 CONFIRMATION_*）。
 // 焦点先落在「取消」上，误按 Enter 不会执行操作。
 // ---------------------------------------------------------------------------
-
-const CONFIRMATION_ANSWER_KEY = "confirmation";
-export const CONFIRMATION_APPROVE = "approve";
-export const CONFIRMATION_CANCEL = "cancel";
 
 interface ConfirmationCardProps {
   pendingQuestion: PendingQuestion & { confirmation: PendingConfirmation };
@@ -106,10 +103,4 @@ export function ConfirmationCard({ pendingQuestion, answering, error, onSubmit }
       </div>
     </section>
   );
-}
-
-export function isConfirmation(
-  question: PendingQuestion,
-): question is PendingQuestion & { confirmation: PendingConfirmation } {
-  return question.confirmation != null;
 }
