@@ -987,4 +987,10 @@ MESSAGES = {
     "video_start_image_missing": "起始幀圖片檔案不存在：{path}",
     "video_end_image_missing": "結束幀圖片檔案不存在：{path}",
     "provider_content_moderated": "{vendor} 的內容審核拒絕了這次圖片生成",
+    "speech_input_disabled": "語音輸入已在「設定 › 通用」中關閉",
+    "speech_model_disk_full": "磁碟空間不足，無法下載語音模型：需要約 {needed} GB，目前剩餘 {free} GB",
+    "speech_model_not_ready": "語音模型還沒準備好，請等下載完成後再試",
+    "speech_audio_too_large": "錄音超過 {limit} MB，請錄短一點再試",
+    "speech_audio_invalid": "無法讀取這段錄音，請重新錄製",
+    "speech_transcribe_failed": "語音轉寫失敗，請稍後再試",
 }

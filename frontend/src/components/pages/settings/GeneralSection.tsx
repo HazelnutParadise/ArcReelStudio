@@ -19,9 +19,9 @@ function isSupportedLanguage(value: unknown): value is SupportedLanguage {
 }
 
 /**
- * 全局设置「通用」：界面语言、主题、成片 GPU 编码与重看新手引导。
+ * 全局设置「通用」：界面语言、主题、成片 GPU 编码、语音输入与重看新手引导。
  * 各项都立即生效，因此这个视图没有保存栏：界面语言与主题是本机偏好，不经后端保存，选中后整页随即切换；
- * GPU 编码是服务端系统设置，切换时立即保存，保存失败则回到原值。
+ * GPU 编码与语音输入是服务端系统设置，切换时立即保存，保存失败则回到原值。
  */
 export function GeneralSection() {
   const { t, i18n } = useTranslation(["dashboard", "onboarding"]);
@@ -88,7 +88,7 @@ export function GeneralSection() {
             </SelectContent>
           </Select>
         </SettingRow>
-        <GpuEncodingRow />
+        <SystemSwitchRows />
         <SettingRow
           label={<span className="text-sm font-medium">{t("onboarding:replay_title")}</span>}
           description={t("onboarding:replay_desc")}
@@ -103,64 +103,131 @@ export function GeneralSection() {
   );
 }
 
-interface GpuEncodingState {
-  enabled: boolean;
-  encoder: string | null;
+type SystemSwitchField = "gpu_encoding_enabled" | "speech_input_enabled" | "speech_input_gpu_enabled";
+
+interface SystemSwitchState {
+  values: Record<SystemSwitchField, boolean>;
+  gpuEncoder: string | null;
+  speechGpuAvailable: boolean;
 }
 
-/** 成片 GPU 编码开关：服务端检测不到可用的 GPU 时禁用，成片始终用 CPU 编码。读取配置失败时不显示这一行。 */
-function GpuEncodingRow() {
+/**
+ * 服务端系统设置里的开关：成片 GPU 编码、语音输入与语音输入用 GPU。切换时立即保存，保存失败回到原值。
+ * GPU 相关开关在服务端检测不到可用的 GPU 时禁用；读取配置失败时这几行都不显示。
+ */
+function SystemSwitchRows() {
   const { t } = useTranslation("dashboard");
-  const labelId = useId();
-  const [state, setState] = useState<GpuEncodingState | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [state, setState] = useState<SystemSwitchState | null>(null);
+  const [saving, setSaving] = useState<SystemSwitchField | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const controller = new AbortController();
     API.getSystemConfig({ signal: controller.signal })
       .then(({ settings, options }) => {
-        if (controller.signal.aborted) return;
-        setState({ enabled: settings.gpu_encoding_enabled, encoder: options.gpu_encoder ?? null });
+        if (cancelled) return;
+        setState({
+          values: {
+            gpu_encoding_enabled: settings.gpu_encoding_enabled,
+            speech_input_enabled: settings.speech_input_enabled,
+            speech_input_gpu_enabled: settings.speech_input_gpu_enabled,
+          },
+          gpuEncoder: options.gpu_encoder ?? null,
+          speechGpuAvailable: options.speech_input_gpu_available ?? false,
+        });
       })
       .catch(() => {
-        // 读取失败只是不显示这一行；其他设置页会给出配置读取错误。
+        // 读取失败只是不显示这几行；其他设置页会给出配置读取错误。
       });
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, []);
 
   if (state === null) return null;
 
-  const available = state.encoder !== null;
-  const toggle = async (checked: boolean) => {
-    const previous = state.enabled;
-    setState({ ...state, enabled: checked });
-    setSaving(true);
+  const setValue = (field: SystemSwitchField, value: boolean) =>
+    setState((current) => (current ? { ...current, values: { ...current.values, [field]: value } } : current));
+
+  const toggle = async (field: SystemSwitchField, checked: boolean, failureKey: string) => {
+    const previous = state.values[field];
+    setValue(field, checked);
+    setSaving(field);
     try {
-      const { settings } = await API.updateSystemConfig({ gpu_encoding_enabled: checked });
-      setState((current) => (current ? { ...current, enabled: settings.gpu_encoding_enabled } : current));
+      const { settings } = await API.updateSystemConfig({ [field]: checked });
+      setValue(field, settings[field]);
     } catch (err) {
-      setState((current) => (current ? { ...current, enabled: previous } : current));
-      useAppStore.getState().pushToast(t("settings_gpu_encoding_save_failed", { message: errMsg(err) }), "error");
+      setValue(field, previous);
+      useAppStore.getState().pushToast(t(failureKey, { message: errMsg(err) }), "error");
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
 
+  const gpuEncodingAvailable = state.gpuEncoder !== null;
+  const speechOn = state.values.speech_input_enabled;
+  return (
+    <>
+      <SwitchRow
+        label={t("settings_gpu_encoding")}
+        description={t(
+          gpuEncodingAvailable ? "settings_gpu_encoding_desc_available" : "settings_gpu_encoding_desc_unavailable",
+        )}
+        checked={gpuEncodingAvailable && state.values.gpu_encoding_enabled}
+        disabled={!gpuEncodingAvailable || saving !== null}
+        onCheckedChange={(checked) => void toggle("gpu_encoding_enabled", checked, "settings_gpu_encoding_save_failed")}
+      />
+      <SwitchRow
+        label={t("settings_speech_input")}
+        description={t("settings_speech_input_desc")}
+        checked={speechOn}
+        disabled={saving !== null}
+        onCheckedChange={(checked) => void toggle("speech_input_enabled", checked, "settings_speech_input_save_failed")}
+      />
+      {speechOn && (
+        <SwitchRow
+          label={t("settings_speech_input_gpu")}
+          description={t(
+            state.speechGpuAvailable
+              ? "settings_speech_input_gpu_desc_available"
+              : "settings_speech_input_gpu_desc_unavailable",
+          )}
+          checked={state.speechGpuAvailable && state.values.speech_input_gpu_enabled}
+          disabled={!state.speechGpuAvailable || saving !== null}
+          onCheckedChange={(checked) =>
+            void toggle("speech_input_gpu_enabled", checked, "settings_speech_input_save_failed")
+          }
+        />
+      )}
+    </>
+  );
+}
+
+function SwitchRow({
+  label,
+  description,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  disabled: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  const labelId = useId();
   return (
     <SettingRow
       label={
         <span id={labelId} className="text-sm font-medium">
-          {t("settings_gpu_encoding")}
+          {label}
         </span>
       }
-      description={t(available ? "settings_gpu_encoding_desc_available" : "settings_gpu_encoding_desc_unavailable")}
+      description={description}
     >
-      <Switch
-        aria-labelledby={labelId}
-        checked={available && state.enabled}
-        disabled={!available || saving}
-        onCheckedChange={(checked) => void toggle(checked)}
-      />
+      <Switch aria-labelledby={labelId} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />
     </SettingRow>
   );
 }

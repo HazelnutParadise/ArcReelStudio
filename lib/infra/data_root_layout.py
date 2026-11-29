@@ -137,6 +137,11 @@ class DataRootLayout:
         return self.root / "runtime"
 
     @property
+    def models_dir(self) -> Path:
+        """本机推理用的模型权重与运行库（语音输入的转写模型等），首次使用时下载。"""
+        return self.root / "models"
+
+    @property
     def claude_agent_config_dir(self) -> Path:
         """Claude 引擎会话的 ``CLAUDE_CONFIG_DIR``：应用自己的配置目录，CLI 读不到宿主用户的 Claude 登录与设置。"""
         return self.runtime_dir / "claude-agent-config"
@@ -156,6 +161,7 @@ class DataRootLayout:
             self.vertex_keys_dir,
             self.trial_runs_dir,
             self.runtime_dir,
+            self.models_dir,
         )
 
     @property

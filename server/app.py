@@ -63,7 +63,7 @@ from lib.material.maintenance import start_material_maintenance
 from lib.project.project_migrations import cleanup_stale_backups, run_project_migrations
 from lib.script.source_loader.migration import migrate_project_source_encoding, migrate_project_source_encoding_once
 from server.agent_runtime import session_tool_endpoint
-from server.auth import ensure_token_secret, get_current_user, warn_if_auth_disabled
+from server.auth import ensure_token_secret, get_current_user, reject_embedded_agent, warn_if_auth_disabled
 from server.cors_config import resolve_cors_policy
 from server.dependencies import require_project_migration_ok, require_valid_project_name
 from server.error_handlers import register_error_handlers
@@ -121,6 +121,7 @@ from server.routers import (
     script_review,
     series,
     shot_uploads,
+    speech_input,
     stock,
     storyboard_batches,
     subscription_logins,
@@ -1060,6 +1061,12 @@ app.include_router(
     prefix="/api/v1",
     dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["Agent 记忆"],
+)
+app.include_router(
+    speech_input.router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(reject_embedded_agent)],
+    tags=["语音输入"],
 )
 app.include_router(
     onboarding.router,

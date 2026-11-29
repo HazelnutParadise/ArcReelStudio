@@ -1,0 +1,14 @@
+{
+  "method": "GET",
+  "path": "/api/v1/speech-input/status",
+  "status": 200,
+  "body": {
+    "enabled": true,
+    "state": "missing",
+    "downloaded_bytes": 0,
+    "total_bytes": 3091915107,
+    "error": null,
+    "gpu_available": false,
+    "device": null
+  }
+}

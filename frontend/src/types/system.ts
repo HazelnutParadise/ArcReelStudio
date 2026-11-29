@@ -19,6 +19,10 @@ export interface SystemConfigSettings extends GlobalCredentialSettings {
   video_poll_timeout_seconds: number;
   /** 成片在 GPU 可用时是否用 GPU 编码；未设置时为 true。 */
   gpu_encoding_enabled: boolean;
+  /** Agent 输入框是否提供语音输入；未设置时为 true。 */
+  speech_input_enabled: boolean;
+  /** 语音输入在检测到 GPU 时是否用 GPU 转写；未设置时为 true。 */
+  speech_input_gpu_enabled: boolean;
   /** 生效的 Agent 供应商凭证里有没有 API Key；密钥与地址只在 Agent 供应商凭证里管理。 */
   anthropic_api_key: { is_set: boolean; masked: string | null };
   anthropic_model: string;
@@ -66,6 +70,8 @@ export interface SystemConfigOptions {
   model_names?: Record<string, string>;
   /** 本机可用的成片 GPU 编码器（如 h264_nvenc）；null 表示 GPU 编码不可用。 */
   gpu_encoder?: string | null;
+  /** 语音输入能否用 GPU 转写（检测到 NVIDIA GPU 且有对应的 CUDA 运行库）。 */
+  speech_input_gpu_available?: boolean;
 }
 
 /** 新建 TTS 项目的预填值；未配置任何音频供应商时 audio_backend 为 null。 */
@@ -187,6 +193,20 @@ export interface GetSystemVersionResponse {
 }
 
 /** 首次使用引导的「已看过」状态 —— 实例级，未设置视为未看过。 */
+/** 语音输入的模型状态：missing 未下载、downloading 下载中、ready 可转写、failed 上次下载失败。 */
+export type SpeechModelState = "missing" | "downloading" | "ready" | "failed";
+
+export interface SpeechInputStatus {
+  enabled: boolean;
+  state: SpeechModelState;
+  downloaded_bytes: number;
+  total_bytes: number;
+  error: string | null;
+  gpu_available: boolean;
+  /** 模型实际加载到的设备；尚未加载时为 null。 */
+  device: "cuda" | "cpu" | null;
+}
+
 export interface OnboardingStatus {
   seen: boolean;
 }
@@ -209,6 +229,8 @@ export interface SystemConfigPatch extends GlobalCredentialSettings {
   video_generate_audio?: boolean;
   video_poll_timeout_seconds?: number;
   gpu_encoding_enabled?: boolean;
+  speech_input_enabled?: boolean;
+  speech_input_gpu_enabled?: boolean;
   anthropic_model?: string;
   anthropic_default_haiku_model?: string;
   anthropic_default_opus_model?: string;

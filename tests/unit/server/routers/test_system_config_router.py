@@ -177,6 +177,8 @@ class TestGetSystemConfig:
             "video_generate_audio",
             "video_poll_timeout_seconds",
             "gpu_encoding_enabled",
+            "speech_input_enabled",
+            "speech_input_gpu_enabled",
             "anthropic_api_key",
             "anthropic_model",
             "anthropic_default_haiku_model",
@@ -345,6 +347,23 @@ class TestGetSystemConfig:
             with TestClient(_make_app_with_mock(_make_mock_svc())) as client:
                 res = client.get("/api/v1/system/config")
             assert res.json()["options"]["gpu_encoder"] == expected
+
+    def test_speech_input_switches_default_to_enabled_and_reflect_stored_values(self):
+        with TestClient(_make_app_with_mock(_make_mock_svc(settings={}))) as client:
+            defaults = client.get("/api/v1/system/config").json()["settings"]
+        stored = _make_mock_svc(settings={"speech_input_enabled": "false", "speech_input_gpu_enabled": "false"})
+        with TestClient(_make_app_with_mock(stored)) as client:
+            off = client.get("/api/v1/system/config").json()["settings"]
+        assert (defaults["speech_input_enabled"], defaults["speech_input_gpu_enabled"]) == (True, True)
+        assert (off["speech_input_enabled"], off["speech_input_gpu_enabled"]) == (False, False)
+
+    def test_options_report_whether_speech_input_can_use_the_gpu(self, monkeypatch):
+        for available in (True, False):
+            service = MagicMock(gpu_available=available)
+            monkeypatch.setattr(system_config_router, "get_speech_input_service", lambda service=service: service)
+            with TestClient(_make_app_with_mock(_make_mock_svc())) as client:
+                res = client.get("/api/v1/system/config")
+            assert res.json()["options"]["speech_input_gpu_available"] is available
 
     def test_video_poll_timeout_defaults_to_3600_on_empty_db(self):
         mock_svc = _make_mock_svc()
@@ -578,6 +597,20 @@ class TestPatchSystemConfig:
             on = client.patch("/api/v1/system/config", json={"gpu_encoding_enabled": True})
         assert off.json()["settings"]["gpu_encoding_enabled"] is False
         assert on.json()["settings"]["gpu_encoding_enabled"] is True
+
+    def test_patch_sets_speech_input_switches(self):
+        mock_svc = _make_mock_svc()
+        with TestClient(self._make_patch_app(mock_svc)) as client:
+            off = client.patch(
+                "/api/v1/system/config", json={"speech_input_enabled": False, "speech_input_gpu_enabled": False}
+            )
+            on = client.patch("/api/v1/system/config", json={"speech_input_gpu_enabled": True})
+        assert (off.json()["settings"]["speech_input_enabled"], off.json()["settings"]["speech_input_gpu_enabled"]) == (
+            False,
+            False,
+        )
+        assert on.json()["settings"]["speech_input_enabled"] is False
+        assert on.json()["settings"]["speech_input_gpu_enabled"] is True
 
     def test_patch_sets_video_poll_timeout(self):
         mock_svc = _make_mock_svc()

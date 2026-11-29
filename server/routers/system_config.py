@@ -55,6 +55,12 @@ from lib.infra.httpx_shared import get_http_client
 from lib.infra.video_encoder import GPU_ENCODING_SETTING, gpu_encoder_status
 from lib.market.sources import PROXY_PREFIX_SETTING
 from lib.speech.narration_config import parse_tts_backend
+from lib.speech_input.service import (
+    SPEECH_INPUT_GPU_SETTING,
+    SPEECH_INPUT_SETTING,
+    get_speech_input_service,
+    setting_enabled,
+)
 from server.dependencies import get_config_service
 from server.i18n import Locale, Translator
 from server.services.backend_values import audio_capabilities
@@ -93,6 +99,8 @@ class _OptionsDict(TypedDict):
     model_names: dict[str, str]
     # 本机可用的成片 GPU 编码器（如 h264_nvenc）；None 表示 GPU 编码不可用
     gpu_encoder: str | None
+    # 语音输入能否用 GPU 转写（Apple Silicon，或检测到 NVIDIA GPU 且本平台有 CUDA 运行库）
+    speech_input_gpu_available: bool
 
 
 _MEDIA_TO_OPTION_LIST = {
@@ -459,6 +467,7 @@ async def _build_options(svc: ConfigService, session: AsyncSession, locale: str 
         provider_names=provider_names,
         model_names=_model_names(candidates),
         gpu_encoder=(await asyncio.to_thread(gpu_encoder_status)).encoder,
+        speech_input_gpu_available=await asyncio.to_thread(lambda: get_speech_input_service().gpu_available),
     )
 
 
@@ -532,6 +541,9 @@ class SystemConfigPatchRequest(BaseModel):
     video_poll_timeout_seconds: int | None = None
     # 成片在 GPU 可用时是否用 GPU 编码；关闭后始终用 CPU 编码
     gpu_encoding_enabled: bool | None = None
+    # Agent 输入框的语音输入；GPU 开关关闭后转写始终用 CPU
+    speech_input_enabled: bool | None = None
+    speech_input_gpu_enabled: bool | None = None
     # Agent 的密钥与地址只在 Agent 供应商凭证里（/api/v1/agent/credentials）；这里只有档位模型名
     anthropic_model: str | None = None
     anthropic_default_haiku_model: str | None = None
@@ -607,6 +619,8 @@ async def get_system_config(
             if gpu_encoding_raw
             else ConfigResolver._DEFAULT_GPU_ENCODING_ENABLED
         ),
+        "speech_input_enabled": setting_enabled(all_s.get(SPEECH_INPUT_SETTING, "")),
+        "speech_input_gpu_enabled": setting_enabled(all_s.get(SPEECH_INPUT_GPU_SETTING, "")),
         "anthropic_api_key": {
             "is_set": bool(anthropic_key),
             "masked": mask_secret(anthropic_key) if anthropic_key else None,
@@ -890,8 +904,13 @@ async def patch_system_config(
             raise UnprocessableError("market_github_proxy_prefix_invalid")
         await svc.set_setting(PROXY_PREFIX_SETTING, prefix)
 
-    if "gpu_encoding_enabled" in patch and patch["gpu_encoding_enabled"] is not None:
-        await svc.set_setting(GPU_ENCODING_SETTING, "true" if patch["gpu_encoding_enabled"] else "false")
+    for field, key in (
+        ("gpu_encoding_enabled", GPU_ENCODING_SETTING),
+        ("speech_input_enabled", SPEECH_INPUT_SETTING),
+        ("speech_input_gpu_enabled", SPEECH_INPUT_GPU_SETTING),
+    ):
+        if field in patch and patch[field] is not None:
+            await svc.set_setting(key, "true" if patch[field] else "false")
 
     # Integer settings with range validation
     _INT_SETTINGS_RANGES = {

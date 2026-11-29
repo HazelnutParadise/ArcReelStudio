@@ -301,6 +301,15 @@ docker compose exec arcreel uv run python -m scripts.manage_users reset-password
 
 GPU 只负责成片的画面编码，混音、封装和其他媒体处理仍使用 CPU。GPU 编码中途失败时，该成片自动改用 CPU 重新渲染。目前只支持 NVIDIA GPU。
 
+### 3.3 语音输入 {#speech-input}
+
+Agent 对话框的麦克风按钮把录音交给服务端本机转写，不经云端接口。转写模型是联发科 [Breeze-ASR-25](https://huggingface.co/MediaTek-Research/Breeze-ASR-25)（Apache-2.0，针对台湾华语与中英夹杂），以 [CTranslate2 格式](https://huggingface.co/SoybeanMilk/faster-whisper-Breeze-ASR-25)经 faster-whisper 运行。
+
+- **下载**：镜像不内置模型。第一次有人按下麦克风时，服务端检查磁盘空间后在后台下载约 3.1 GB 到数据存放位置的 `projects/models/`，对话框显示下载进度；数据卷保留这份模型，重建容器不必重新下载。
+- **GPU**：容器能使用 NVIDIA GPU 时（加载上一节的 `docker-compose.gpu.yml`），转写改用 GPU，第一次使用时另下载约 1 GB 的 CUDA 运行库（cuBLAS、cuDNN）。直接在 Apple Silicon 的 Mac 上运行时用 MPS。拿不到 GPU 或 GPU 加载失败时自动用 CPU；CPU 转写较慢：在 Apple M 系列的 CPU 上，一段 6 秒的录音约需 15 秒，第一次加载模型还要几分钟。
+- **设置**：「设置 › 通用」可以关闭语音输入，或让转写始终用 CPU。
+- **限制**：只有登录的成员能用，内嵌 Agent 不能调用；单段录音最长约 3 分钟、10 MB。浏览器只在 HTTPS 或 localhost 开放麦克风，远程部署要经 HTTPS 访问才能录音。
+
 服务端不校验请求的 `Host` 头，端点边界由每请求强制的 API Key 承担；域名归属交给部署形态，请在反向代理上限定 `server_name`（Nginx）或等价规则，只把预期域名的请求转发给 ArcReel。
 
 `CORS_ORIGINS` 保持默认通配时，浏览器型 MCP 客户端同样无需配置；一旦收紧为白名单，就要把该客户端的 Origin 也列进去——这一个白名单同时约束应用 API 与 MCP 端点，不存在第二份 MCP 专用清单。
