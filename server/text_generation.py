@@ -67,7 +67,10 @@ from lib.script.draft_quarantine import (
 )
 from lib.script.draft_violation import DraftViolation, collect_violations
 from lib.script.plan_new_assets import (
+    AUTO_LISTED_REASON,
     NEW_ASSETS_FIELD,
+    REFERENCE_LIST_FIELDS,
+    complete_referenced_new_assets,
     dedupe_new_assets,
     new_asset_violations,
     planning_project,
@@ -175,7 +178,8 @@ class TextGenerationResult:
     #: locale-neutral 的 ``{"key", "params"}`` 提示条目（如画面描述里没绑定参考图的 ``@[名称]``），
     #: 与任务 ``result.warnings`` 同一形态，读侧按语言渲染。
     warnings: list[dict[str, Any]] = dataclass_field(default_factory=list)
-    #: 广告/短片整份生成本次登记的新资产与衍生（``{"type", "name"}``），随任务结果交给 Web 列出。
+    #: 本次登记的新资产与衍生（``{"type", "name"}``）：广告/短片整份生成，或内容确认按 ``new_assets`` 登记的；
+    #: 随任务结果交给 Web 列出，也是 Agent 读到的确认回执。
     new_assets: list[dict[str, str]] = dataclass_field(default_factory=list)
     #: 提示词编写没有待编写的条目、未调用文本模型；Web 据此提示用户勾选覆盖后重写。
     no_pending_authoring: bool = False
@@ -875,7 +879,7 @@ async def confirm_script_review(
     from server.services.project.script_review import ScriptReviewError, ScriptReviewService
 
     try:
-        state = await ScriptReviewService(projects, config_resolver=config_resolver).confirm(
+        state, receipt = await ScriptReviewService(projects, config_resolver=config_resolver).confirm_with_receipt(
             project_name, episode, overwrite_revision=overwrite_revision
         )
     except ScriptReviewError as exc:
@@ -892,16 +896,21 @@ async def confirm_script_review(
         if exc.problem is not None:
             raise VideoRequestFactsUnavailableError(exc.problem) from exc
         raise TextGenerationError(f"❌ 无法完成 script_plan 内容确认（{exc.code}）：{exc.message or exc.code}") from exc
+    registered = [dict(asset) for asset in receipt.registered_assets]
+    registered_text = (
+        f"；按 new_assets 登记了 {len(registered)} 项新资产: "
+        + "、".join(f"{asset['type']}「{asset['name']}」" for asset in registered)
+        if registered
+        else "；本集没有需要登记的新资产"
+    )
     return TextGenerationResult(
         f"✅ {await _describe(projects, project_name, episode)} 的 script_plan 已确认并整份转为正式脚本，全部分镜待编写，"
-        f"prompt_authoring 视觉生成已放行（status={state['status']}）"
+        f"prompt_authoring 视觉生成已放行（status={state['status']}）{registered_text}",
+        new_assets=registered,
     )
 
 
-_REFERENCE_LIST_FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
-    "drama": (("characters_in_scene", "character"), ("scenes", "scene"), ("props", "prop")),
-    "narration": (("characters_in_segment", "character"), ("scenes", "scene"), ("props", "prop")),
-}
+_REFERENCE_LIST_FIELDS = REFERENCE_LIST_FIELDS
 
 
 def _unregistered_reference_violations(
@@ -1041,7 +1050,10 @@ async def generate_drama_script_plan(
                 scene.pop("needs_replan", None)
             else:
                 scene["needs_replan"] = True
-        content = with_new_assets(content, content[NEW_ASSETS_FIELD])
+        completed, _listed = complete_referenced_new_assets(
+            project, raw_scenes, route="drama", raw_items=content[NEW_ASSETS_FIELD]
+        )
+        content = with_new_assets(content, completed)
 
         violations = collect_drama_violations(raw_scenes, project=project, new_assets=content.get(NEW_ASSETS_FIELD))
         if violations:
@@ -1092,7 +1104,12 @@ async def generate_drama_script_plan(
                 ) from exc
 
         return TextGenerationResult(
-            drama_script_plan_result_text(script_plan_path.relative_to(project_path), raw_scenes, action="生成")
+            drama_script_plan_result_text(
+                script_plan_path.relative_to(project_path),
+                raw_scenes,
+                action="生成",
+                new_assets=content.get(NEW_ASSETS_FIELD),
+            )
         )
     except TextGenerationError, TextOutputTruncatedError, ModelNotInCatalogError:
         raise
@@ -1471,14 +1488,36 @@ def render_soft_violation_section(soft_violations: list[str], *, note: str) -> s
     return f"\n⚠️ 降级提示（不阻断，{note}）:\n" + "\n".join(f"- {line}" for line in soft_violations)
 
 
-def drama_script_plan_result_text(script_plan_path: Path, scenes: list[dict], *, action: str) -> str:
+def _auto_listed_section(new_assets: object) -> str:
+    """服务端补进 ``new_assets`` 的项（按依据认出）；没有时为空串。"""
+    names = [
+        f"{item.get('type')}「{item.get('name')}」"
+        for item in (new_assets if isinstance(new_assets, list) else ())
+        if isinstance(item, dict) and item.get("reason") == AUTO_LISTED_REASON
+    ]
+    if not names:
+        return ""
+    return (
+        f"\n🧩 规划引用了却没列进 new_assets 的名字，服务端已补列为新资产（register，描述留空）: {'、'.join(names)}；"
+        "内容确认时按此登记，需要描述、归到已有资产或不登记时先改规划里的 new_assets"
+    )
+
+
+def drama_script_plan_result_text(
+    script_plan_path: Path, scenes: list[dict], *, action: str, new_assets: object = None
+) -> str:
     """drama script_plan 的落盘回执。``action`` 是「生成」/「晋升」——两条路的统计段同一出口，
     只在动作词上分叉，Agent 因此按同一种格式读产出与晋升两次结果。
     """
-    return f"✅ 规范化剧本{action}（结构化内容）已保存: {script_plan_path}\n📊 生成统计: {len(scenes)} 个分镜"
+    return (
+        f"✅ 规范化剧本{action}（结构化内容）已保存: {script_plan_path}\n📊 生成统计: {len(scenes)} 个分镜"
+        + _auto_listed_section(new_assets)
+    )
 
 
-def narration_script_plan_result_text(script_plan_path: Path, segments: list[dict], *, action: str) -> str:
+def narration_script_plan_result_text(
+    script_plan_path: Path, segments: list[dict], *, action: str, new_assets: object = None
+) -> str:
     """narration script_plan 的落盘回执；``action`` 取「拆分」/「晋升」，理由同 drama 侧。"""
     total_chars = sum(len(str(segment.get("novel_text") or "")) for segment in segments)
     total_seconds = sum(int(segment.get("duration_seconds") or 0) for segment in segments)
@@ -1487,7 +1526,7 @@ def narration_script_plan_result_text(script_plan_path: Path, segments: list[dic
         f"✅ 旁白/解说分镜{action}（结构化 script_plan）已保存: {script_plan_path}\n"
         f"📊 生成统计: {len(segments)} 个分镜 / {total_chars} 字，"
         f"预计总时长 {total_seconds} 秒；segment_break 标记 {break_count} 个"
-    )
+    ) + _auto_listed_section(new_assets)
 
 
 def reference_result_text(script_plan_path: Path, units: list[dict], soft_violations: list[str], *, action: str) -> str:
@@ -1951,7 +1990,10 @@ async def generate_narration_script_plan(
         raw_segments = content.get("segments")
         if not isinstance(raw_segments, list) or not raw_segments:
             raise ValueError("script_plan 拆分内容结构异常：segments 必须是非空的分镜对象数组")
-        content = with_new_assets(content, content[NEW_ASSETS_FIELD])
+        completed, _listed = complete_referenced_new_assets(
+            project, raw_segments, route="narration", raw_items=content[NEW_ASSETS_FIELD]
+        )
+        content = with_new_assets(content, completed)
 
         violations = collect_narration_violations(
             raw_segments,
@@ -2010,7 +2052,12 @@ async def generate_narration_script_plan(
                 ) from exc
 
         return TextGenerationResult(
-            narration_script_plan_result_text(script_plan_path.relative_to(project_path), raw_segments, action="拆分")
+            narration_script_plan_result_text(
+                script_plan_path.relative_to(project_path),
+                raw_segments,
+                action="拆分",
+                new_assets=content.get(NEW_ASSETS_FIELD),
+            )
         )
     except TextGenerationError, TextOutputTruncatedError, ModelNotInCatalogError:
         raise

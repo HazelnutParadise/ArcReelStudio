@@ -1,8 +1,9 @@
 """项目里出现过的条目编号（``docs/adr/0090``：编号只分配、不复用）。
 
 五个来源：剧本、版本历史（``versions/versions.json``）、产物清单、项目回收站里的删除记录（含快照里的剧本
-与剪辑时间线）、剪辑时间线的片段引用。迁移与整份剧本落盘按它确定发号下界；脚本规划已占的号
-由账本高水位保留，内容确认另发新号，不依赖会被清理的历史记录来判断编号能否沿用。
+与剪辑时间线）、剪辑时间线的片段引用。迁移与整份剧本落盘按它确定发号下界；正式剧本落过的号另由
+账本的落号记录保留，不依赖会被清理的历史记录来判断编号能否沿用。脚本规划占的号只由账本高水位保留，
+给后续规划取号用，整份剧本落盘不必避开。
 """
 
 from __future__ import annotations
@@ -14,7 +15,13 @@ from typing import Any
 
 from lib.artifacts.artifact_manifest import decode_artifact_key_parts
 from lib.project.project_trash import trash_dir
-from lib.script.item_ids import ITEM_ID_RE, ItemIdIssuer, episode_item_id_high_water, reissue_item_ids
+from lib.script.item_ids import (
+    ITEM_ID_RE,
+    ItemIdIssuer,
+    episode_item_id_high_water,
+    reissue_item_ids,
+    stored_item_id_landed_high_water,
+)
 from lib.script.script_skeleton import resolve_kind_items
 
 #: 条目编号所在的字段：剧本条目的 id 字段与剪辑片段的 ``unit_id``。
@@ -92,10 +99,33 @@ def used_item_numbers(project_dir: Path) -> dict[int, set[int]]:
     return found
 
 
+def _landed_floor(project_dir: Path, project: Mapping[str, Any], episode: int) -> int:
+    """正式剧本落过的最大号；账本没有落号记录时，本集已有正式剧本就按本集用过的最大号兜底，否则为 0。"""
+
+    episodes = project.get("episodes")
+    entry = (
+        next(
+            (item for item in episodes if isinstance(item, Mapping) and item.get("episode") == episode),
+            None,
+        )
+        if isinstance(episodes, list)
+        else None
+    )
+    landed = stored_item_id_landed_high_water(entry)
+    if landed is not None:
+        return landed
+    script_file = entry.get("script_file") if entry is not None else None
+    if isinstance(script_file, str) and (Path(project_dir) / script_file).is_file():
+        return episode_item_id_high_water(project, episode)
+    return 0
+
+
 def issue_landing_item_ids(project_dir: Path, project: Mapping[str, Any], script: dict[str, Any]) -> dict[str, str]:
     """生成产出落盘前给整份剧本的条目发号，就地改写并返回 ``{原 ID: 新 ID}``。
 
-    每次整份转出或生成都发新号，取在本集账本记录与五个来源里用过的最大号之后。
+    每次整份转出或生成都发新号，取正式剧本落过的最大号与五个来源里用过的号之后。脚本规划占过、却从没
+    落进正式剧本的号不算：它们名下没有产物、剪辑引用或记账，避开它们只会让全新的集从规划重跑的次数之后
+    编起。账本里还没有落号记录的集（引入该记录之前就有正式剧本的存量）按本集用过的最大号兜底。
     """
 
     episode = script.get("episode")
@@ -104,7 +134,7 @@ def issue_landing_item_ids(project_dir: Path, project: Mapping[str, Any], script
     items, id_field, kind = resolve_kind_items(script)
     entries = [item for item in items if isinstance(item, dict)] if isinstance(items, list) else []
     used = used_item_numbers(project_dir).get(episode, set())
-    floor = max(episode_item_id_high_water(project, episode), *used, 0)
+    floor = max(_landed_floor(project_dir, project, episode), *used, 0)
     issuer = ItemIdIssuer(episode, kind, floor)
     return reissue_item_ids(entries, id_field, issuer)
 

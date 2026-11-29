@@ -243,13 +243,13 @@ async def test_split_narration_segments_rejects_unregistered_asset_reference(
     """characters_in_segment / scenes / props 引用了 project.json 未登记的名称须被拦截，不落盘。"""
 
     nr_source(fake_ctx)
-    segments = [nr_segment("E1S01", 4, "张三在村口等人", characters_in_segment=["王五"])]
+    segments = [nr_segment("E1S01", 4, "张三在村口等人", characters_in_segment=["张三叔"])]
     use_text_generator(monkeypatch, nr_generator_returning(segments))
 
     out = await run_declared_tool("generate_script_plan", fake_ctx, {"episode_id": 1})
     assert out.problem is not None
     assert "未登记的资产名" in said(out)
-    assert "王五" in said(out)
+    assert "张三叔" in said(out)
     assert not (fake_ctx.project_path / "drafts" / "episode_1" / "script_plan_segments.json").exists()
 
 

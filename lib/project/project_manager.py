@@ -115,6 +115,7 @@ from lib.script.item_ids import (
     episode_item_id_high_water,
     max_item_number,
     raise_item_id_high_water,
+    raise_item_id_landed_high_water,
 )
 from lib.script.reference_video.duration_migration import migrate_script_unit_durations
 from lib.script.script_editor import ScriptEditError, resolve_items
@@ -1368,10 +1369,9 @@ class ProjectManager:
         except ScriptEditError:
             items, id_field = [], ""
         if episode_num is not None:
-            raise_item_id_high_water(
-                episode_entry,
-                max_item_number((item.get(id_field) for item in items if isinstance(item, Mapping)), episode_num),
-            )
+            landed = max_item_number((item.get(id_field) for item in items if isinstance(item, Mapping)), episode_num)
+            raise_item_id_high_water(episode_entry, landed)
+            raise_item_id_landed_high_water(episode_entry, landed)
 
         logger.info("已同步剧集信息: Episode %d - %s", episode_num, episode_title)
 

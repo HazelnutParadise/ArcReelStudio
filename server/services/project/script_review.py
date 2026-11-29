@@ -43,7 +43,7 @@ from lib.script.draft_quarantine import (
     violation_entries,
 )
 from lib.script.plan_new_assets import NEW_ASSETS_FIELD, NewAssetsError, UnregisteredReferencesError, resolve_new_assets
-from lib.script.script_generator import ScriptGenerator, UnitDurationOffTier
+from lib.script.script_generator import ScriptGenerator, ScriptPlanMaterializationReceipt, UnitDurationOffTier
 from lib.script.script_models import DramaNormalizedScript, NarrationScriptPlanDraft, ReferenceScriptPlanDraft
 from lib.speech.speech_composition import SpeechAdmission, SpeechAdmissionError, admit_script_unit
 from server.services.tasks.video_caps import (
@@ -498,6 +498,13 @@ class ScriptReviewService:
     async def confirm(
         self, project_name: str, episode: int, *, overwrite_revision: str | None = None
     ) -> dict[str, Any]:
+        """确认该集 script_plan，返回确认后的状态；见 :meth:`confirm_with_receipt`。"""
+        state, _receipt = await self.confirm_with_receipt(project_name, episode, overwrite_revision=overwrite_revision)
+        return state
+
+    async def confirm_with_receipt(
+        self, project_name: str, episode: int, *, overwrite_revision: str | None = None
+    ) -> tuple[dict[str, Any], ScriptPlanMaterializationReceipt]:
         """确认该集 script_plan：整份转为正式脚本，并在同一次写入里记录确认指纹，放行 prompt_authoring。
 
         无 script_plan / 不适用 / 集条目缺失 / script_plan 内容结构非法 / 有草稿待处置 / 转换准入
@@ -521,17 +528,17 @@ class ScriptReviewService:
         )
         if overwrite is not None and script_review.fingerprint_of_revision(overwrite_revision) != overwrite.fingerprint:
             raise ScriptReviewError("overwrite_required", overwrite=overwrite.to_dict())
-        await self._materialize(
+        receipt = await self._materialize(
             project_path,
             episode,
             plan_fingerprint=fingerprint,
             script_fingerprint=overwrite.fingerprint if overwrite is not None else None,
         )
-        return await self.get_state(project_name, episode)
+        return await self.get_state(project_name, episode), receipt
 
     async def _materialize(
         self, project_path: Path, episode: int, *, plan_fingerprint: str, script_fingerprint: str | None
-    ) -> None:
+    ) -> ScriptPlanMaterializationReceipt:
         """整集转换与确认记录一起落盘；转换期间脚本规划或正式脚本被改过即按冲突拒绝。"""
         confirmed_at = datetime.now(UTC).isoformat()
 
@@ -541,7 +548,7 @@ class ScriptReviewService:
 
         generator = await asyncio.to_thread(ScriptGenerator, project_path, config_resolver=self.config_resolver)
         try:
-            await generator.materialize_script_plan(
+            return await generator.materialize_script_plan(
                 episode,
                 expected_plan_revision=plan_fingerprint,
                 expected_script_fingerprint=script_fingerprint,
