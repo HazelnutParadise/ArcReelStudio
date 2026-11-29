@@ -1683,6 +1683,43 @@ class TestPatchProjectBriefSetting:
         assert ad_ctx.pm.load_project("ad-demo")["brief"] == ""
 
 
+class TestPatchProjectIdeationSetting:
+    """ideation 是非广告项目的创作构想（项目的一份来源），经 settings 白名单写入/清除；广告项目用 brief，拒绝。"""
+
+    async def test_long_ideation_receipt_shows_the_real_length_only_once(self, ctx: ToolHarness) -> None:
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"ideation": "甲" * 100}})
+        assert out.problem is None
+        assert "（共 100 字）" in out.value.message
+        assert "甲" * 61 not in out.value.message
+        assert "甲" * 61 not in str(out.value.changes)
+
+    async def test_syncing_the_story_setting_catches_it_up_with_the_idea(self, ctx: ToolHarness) -> None:
+        await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"ideation": "新的构想"}})
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"overview": {"synopsis": "按新构想改写的梗概"}})
+        assert out.problem is None
+        assert ctx.pm.load_project("demo")["overview"]["ideation_basis"] == "新的构想"
+
+    async def test_set_and_clear_ideation_on_non_ad_project(self, ctx: ToolHarness) -> None:
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"ideation": "阿公过世后家人找到一张千万发票"}})
+        assert out.problem is None
+        assert ctx.pm.load_project("demo")["ideation"] == "阿公过世后家人找到一张千万发票"
+
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"ideation": None}})
+        assert out.problem is None
+        assert "ideation" not in ctx.pm.load_project("demo")
+
+    async def test_ideation_rejected_on_ad_project(self, ad_ctx: ToolHarness) -> None:
+        out = await run_declared_tool(PATCH_PROJECT, ad_ctx, {"settings": {"ideation": "x"}})
+        assert out.problem is not None
+        assert "ideation" not in ad_ctx.pm.load_project("demo")
+
+    @pytest.mark.parametrize("bad", [42, "x" * 20001])
+    async def test_non_string_or_overlong_ideation_rejected(self, ctx: ToolHarness, bad: Any) -> None:
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"ideation": bad}})
+        assert out.problem is not None
+        assert "ideation" not in ctx.pm.load_project("demo")
+
+
 class TestRenameAssetTool:
     """rename_asset 是独立工具（patch_project 章程限定 project.json 字段写入），
     经 ProjectManager.rename_asset 走真实级联；错误文本做恢复导向。"""

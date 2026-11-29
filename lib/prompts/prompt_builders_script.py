@@ -401,16 +401,19 @@ def build_narration_split_prompt(
     )
 
 
-def build_overview_prompt(source_content: str, source_kind: str = "novel", target_language: str = "中文") -> str:
+def build_overview_prompt(
+    source_content: str, source_kind: str = "novel", target_language: str = "中文", ideation: str = ""
+) -> str:
     """构建项目概述（overview）生成 prompt，措辞在内置模版 ``text/source_overview``。
 
     ``source_kind`` 非 ``"screenplay"`` 的取值（含缺省与非法值）一律按 ``"novel"`` 渲染。overview 产出的
     字段会注入后续所有生成 prompt，输出语言须与其余 builder 同口径（target_language 由调用方按
-    project.json 的 source_language 解析）。
+    project.json 的 source_language 解析）。``ideation`` 是项目的创作构想，与原文一起作为来源，空串时不出现。
     """
     return builtin_templates.render(
         "text/source_overview",
         source_kind="screenplay" if source_kind == "screenplay" else "novel",
         target_language=target_language,
         source_content=source_content,
+        ideation=ideation,
     )

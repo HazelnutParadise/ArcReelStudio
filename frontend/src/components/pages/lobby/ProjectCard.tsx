@@ -47,6 +47,8 @@ export function ProjectCard({ project, seriesName, readOnly, actions }: ProjectC
   const progress = projectProgress(status);
   const title = getProjectDisplayName(project.title, t("dashboard:untitled_project"));
   const repairReason = repairReasonOf(status);
+  // 名片描述是有人特意写的介绍；空着时显示故事设定的梗概，它随构想与原文的调整更新
+  const cardText = project.description || project.synopsis;
 
   return (
     <article className="group relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card transition-colors duration-fast hover:border-primary/40 has-focus-visible:border-ring">
@@ -59,9 +61,7 @@ export function ProjectCard({ project, seriesName, readOnly, actions }: ProjectC
           <h3 className="min-w-0 text-base font-medium">
             <TruncatedText text={title} focusable={false} />
           </h3>
-          {project.description && (
-            <p className="line-clamp-2 text-xs break-words text-muted-foreground">{project.description}</p>
-          )}
+          {cardText && <p className="line-clamp-2 text-xs break-words text-muted-foreground">{cardText}</p>}
           <div className="flex items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 text-subtle-foreground">
               <span aria-hidden className={cn("size-1.5 rounded-full", PROGRESS_DOT[progress])} />

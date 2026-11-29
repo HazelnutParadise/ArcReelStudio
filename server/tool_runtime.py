@@ -143,6 +143,7 @@ from lib.project.asset_merge import (
     AssetMergeReport,
 )
 from lib.project.asset_types import ASSET_SPECS
+from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH, mark_overview_caught_up
 from lib.project.project_manager import ProjectManager, is_reference_video_project
 from lib.project.project_migration_failure import (
     MigrationFailureRecord,
@@ -2570,6 +2571,7 @@ PROJECT_SETTINGS = (
     EPISODE_TARGET_DURATION_FIELD,
     "source_language",
     "brief",
+    IDEATION_FIELD,
     "narration_voice",
     "narration_speed",
     "character_voice_binding",
@@ -3537,6 +3539,12 @@ def _coerce_setting_value(key: str, value: Any) -> Any:
         if value is not None and not isinstance(value, str):
             raise ValueError(f"brief 必须是字符串或 null,收到 {value!r}")
         return value
+    if key == IDEATION_FIELD:
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"ideation 必须是字符串或 null,收到 {value!r}")
+        if isinstance(value, str) and len(value.strip()) > IDEATION_MAX_LENGTH:
+            raise ValueError(f"ideation 不能超过 {IDEATION_MAX_LENGTH} 个字符,收到 {len(value.strip())} 个")
+        return value.strip() if isinstance(value, str) else value
     if key == "character_voice_binding":
         if value is not None and (not isinstance(value, str) or value not in VALID_CHARACTER_VOICE_BINDINGS):
             raise ValueError(
@@ -3561,6 +3569,13 @@ def _coerce_setting_value(key: str, value: Any) -> Any:
             raise ValueError(f"narration_speed 必须是正的有限数值或 null,收到 {value!r}")
         return value
     raise ValueError(f"settings 字段 {key!r} 缺类型校验")
+
+
+def _setting_preview(value: Any) -> Any:
+    """长文本字段（如创作构想）在回执里只留开头，不把整段原样回显给 Agent。"""
+    if isinstance(value, str) and len(value) > 60:
+        return f"{value[:60]}…（共 {len(value)} 字）"
+    return value
 
 
 def _format_settings(changes: dict[str, tuple[str, Any]]) -> str:
@@ -3642,6 +3657,7 @@ def _patch_project_sync(
                 for key, field_value in overview_patch.items():
                     changes[key] = "noop" if overview.get(key) == field_value else "set"
                     overview[key] = field_value
+                mark_overview_caught_up(project_data)
 
             services.projects.update_project(scope.project_name, mutate_overview)
             return ToolOutcome(
@@ -3658,6 +3674,8 @@ def _patch_project_sync(
             def mutate_settings(project_data: dict[str, Any]) -> None:
                 if "brief" in coerced and project_data.get("content_mode") != "ad":
                     raise ValueError("brief 仅广告/短片项目（content_mode=ad）可用")
+                if IDEATION_FIELD in coerced and project_data.get("content_mode") == "ad":
+                    raise ValueError("ideation 不适用广告/短片项目，广告项目的创作来源写进 brief")
                 if EPISODE_TARGET_DURATION_FIELD in coerced and project_data.get("content_mode") == "ad":
                     raise ValueError(
                         f"{EPISODE_TARGET_DURATION_FIELD} 不适用广告/短片项目（整集体量按 target_duration 预算规划）"
@@ -3668,9 +3686,9 @@ def _patch_project_sync(
                         diagnostics[key] = ("clear", None) if key in project_data else ("noop", None)
                         project_data.pop(key, None)
                     elif current == field_value:
-                        diagnostics[key] = ("noop", current)
+                        diagnostics[key] = ("noop", _setting_preview(current))
                     else:
-                        diagnostics[key] = ("set", field_value)
+                        diagnostics[key] = ("set", _setting_preview(field_value))
                         project_data[key] = field_value
                 try:
                     validate_project_narration_config(project_data)

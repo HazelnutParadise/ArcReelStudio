@@ -1271,6 +1271,23 @@ class TestAdProjectValidation:
         assert not result.valid
         assert any("brief" in e for e in result.errors)
 
+    def test_ideation_must_be_a_string_and_is_rejected_on_ad(self, tmp_path):
+        payload = _project_payload("drama")
+        payload["ideation"] = "阿公留下一张发票"
+        result = self._validate(tmp_path, payload)
+        assert result.valid, result.errors
+
+        payload["ideation"] = 42
+        result = self._validate(tmp_path, payload)
+        assert not result.valid
+        assert any("ideation" in e for e in result.errors)
+
+        payload = _ad_project_payload()
+        payload["ideation"] = "x"
+        result = self._validate(tmp_path, payload)
+        assert not result.valid
+        assert any("ideation" in e for e in result.errors)
+
     def test_narration_and_drama_payloads_unaffected(self, tmp_path):
         for mode in ("narration", "drama"):
             result = self._validate(tmp_path, _project_payload(mode))

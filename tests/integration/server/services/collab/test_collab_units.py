@@ -64,6 +64,15 @@ def test_overview_reads_every_field_and_writes_trimmed_text(unit_project_files) 
     }
 
 
+def test_hand_editing_the_story_setting_catches_it_up_with_the_idea(unit_project_files) -> None:
+    """构想改过后有人手改了故事设定：记下此刻的构想，界面不再提示故事设定跟不上。"""
+    PROJECT_UNIT_SPECS["ideation"].write(unit_project_files, PROJECT, "", {"ideation": "新的构想"})
+
+    PROJECT_UNIT_SPECS["overview"].write(unit_project_files, PROJECT, "", {"genre": "家庭"})
+
+    assert unit_project_files.load_project(PROJECT)["overview"]["ideation_basis"] == "新的构想"
+
+
 def test_brief_rejects_an_invalid_target_duration(unit_project_files) -> None:
     unit = PROJECT_UNIT_SPECS["brief"]
 
@@ -73,6 +82,16 @@ def test_brief_rejects_an_invalid_target_duration(unit_project_files) -> None:
     with pytest.raises(UnitWriteError) as exc:
         unit.write(unit_project_files, PROJECT, "", {"target_duration": 0})
     assert exc.value.code == "target_duration_invalid"
+
+
+def test_ideation_round_trips_trimmed_text_at_the_top_level(unit_project_files) -> None:
+    unit = PROJECT_UNIT_SPECS["ideation"]
+
+    assert unit.read(unit_project_files, PROJECT, "") == {"ideation": ""}
+    unit.write(unit_project_files, PROJECT, "", {"ideation": "  阿公留下一张发票  "})
+
+    assert unit.read(unit_project_files, PROJECT, "") == {"ideation": "阿公留下一张发票"}
+    assert unit_project_files.load_project(PROJECT)["ideation"] == "阿公留下一张发票"
 
 
 def test_character_fields_round_trip(unit_project_files) -> None:

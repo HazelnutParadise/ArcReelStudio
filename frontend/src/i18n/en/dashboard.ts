@@ -355,6 +355,18 @@ export default {
   'overview_regenerate': 'Regenerate from source',
   'overview_discard_and_regenerate': 'Discard changes and regenerate',
   'overview_regenerate_confirm_title': 'Regenerate the story setting from the source?',
+  'overview_ideation_title': 'Story idea',
+  'overview_ideation_hint':
+    'Where this story is headed: characters, conflict, ending. The story setting is drawn from the idea and the source, and the Agent revises the idea when you give it new material.',
+  'overview_ideation_placeholder':
+    'Describe the story you want to make: who the lead is, what happens to them, how it ends…',
+  'overview_ideation_empty': 'No story idea yet',
+  'overview_ideation_changed':
+    'The story idea has changed since this story setting was made. Regenerate it to catch up.',
+  'overview_generate_from_ideation': 'Generate from the idea',
+  'overview_regenerate_from_ideation': 'Regenerate from the idea',
+  'overview_reading_ideation': 'Reading the idea…',
+  'overview_regenerate_from_ideation_confirm_title': 'Regenerate the story setting from the idea?',
   'overview_regenerate_confirm_desc':
     "The synopsis, genre, theme, and world are replaced as a whole. This can't be undone.",
   'overview_regenerate_confirm_desc_dirty':
@@ -765,12 +777,12 @@ export default {
   'workspace_handoff_button': 'Continue in this project',
   'workspace_handoff_title': 'Open project “{{name}}”',
   'workspace_handoff_desc': 'The Agent inside the project takes over from here.',
-  'workspace_handoff_carry': 'Save the idea as the project description',
-  'workspace_handoff_text_label': 'Project description',
+  'workspace_handoff_carry': 'Bring the idea into the project',
+  'workspace_handoff_text_label': 'Story idea',
   'workspace_handoff_no_ideation':
     'This conversation has no idea to carry over yet. You will go straight to the project.',
   'workspace_handoff_confirm': 'Open project',
-  'workspace_handoff_failed': 'Could not save the project description: {{message}}',
+  'workspace_handoff_failed': 'Could not bring the idea into the project: {{message}}',
   'workspace_changes_label': 'Changes',
   'workspace_change_before': 'Before',
   'workspace_change_after': 'After',

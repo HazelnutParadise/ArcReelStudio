@@ -29,6 +29,8 @@ description: 将小说转换为短视频的端到端工作流编排器。当用�
 3. 请用户在 Web 端上传小说文本（完整原文），或经 `mcp__arcreel__upload_source` 写入；直接放进 `source/` 而未登记的文件不是源文
 4. **上传后自动生成项目概述**（synopsis、genre、theme、world_setting）
 
+项目带创作构想（`project.json` 的 `ideation`，多半由工作台交接带入）而还没有原文时：以构想为起点和用户确认方向，故事设定由用户在概览按「从构想生成」得到。分集规划仍要原文：请用户上传；或经用户同意，按构想写出完整原文后经 `mcp__arcreel__upload_source` 登记
+
 > 标准项目子目录由 `create_project()` 自动建好：`source/`、`scripts/`、`drafts/`、`characters/`、`scenes/`、`props/`、`storyboards/`、`grids/`、`videos/`、`reference_videos/`、`thumbnails/`、`output/`。
 
 ### 现有项目

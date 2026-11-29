@@ -357,6 +357,18 @@ export default {
   'overview_regenerate': 'Tạo lại từ nguyên văn',
   'overview_discard_and_regenerate': 'Bỏ thay đổi và tạo lại',
   'overview_regenerate_confirm_title': 'Tạo lại thiết lập câu chuyện từ nguyên văn?',
+  'overview_ideation_title': 'Ý tưởng sáng tác',
+  'overview_ideation_hint':
+    'Hướng đi của câu chuyện: nhân vật, xung đột, kết thúc. Thiết lập câu chuyện được rút ra từ ý tưởng và nguyên văn; khi bạn đưa tư liệu mới, Agent sẽ quay lại sửa phần này.',
+  'overview_ideation_placeholder':
+    'Viết câu chuyện bạn muốn làm: nhân vật chính là ai, gặp chuyện gì, kết thúc ra sao…',
+  'overview_ideation_empty': 'Chưa có ý tưởng sáng tác',
+  'overview_ideation_changed':
+    'Ý tưởng sáng tác đã thay đổi sau khi thiết lập câu chuyện này được tạo. Hãy tạo lại để cập nhật.',
+  'overview_generate_from_ideation': 'Tạo từ ý tưởng',
+  'overview_regenerate_from_ideation': 'Tạo lại từ ý tưởng',
+  'overview_reading_ideation': 'Đang đọc ý tưởng…',
+  'overview_regenerate_from_ideation_confirm_title': 'Tạo lại thiết lập câu chuyện từ ý tưởng?',
   'overview_regenerate_confirm_desc':
     'Tóm tắt, thể loại, chủ đề và thế giới quan sẽ bị thay thế toàn bộ. Không thể hoàn tác.',
   'overview_regenerate_confirm_desc_dirty':
@@ -760,11 +772,11 @@ export default {
   'workspace_handoff_button': 'Tiếp tục trong dự án này',
   'workspace_handoff_title': 'Mở dự án “{{name}}”',
   'workspace_handoff_desc': 'Sau khi vào, Agent trong dự án sẽ tiếp quản.',
-  'workspace_handoff_carry': 'Lưu ý tưởng làm mô tả dự án',
-  'workspace_handoff_text_label': 'Mô tả dự án',
+  'workspace_handoff_carry': 'Mang ý tưởng vào dự án',
+  'workspace_handoff_text_label': 'Ý tưởng sáng tác',
   'workspace_handoff_no_ideation': 'Cuộc trò chuyện chưa có ý tưởng để mang theo, sẽ vào thẳng dự án.',
   'workspace_handoff_confirm': 'Mở dự án',
-  'workspace_handoff_failed': 'Không lưu được mô tả dự án: {{message}}',
+  'workspace_handoff_failed': 'Không mang được ý tưởng vào dự án: {{message}}',
   'workspace_changes_label': 'Thay đổi',
   'workspace_change_before': 'Trước',
   'workspace_change_after': 'Sau',

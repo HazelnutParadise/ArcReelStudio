@@ -374,6 +374,18 @@ export default {
   'overview_regenerate': 'Сгенерировать заново из исходного текста',
   'overview_discard_and_regenerate': 'Отменить изменения и сгенерировать заново',
   'overview_regenerate_confirm_title': 'Сгенерировать сеттинг истории из исходного текста заново?',
+  'overview_ideation_title': 'Замысел',
+  'overview_ideation_hint':
+    'Куда движется история: герои, конфликт, развязка. Сеттинг истории составляется по замыслу и исходному тексту, а Agent поправляет замысел, когда вы даёте ему новые материалы.',
+  'overview_ideation_placeholder':
+    'Опишите историю, которую хотите снять: кто главный герой, что с ним происходит, чем всё заканчивается…',
+  'overview_ideation_empty': 'Замысла пока нет',
+  'overview_ideation_changed':
+    'Замысел изменился после того, как был составлен этот сеттинг истории. Сгенерируйте его заново, чтобы он соответствовал.',
+  'overview_generate_from_ideation': 'Сгенерировать из замысла',
+  'overview_regenerate_from_ideation': 'Сгенерировать из замысла заново',
+  'overview_reading_ideation': 'Читаем замысел…',
+  'overview_regenerate_from_ideation_confirm_title': 'Сгенерировать сеттинг истории из замысла заново?',
   'overview_regenerate_confirm_desc': 'Синопсис, жанр, тема и мир заменяются целиком. Это действие нельзя отменить.',
   'overview_regenerate_confirm_desc_dirty':
     'Синопсис, жанр, тема и мир заменяются целиком, а несохранённые изменения будут потеряны. Это действие нельзя отменить.',
@@ -809,11 +821,11 @@ export default {
   'workspace_handoff_button': 'Продолжить в этом проекте',
   'workspace_handoff_title': 'Открыть проект «{{name}}»',
   'workspace_handoff_desc': 'Дальше работу продолжит агент внутри проекта.',
-  'workspace_handoff_carry': 'Сохранить идею как описание проекта',
-  'workspace_handoff_text_label': 'Описание проекта',
+  'workspace_handoff_carry': 'Перенести замысел в проект',
+  'workspace_handoff_text_label': 'Замысел',
   'workspace_handoff_no_ideation': 'В разговоре пока нет идеи, которую можно перенести: проект откроется сразу.',
   'workspace_handoff_confirm': 'Открыть проект',
-  'workspace_handoff_failed': 'Не удалось сохранить описание проекта: {{message}}',
+  'workspace_handoff_failed': 'Не удалось перенести замысел в проект: {{message}}',
   'workspace_changes_label': 'Изменения',
   'workspace_change_before': 'Было',
   'workspace_change_after': 'Стало',

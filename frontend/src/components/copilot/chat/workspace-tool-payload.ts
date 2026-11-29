@@ -45,8 +45,13 @@ export function changesOf(change: Payload | null): Change[] {
     .map((field) => ({ field, before: text(before[field]), after: text(after[field]) }));
 }
 
+export interface HandoffTarget {
+  name: string;
+  title: string;
+}
+
 /** 交接目标：建立的项目，或改了名片的项目。 */
-export function handoffTarget(tool: string, payload: Payload): { name: string; title: string } | null {
+export function handoffTarget(tool: string, payload: Payload): HandoffTarget | null {
   if (tool === "create_project") {
     const name = payload.project && asRecord(payload.project)?.name;
     const project = asRecord(asRecord(payload.project)?.project);

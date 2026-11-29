@@ -92,6 +92,8 @@ describe("OverviewCanvas", () => {
     useProjectsStore.setState(useProjectsStore.getInitialState(), true);
     useCostStore.setState(useCostStore.getInitialState(), true);
     useOverviewGenerateStore.setState(useOverviewGenerateStore.getInitialState(), true);
+    // 交接提示按项目记住上次看到的故事设定状态；不清空时前一个测试的「demo 还是空的」会让下一个测试误判为刚填入
+    useHandoffTipStore.setState(useHandoffTipStore.getInitialState(), true);
     vi.restoreAllMocks();
     vi.spyOn(API, "getProject").mockResolvedValue({ project: makeProjectData(), scripts: {} });
   });
@@ -251,6 +253,47 @@ describe("OverviewCanvas", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows the story idea above the story setting and saves it trimmed", async () => {
+    const user = userEvent.setup();
+    const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
+    renderOverview({ projectData: makeProjectData({ ideation: "阿公留下一张发票" }) });
+
+    const idea = screen.getByRole("textbox", { name: "创作构想" });
+    expect(idea).toHaveValue("阿公留下一张发票");
+    await user.type(idea, "，家人为它吵翻 ");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() => expect(update).toHaveBeenCalledWith("demo", { ideation: "阿公留下一张发票，家人为它吵翻" }));
+  });
+
+  it("opens a project that only has a story idea on the overview and offers to generate from it", () => {
+    renderOverview({ projectData: makeProjectData({ ...EMPTY_PROJECT, ideation: "阿公留下一张发票" }) });
+
+    expect(screen.queryByRole("heading", { name: /开始制作/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "创作构想" })).toHaveValue("阿公留下一张发票");
+    expect(screen.getByRole("button", { name: "从构想生成" })).toBeInTheDocument();
+  });
+
+  it("says the story setting is behind once the idea changed after it was generated", () => {
+    const overview = { synopsis: "summary", genre: "g", theme: "t", world_setting: "w" };
+    const changed = renderOverview({
+      projectData: makeProjectData({ ideation: "新的构想", overview: { ...overview, ideation_basis: "旧的构想" } }),
+    });
+    expect(screen.getByText(/创作构想改过了/)).toBeInTheDocument();
+    changed.unmount();
+
+    renderOverview({
+      projectData: makeProjectData({ ideation: "新的构想", overview: { ...overview, ideation_basis: "新的构想" } }),
+    });
+    expect(screen.queryByText(/创作构想改过了/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the story idea out of ad projects", () => {
+    renderOverview({ projectData: makeProjectData({ content_mode: "ad", ideation: "x" }) });
+
+    expect(screen.queryByRole("textbox", { name: "创作构想" })).not.toBeInTheDocument();
   });
 
   it("saves the four story fields together, trimmed", async () => {

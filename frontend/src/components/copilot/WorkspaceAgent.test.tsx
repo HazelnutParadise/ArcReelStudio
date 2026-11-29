@@ -157,9 +157,13 @@ describe("workspace agent", () => {
     expect(changes).toHaveTextContent("改后长安十二时辰");
   });
 
-  it("hands a created project over to its project agent, carrying the idea as the description", async () => {
+  it("hands a created project over to its project agent, carrying the idea as its story idea", async () => {
     const user = userEvent.setup();
     const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
+    vi.spyOn(API, "getProject").mockResolvedValue({
+      project: { title: "长安夜", content_mode: "drama" } as never,
+      scripts: {},
+    });
     useAssistantStore.setState({
       currentSessionId: "w-1",
       turns: [
@@ -171,7 +175,7 @@ describe("workspace agent", () => {
         toolTurn(
           "create_project",
           { name: "changan", title: "长安夜" },
-          { project: { name: "changan", project: { title: "长安夜" } } },
+          { project: { name: "changan", project: { title: "长安夜", content_mode: "drama" } } },
         ),
         // 建立项目之后的收尾回复不是构想，不带入
         { type: "assistant", uuid: "closing", content: [{ type: "text", text: "项目已建立" }] },
@@ -181,16 +185,44 @@ describe("workspace agent", () => {
 
     await user.click(screen.getByRole("button", { name: "进入这个项目继续" }));
     const dialog = screen.getByRole("dialog", { name: "进入项目「长安夜」" });
-    expect(within(dialog).getByRole("checkbox", { name: "把构想写成项目描述" })).toBeChecked();
-    expect(within(dialog).getByRole("textbox", { name: "项目描述" })).toHaveValue("一个关于长安夜市的悬疑故事");
+    expect(within(dialog).getByRole("checkbox", { name: "把构想带进项目" })).toBeChecked();
+    expect(within(dialog).getByRole("textbox", { name: "创作构想" })).toHaveValue("一个关于长安夜市的悬疑故事");
     await user.click(within(dialog).getByRole("button", { name: "进入项目" }));
 
     await waitFor(() => expect(location.history.at(-1)).toBe("/app/projects/changan"));
-    expect(update).toHaveBeenCalledWith("changan", { description: "一个关于长安夜市的悬疑故事" });
+    expect(update).toHaveBeenCalledWith("changan", { ideation: "一个关于长安夜市的悬疑故事" });
     expect(useAppStore.getState().assistantPanelOpen).toBe(true);
   });
 
-  it("hands over without writing a description when the user unticks it", async () => {
+  it("appends the idea to an existing creative brief of an ad project instead of replacing it", async () => {
+    const user = userEvent.setup();
+    const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
+    const getProject = vi.spyOn(API, "getProject").mockResolvedValue({
+      project: { title: "夏日茶饮", content_mode: "ad", brief: "主打年轻上班族" } as never,
+      scripts: {},
+    });
+    useAssistantStore.setState({
+      currentSessionId: "w-1",
+      turns: [
+        { type: "assistant", uuid: "idea", content: [{ type: "text", text: "清爽一夏的茶饮广告" }] },
+        toolTurn(
+          "update_project_card",
+          { project_name: "tea", title: "夏日茶饮" },
+          { project_card: { project_name: "tea", before: { title: "茶" }, after: { title: "夏日茶饮" } } },
+        ),
+      ],
+    });
+    const { location } = renderCopilot(WORKSPACE_SCOPE);
+
+    await user.click(screen.getByRole("button", { name: "进入这个项目继续" }));
+    await user.click(screen.getByRole("button", { name: "进入项目" }));
+
+    await waitFor(() => expect(location.history.at(-1)).toBe("/app/projects/tea"));
+    expect(getProject).toHaveBeenCalledWith("tea");
+    expect(update).toHaveBeenCalledWith("tea", { brief: "主打年轻上班族\n\n清爽一夏的茶饮广告" });
+  });
+
+  it("hands over without writing the idea when the user unticks it", async () => {
     const user = userEvent.setup();
     const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
     useAssistantStore.setState({
@@ -203,7 +235,7 @@ describe("workspace agent", () => {
     const { location } = renderCopilot(WORKSPACE_SCOPE);
 
     await user.click(screen.getByRole("button", { name: "进入这个项目继续" }));
-    await user.click(screen.getByRole("checkbox", { name: "把构想写成项目描述" }));
+    await user.click(screen.getByRole("checkbox", { name: "把构想带进项目" }));
     await user.click(screen.getByRole("button", { name: "进入项目" }));
 
     await waitFor(() => expect(location.history.at(-1)).toBe("/app/projects/changan"));

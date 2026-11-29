@@ -25,6 +25,7 @@ from lib.infra.api_errors import ApiError, NotFoundError
 from lib.infra.async_thread import run_sync_transaction
 from lib.project.asset_derivatives import derivative_table, ensure_derivative_table
 from lib.project.asset_types import ASSET_SPECS, asset_name_comparison_key, resolve_asset_key
+from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH, mark_overview_caught_up
 from lib.project.project_manager import ProjectManager
 from lib.script.script_batch_edit import ScriptBatchEditCommand, ScriptBatchEditor, script_revision
 from server.services.asset_library_fields import LIBRARY_ASSET_TEXT_FIELDS, update_library_asset_fields
@@ -119,11 +120,38 @@ class OverviewUnit:
             if not isinstance(data.get("overview"), dict):
                 data["overview"] = {}
             data["overview"].update(updates)
+            mark_overview_caught_up(data)
 
         try:
             pm.update_project(project, _mutate)
         except FileNotFoundError as exc:
             raise UnitNotFoundError(project) from exc
+
+
+# ── 创作构想 ─────────────────────────────────────────────────────
+
+
+class IdeationUnit:
+    """非广告项目的创作构想（``project.json`` 顶层 ``ideation``）。"""
+
+    kind = "ideation"
+
+    def read(self, pm: ProjectManager, project: str, key: str) -> dict[str, Any]:
+        return {IDEATION_FIELD: _text(_load_project(pm, project).get(IDEATION_FIELD))}
+
+    def write(self, pm: ProjectManager, project: str, key: str, changes: dict[str, Any]) -> None:
+        if IDEATION_FIELD not in changes:
+            return
+        ideation = _text(changes[IDEATION_FIELD]).strip()
+        if len(ideation) > IDEATION_MAX_LENGTH:
+            raise UnitWriteError("ideation_too_long", params={"max_length": IDEATION_MAX_LENGTH})
+
+        def _mutate(data: dict) -> None:
+            if data.get("content_mode") == "ad":
+                raise UnitWriteError("ideation_not_for_ad")
+            data[IDEATION_FIELD] = ideation
+
+        _update_project(pm, project, _mutate)
 
 
 # ── 广告创意简报 ─────────────────────────────────────────────────
@@ -675,6 +703,7 @@ PROJECT_UNIT_SPECS: dict[str, UnitSpec] = {
     for spec in (
         PageUnit(),
         OverviewUnit(),
+        IdeationUnit(),
         BriefUnit(),
         AssetUnit(),
         DerivativeUnit(),
