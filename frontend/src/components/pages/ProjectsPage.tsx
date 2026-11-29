@@ -17,7 +17,7 @@ import { LobbyHeader } from "./lobby/LobbyHeader";
 import { LobbyToolbar } from "./lobby/LobbyToolbar";
 import { ProjectCard, type ProjectCardActions } from "./lobby/ProjectCard";
 import { DeletedProjectsDialog } from "./lobby/DeletedProjectsDialog";
-import { DeleteProjectDialog, RenameProjectDialog } from "./lobby/ProjectDialogs";
+import { DeleteProjectDialog, EditProjectCardDialog } from "./lobby/ProjectDialogs";
 import {
   LOBBY_FILTERS,
   SERIES_FILTER_ALL,
@@ -236,7 +236,7 @@ export function ProjectsPage() {
 
       {projectImport.element}
       {projectExport.element}
-      <RenameProjectDialog project={renaming} onClose={() => setRenaming(null)} onDone={reload} />
+      <EditProjectCardDialog project={renaming} onClose={() => setRenaming(null)} onDone={reload} />
       <DeleteProjectDialog project={deleting} onClose={() => setDeleting(null)} onDone={reload} />
       <DeletedProjectsDialog open={showDeleted} onClose={() => setShowDeleted(false)} onRestored={reloadSettled} />
       {showCreateModal && <CreateProjectModal />}

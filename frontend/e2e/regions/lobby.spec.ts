@@ -176,14 +176,14 @@ defineRegionScenarios("项目大厅", [
     screenshot: { name: "lobby-card-menu", target: (page) => projectList(page).getByRole("listitem").first() },
   },
   {
-    name: "重命名项目的对话框说明项目 ID 不变",
+    name: "编辑项目的对话框说明项目 ID 不变，描述可以清空",
     path: LOBBY_PATH,
     api: MANY,
     ready: manyReady,
     act: async (page) => {
       await firstCardActions(page).click();
-      await page.getByRole("menuitem", { name: "重命名" }).click();
-      const dialog = page.getByRole("dialog", { name: "重命名项目" });
+      await page.getByRole("menuitem", { name: "编辑" }).click();
+      const dialog = page.getByRole("dialog", { name: "编辑项目" });
       await expect(dialog.getByRole("textbox", { name: "项目标题" })).toHaveValue(`${LONG_TITLE} 第 1 部`);
       await expect(dialog.getByRole("button", { name: "保存" })).toBeInViewport({ ratio: 1 });
     },
