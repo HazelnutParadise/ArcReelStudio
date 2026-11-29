@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.3.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+### 🌟 版本亮點
+
+* **創作構想：** 劇情演繹與旁白解說專案多了「創作構想」，放在專案概覽最上面，可以直接修改，也能多人同時編輯。從工作台 Agent 進入專案時，聊出來的構想會帶進這裡；專案裡已經有構想時會接在後面，不會蓋掉。(#60)
+* **故事設定可以從構想整理：** 梗概、類型、主題與世界觀會依構想和原文一起整理，只有構想、還沒有原文也能生成。構想改過之後，概覽會提醒故事設定還沒跟上，按一下就能重新整理。(#60)
+* **Agent 會幫你維護構想：** 給專案 Agent 新的素材或想法時，它會把新內容融進構想並說明改了哪裡，再請你重新整理故事設定。(#60)
+* **空專案也能從構想開始：** 歡迎頁可以直接寫下構想，按「從構想開始」就會整理出故事設定。(#62)
+* **專案卡片顯示梗概：** 卡片沒有另外寫描述時，會顯示故事設定的梗概，跟著故事調整更新。(#60)
+
+### ⬆️ 升級注意事項
+
+* 在 0.2.0 從工作台交接、勾了「把構想寫成專案描述」的專案，構想還在卡片描述裡，不會自動搬過去。請把那段文字貼進專案概覽的「創作構想」，再按「從構想重新生成」更新故事設定。
+
+---
+
+### 🌟 Highlights
+
+* **Story idea:** drama and narration projects get a story idea at the top of the project overview. You can edit it directly, and several people can edit it at once. Entering a project from the workspace Agent brings the idea from the chat along; if the project already has an idea, the new one is added after it instead of replacing it. (#60)
+* **Story setting from the idea:** the synopsis, genre, theme and world are drawn from the idea and the source together, and the idea alone is enough to generate them. After the idea changes, the overview says the story setting has not caught up, and one click regenerates it. (#60)
+* **The Agent keeps the idea up to date:** when you give the project Agent new material or ideas, it works them into the story idea, says what changed, and asks you to regenerate the story setting. (#60)
+* **Start an empty project from an idea:** the welcome page has a box for the idea; starting from it produces a story setting right away. (#62)
+* **Cards show the synopsis:** a project card without a description written for it shows the story synopsis, which follows the story as it changes. (#60)
+
+### ⬆️ Upgrade notes
+
+* Projects handed over in 0.2.0 with "Save the idea as the project description" ticked still keep that idea in the card description; it is not moved automatically. Paste it into the story idea on the project overview, then regenerate the story setting from the idea.
+
+
+### ✨ 新功能
+
+* **overview:** let an empty project start from a story idea on the welcome page ([b448021](https://github.com/HazelnutParadise/ArcReelStudio/commit/b4480217d92e70b2e3c551bb7ebd38c732b86b47))
+* **overview:** let an empty project start from a story idea on the welcome page ([3766628](https://github.com/HazelnutParadise/ArcReelStudio/commit/37666280fdf01dc6f82b80e7d195d1a5ec3a88df))
+* **project:** keep the handed-over idea as a project source and show the synopsis on cards ([1da8a62](https://github.com/HazelnutParadise/ArcReelStudio/commit/1da8a62e6a0fc442b400629831c2b17b25be0c73))
+* **project:** keep the handed-over idea as a project source and show the synopsis on cards ([15470bb](https://github.com/HazelnutParadise/ArcReelStudio/commit/15470bb7962927cc7d35348789afd26b45075f2d))
+
+
+### 🐛 錯誤修正
+
+* **overview:** clear the welcome idea saving flag in finally ([cb04523](https://github.com/HazelnutParadise/ArcReelStudio/commit/cb04523064ae61a8f81338a5af0816958e5a60ce))
+* **project:** clear the lagging-story-setting hint after any story edit and report the real idea length ([4265eed](https://github.com/HazelnutParadise/ArcReelStudio/commit/4265eed373e38188e487afe9e34cb1131bdf4e05))
+* **project:** flag a story setting that lags behind the idea and append handed-over ideas ([e22276a](https://github.com/HazelnutParadise/ArcReelStudio/commit/e22276af13101fb535afb3c7ff9ecf38d282df67))
+
 ## [0.2.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.1.0...v0.2.0) (2026-11-28)
 
 ### 🌟 版本亮點
