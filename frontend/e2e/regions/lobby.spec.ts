@@ -59,6 +59,23 @@ const PROJECTS = Array.from({ length: 24 }, (_, index) => {
 });
 
 const MANY: ApiOverrides = { "GET /api/v1/projects": { status: 200, body: { projects: PROJECTS } } };
+// 卡片文字是 Agent 写的 Markdown：标题、粗体、列表都要排版，且仍只占两行。
+const MARKDOWN_CARD: ApiOverrides = {
+  "GET /api/v1/projects": {
+    status: 200,
+    body: {
+      projects: [
+        {
+          ...project(0, "千万发票", { episodes: { total: 10 } }),
+          description: "",
+          synopsis:
+            "# 《千万发票》\n\n阿公过世后，家人在佛龛后面找到一张**中了千万**的统一发票，期限只剩七天。\n\n- **阿明**：长孙\n- **秀琴**：小女儿",
+        },
+        ...PROJECTS.slice(1, 4),
+      ],
+    },
+  },
+};
 const EMPTY: ApiOverrides = { "GET /api/v1/projects": { status: 200, body: { projects: [] } } };
 
 // 压力变体：十二个已删除项目，标题很长。
@@ -163,6 +180,21 @@ defineRegionScenarios("项目大厅", [
       await page.getByRole("button", { name: "更多新建方式" }).click();
       await expect(page.getByRole("menuitem", { name: "导入 ZIP…" })).toBeInViewport({ ratio: 1 });
     },
+  },
+  {
+    name: "卡片文字的 Markdown 排版显示，截成两行",
+    path: LOBBY_PATH,
+    api: MARKDOWN_CARD,
+    ready: async (page) => {
+      // 卡片文字里的列表也是 listitem，不能按条目数判断，等第一张卡的标题出现
+      await expect(projectList(page).getByRole("heading", { name: "千万发票", exact: true })).toBeVisible();
+    },
+    act: async (page) => {
+      const card = projectList(page).getByRole("listitem").first();
+      await expect(card.getByText("中了千万")).toBeVisible();
+      await expect(card.getByText(/\*\*|^#/)).toHaveCount(0);
+    },
+    screenshot: { name: "lobby-card-markdown", target: (page) => projectList(page).getByRole("listitem").first() },
   },
   {
     name: "打开项目卡的更多操作菜单",

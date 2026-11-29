@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { API_BASE } from "@/api/transport";
+import { StreamMarkdown } from "@/components/copilot/StreamMarkdown";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { formatRelativeTime, isJustNow } from "@/utils/date-format";
 import { getProjectDisplayName } from "@/utils/project-display";
@@ -61,7 +62,12 @@ export function ProjectCard({ project, seriesName, readOnly, actions }: ProjectC
           <h3 className="min-w-0 text-base font-medium">
             <TruncatedText text={title} focusable={false} />
           </h3>
-          {cardText && <p className="line-clamp-2 text-xs break-words text-muted-foreground">{cardText}</p>}
+          {cardText && (
+            // 卡片只留两行：标题、段落、列表压回正文字号且不留段距，排版（粗体、列表符号）照常显示
+            <div className="markdown-emphasis markdown-summary line-clamp-2 min-w-0 text-xs break-words text-muted-foreground">
+              <StreamMarkdown content={cardText} size="compact" summary />
+            </div>
+          )}
           <div className="flex items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1.5 text-subtle-foreground">
               <span aria-hidden className={cn("size-1.5 rounded-full", PROGRESS_DOT[progress])} />

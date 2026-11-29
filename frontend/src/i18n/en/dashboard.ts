@@ -370,6 +370,9 @@ export default {
   'overview_ideation_placeholder':
     'Describe the story you want to make: who the lead is, what happens to them, how it ends…',
   'overview_ideation_empty': 'No story idea yet',
+  'overview_ideation_edit': 'Edit',
+  'overview_ideation_edit_label': 'Edit the story idea',
+  'overview_ideation_done': 'Done',
   'overview_ideation_changed':
     'The story idea has changed since this story setting was made. Regenerate it to catch up.',
   'overview_generate_from_ideation': 'Generate from the idea',

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { API } from "@/api";
 import { CollabField } from "@/collab/CollabField";
+import { StreamMarkdown } from "@/components/copilot/StreamMarkdown";
 import { liveFieldProps } from "@/collab/live-field-props";
 import type { UnitJson } from "@/collab/ydoc-json";
 import { OutputTruncationHint } from "@/components/shared/OutputTruncationHint";
@@ -177,8 +178,8 @@ export function StorySetting({
         {FIELD_KEYS.filter((key) => unit.savedValue[key] !== "").map((key) => (
           <div key={key}>
             <dt className="text-xs font-medium text-muted-foreground">{t(`overview_field_${key}`)}</dt>
-            <dd className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-subtle-foreground">
-              {unit.savedValue[key]}
+            <dd className="mt-1 min-w-0 text-sm text-subtle-foreground markdown-emphasis">
+              <StreamMarkdown content={unit.savedValue[key]} />
             </dd>
           </div>
         ))}
