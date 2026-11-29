@@ -21,6 +21,7 @@ import { useAppStore } from "@/stores/app-store";
 import { useAssistantStore } from "@/stores/assistant-store";
 import { isWorkspaceScope } from "@/utils/assistant-scope";
 import { errMsg } from "@/utils/async";
+import { IDEATION_MAX_LENGTH } from "@/utils/ideation";
 import { useAssistantScope } from "../assistant-scope-context";
 import {
   type Change,
@@ -41,8 +42,6 @@ import {
 // ---------------------------------------------------------------------------
 
 const TOOL_PREFIX = "mcp__arcreel__";
-/** 创作构想的长度上限，与后端 lib/project/project_ideation.py 的 IDEATION_MAX_LENGTH 一致。 */
-const IDEATION_MAX_LENGTH = 20000;
 
 export function WorkspaceToolResult({
   name,

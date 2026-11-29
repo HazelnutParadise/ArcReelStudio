@@ -105,7 +105,12 @@ export function OverviewCanvas({ projectName, projectData, readOnly = false }: O
       }
     >
       {showWelcome ? (
-        <WelcomeCanvas projectTitle={projectData.title} onSelectFiles={(files) => setUpload({ projectName, files })} />
+        <WelcomeCanvas
+          projectName={projectName}
+          projectTitle={projectData.title}
+          onSelectFiles={(files) => setUpload({ projectName, files })}
+          onIdeationSaved={runGenerate}
+        />
       ) : (
         <div className="flex w-full max-w-190 shrink-0 flex-col gap-6">
           <div className="flex flex-col gap-3">
