@@ -352,8 +352,8 @@ describe("ProjectsPage", () => {
 
     renderPage();
     const user = await openCardMenu("Second");
-    await user.click(await screen.findByRole("menuitem", { name: "重命名" }));
-    const dialog = await screen.findByRole("dialog", { name: "重命名项目" });
+    await user.click(await screen.findByRole("menuitem", { name: "编辑" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑项目" });
     expect(dialog).toHaveTextContent("项目代号「second」不随标题变化");
 
     const input = within(dialog).getByRole("textbox", { name: "项目标题" });
@@ -364,7 +364,7 @@ describe("ProjectsPage", () => {
     expect(API.updateProject).toHaveBeenCalledWith("second", { title: "Second Cut" });
     const card = await within(await projectList()).findByRole("link", { name: /Second Cut/ });
     expect(card).toHaveAttribute("href", "/app/projects/second");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "重命名项目" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "编辑项目" })).not.toBeInTheDocument());
   });
 
   it("keeps the rename dialog open and shows why saving failed", async () => {
@@ -373,8 +373,8 @@ describe("ProjectsPage", () => {
 
     renderPage();
     const user = await openCardMenu("Second");
-    await user.click(await screen.findByRole("menuitem", { name: "重命名" }));
-    const dialog = await screen.findByRole("dialog", { name: "重命名项目" });
+    await user.click(await screen.findByRole("menuitem", { name: "编辑" }));
+    const dialog = await screen.findByRole("dialog", { name: "编辑项目" });
     await user.type(within(dialog).getByRole("textbox", { name: "项目标题" }), "!");
     await user.click(within(dialog).getByRole("button", { name: "保存" }));
 
