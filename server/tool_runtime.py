@@ -1277,8 +1277,27 @@ def _business_path_parts(value: str) -> tuple[str, ...]:
     return parts
 
 
-def _resolve_business_file(project_dir: Path, relative: str) -> Path:
-    parts = _business_path_parts(relative)
+#: Agent 自己写的待上传源文件所在目录：``upload_source`` 的 ``content_path`` 只读这里的 .txt / .md。
+AGENT_UPLOADS_DIRNAME = "uploads"
+
+
+def _agent_upload_path_parts(value: str) -> tuple[str, ...]:
+    if not is_str(value) or not value or "\\" in value or "\x00" in value:
+        raise ValueError("content_path 必须是项目内 uploads/ 下文件的 POSIX 相对路径")
+    pure = PurePosixPath(value)
+    parts = pure.parts
+    if (
+        pure.is_absolute()
+        or len(parts) != 2
+        or parts[0] != AGENT_UPLOADS_DIRNAME
+        or parts[1].startswith(".")
+        or pure.suffix.lower() not in {".txt", ".md"}
+    ):
+        raise ValueError("content_path 只能指向项目内 uploads/ 目录下的 .txt 或 .md 文件，如 uploads/screenplay.md")
+    return parts
+
+
+def _resolve_project_file(project_dir: Path, parts: tuple[str, ...]) -> Path:
     lexical = project_dir
     for part in parts:
         lexical /= part
@@ -1292,10 +1311,14 @@ class _BusinessFileTooLargeError(ValueError):
 
 
 def _read_business_file(project_dir: Path, relative: str) -> tuple[bytes, Path]:
-    parts = _business_path_parts(relative)
+    return _read_project_file(project_dir, _business_path_parts(relative))
+
+
+def _read_project_file(project_dir: Path, parts: tuple[str, ...]) -> tuple[bytes, Path]:
+    """读项目内 ``parts`` 指向的普通文件，路径上任何一级是符号链接都拒绝；``parts`` 须已校验过白名单。"""
     path = project_dir.joinpath(*parts)
     if os.open not in os.supports_dir_fd:
-        resolved = _resolve_business_file(project_dir, relative)
+        resolved = _resolve_project_file(project_dir, parts)
         with resolved.open("rb") as handle:
             opened = os.fstat(handle.fileno())
             current = os.lstat(resolved)
@@ -1841,7 +1864,17 @@ class UploadSourceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     filename: str = Field(description="带 .txt 或 .md 扩展名的纯文件名（不含目录、不以点开头）")
-    content: str = Field(description="源文件的文本内容")
+    content: str | SkipJsonSchema[None] = Field(
+        default=None,
+        description="源文件的文本内容；与 content_path 二选一，长篇源文改用 content_path",
+    )
+    content_path: str | SkipJsonSchema[None] = Field(
+        default=None,
+        description=(
+            "从项目内 uploads/ 目录下的 .txt / .md 文件读取源文（如 uploads/screenplay.md），与 content 二选一；"
+            "先用 Write 把全文写到 uploads/ 再上传，适合放不进一次工具参数的长篇源文"
+        ),
+    )
     on_conflict: OnConflict = Field(
         default="fail",
         description="source/ 下已有同名文件时的处理：fail 拒绝、replace 覆盖、rename 自动改名后写入；role=episode 时不适用",
@@ -1867,6 +1900,12 @@ class UploadSourceRequest(BaseModel):
             "用户确认清单后原样带回才写入"
         ),
     )
+
+    @model_validator(mode="after")
+    def validate_content_source(self) -> UploadSourceRequest:
+        if (self.content is None) == (self.content_path is None):
+            raise ValueError("content 与 content_path 必须且只能给一个")
+        return self
 
 
 async def list_projects(
@@ -2091,9 +2130,17 @@ async def upload_source(
     def _temporary_source() -> Generator[Path]:
         source_path: Path | None = None
         try:
+            if value.content_path is not None:
+                project_dir = services.projects.get_project_path(scope.project_name)
+                try:
+                    raw, _path = _read_project_file(project_dir, _agent_upload_path_parts(value.content_path))
+                except FileNotFoundError as exc:
+                    raise ValueError(f"content_path 指向的文件不存在：{value.content_path}") from exc
+            else:
+                raw = (value.content or "").encode("utf-8")
             with tempfile.NamedTemporaryFile(suffix=Path(value.filename).suffix, delete=False) as source:
                 source_path = Path(source.name)
-                source.write(value.content.encode("utf-8"))
+                source.write(raw)
                 source.flush()
             yield source_path
         finally:
@@ -2658,7 +2705,9 @@ class PlanEpisodesRequest(BaseModel):
         default=None,
         description=(
             "用户分集附加指令原文（可选，如「按章节对齐切分」）；原样注入规划 prompt 的「附加指令」分节，"
-            f"遵循强度由正文表达，需要强约束时在正文写明。每批调用都要重复带上，缺省 / 空白视同未传，最长 {MAX_INSTRUCTIONS_LEN} 字符"
+            f"遵循强度由正文表达，需要强约束时在正文写明。每批调用都要重复带上，缺省 / 空白视同未传，最长 {MAX_INSTRUCTIONS_LEN} 字符。"
+            "源文件写明了集标题（两个以上「第N集」「Episode N」标题行）且不传本参数时，不经模型，按集标题一次切完，"
+            "传了本参数才交给模型按指令切分"
         ),
     )
 

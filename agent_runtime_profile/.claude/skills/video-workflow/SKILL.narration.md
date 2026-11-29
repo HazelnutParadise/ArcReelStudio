@@ -26,7 +26,7 @@ description: 将小说转换为短视频的端到端工作流编排器。当用�
 
 1. 提示用户在 Web 端先创建项目，**创建时指定 content_mode（narration / drama）与 generation_mode（storyboard / reference_video）**；两者创建后均不可变更，Agent 无对应写入权限。session 启动后 cwd 已绑定到对应项目根
 2. 使用 Read 工具读取 `project.json`，确认 `title`、`content_mode`、`generation_mode` 字段（本 session 当前 content_mode 为 `narration`，创建后不可变更）
-3. 请用户在 Web 端上传小说文本（完整原文），或经 `mcp__arcreel__upload_source` 写入；直接放进 `source/` 而未登记的文件不是源文。登记后告诉用户在 Web 端「分集」页查看完整原文
+3. 请用户在 Web 端上传小说文本（完整原文），或经 `mcp__arcreel__upload_source` 写入（全文放不进一次工具参数时，先用 Write 写到项目内 `uploads/` 下的 .txt / .md 文件，再以 `content_path` 指向它上传）；直接放进 `source/` 而未登记的文件不是源文。登记后告诉用户在 Web 端「分集」页查看完整原文
 4. **上传后自动生成项目概述**（synopsis、genre、theme、world_setting、time_setting 故事时间）
 
 项目带创作构想（`project.json` 的 `ideation`，多半由工作台交接带入）而还没有原文时：以构想为起点和用户确认方向，故事设定由用户在概览按「从构想生成」得到。分集规划仍要原文：请用户上传；或经用户同意，按构想写出完整原文后经 `mcp__arcreel__upload_source` 登记
@@ -94,7 +94,7 @@ description: 将小说转换为短视频的端到端工作流编排器。当用�
 1. 规划前快速核对 `project.json`：
    - `source_language` 是否与源文实际语言一致。优先级：**用户显式配置 > 自动推断**（正常路径由 overview 生成自动落盘）；发现不一致时**提醒用户（WARN）、说明后果并建议修正**（错误配置会使规划的体量度量与语言前提失真），用户未修正时按显式配置继续，不阻塞流程。字段缺失或经用户确认有误时，走 `mcp__arcreel__patch_project({"settings": {"source_language": "en"|"vi"|"zh"}})` 写入
    - `episode_target_units`（每集目标体量，按 `source_language` 解读为阅读单位）：已设置则直接沿用；缺失且用户在对话中明确给过字数 → 经 `mcp__arcreel__patch_project({"settings": {"episode_target_units": N}})` 写入；缺失但项目设了 `episode_target_duration` 时，工具会按该时长经口播语速折算出每集体量，**不必再问用户字数**；两者都没有也可直接规划（工具会按短视频节奏自行把握体量），无需强制询问
-2. 调用 `mcp__arcreel__plan_episodes({})`。窗口大小与每批集数由工具按文本模型的最大输出长度决定，不可配置；本批报「找不到完整切分点」时请用户手工切出这一段再继续，输出截断的出路见工具描述。**用户在规划前给出分集附加指令时**（如"严格按章节切分，一章一集""每集在某处收尾"），把附加指令原文经 `instructions` 传入：`mcp__arcreel__plan_episodes({"instructions": "附加指令原文"})`；附加指令原样注入规划 prompt 的「附加指令」分节，遵循强度由正文表达——用户明确要求硬性遵循时，把强度措辞一并写进正文（如「必须全部落实：一章一集」）。长篇会分多批规划（每批一次工具调用），该附加指令**不持久化**，须在规划完成前**每一批调用都重复带上同一 `instructions`**
+2. 调用 `mcp__arcreel__plan_episodes({})`。窗口大小与每批集数由工具按文本模型的最大输出长度决定，不可配置；本批报「找不到完整切分点」时请用户手工切出这一段再继续，输出截断的出路见工具描述。**源文件已用集标题分好集时**（`upload_source` 返回的 `chapter_count` 是集标题数，两个以上「第N集」「Episode N」整行标题）：不传 `instructions` 调用，工具不经模型、按集标题一次切完（一集 = 本集标题行到下一个集标题行之前，集间分隔线归前一集，标题取集标题行），不用再写「一个集标题一集」的附加指令；用户要求不按作者的集标题切时才带 `instructions`，此时交给模型按指令切分。**用户在规划前给出分集附加指令时**（如"严格按章节切分，一章一集""每集在某处收尾"），把附加指令原文经 `instructions` 传入：`mcp__arcreel__plan_episodes({"instructions": "附加指令原文"})`；附加指令原样注入规划 prompt 的「附加指令」分节，遵循强度由正文表达——用户明确要求硬性遵循时，把强度措辞一并写进正文（如「必须全部落实：一章一集」）。长篇会分多批规划（每批一次工具调用），该附加指令**不持久化**，须在规划完成前**每一批调用都重复带上同一 `instructions`**
 3. **批级审阅**：把工具返回的账本摘要展示给用户，征求意见；每一集的首尾原文都展示给用户才算完成——用户靠它核对分集边界是否切对
 4. 用户提出意见（一句话可同时包含任意多处意见，含全局偏好）→ 走「重置 + 重新规划」：先调用 `mcp__arcreel__reset_episode_planning({"episode_id": X})`，`episode_id` 取意见中播出顺序最早受影响那一集的集 ID，保留播出顺序中其前的集不受影响；最早受影响的是第一个切出集时省略 `episode_id`，即全量重置
 5. **已消费集警告确认**：重置会波及已消费集（已有 script_plan/剧本/媒体产物）时，工具会返回受影响集清单而不执行——把影响范围告知用户、获得明确确认后，追加 `"confirm_consumed": true` 重新调用；确认执行后这些集转为无原文的集、标 stale，移到播出顺序末尾，产物与产物登记都保留

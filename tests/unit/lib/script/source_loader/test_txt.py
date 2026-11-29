@@ -122,3 +122,18 @@ def test_gb18030_fallback_with_replacements_is_labeled_lossy(monkeypatch):
     # Replaces present but ratio < 5%, so no raise; labeled lossy
     assert "\ufffd" in text
     assert enc == "gb18030-lossy"
+
+
+def test_extractor_counts_episode_headings(tmp_path):
+    src = tmp_path / "screenplay.md"
+    src.write_text(
+        "# 归途\n\n## 第1集 重逢\n林舟进门。\n\n---\n\n## 第2集\n她走了。\n\nEpisode 3: Return\n他回来了，提到第3集的事。\n",
+        encoding="utf-8",
+    )
+    assert TxtExtractor().extract(src).chapter_count == 3
+
+
+def test_extractor_counts_chapter_headings_when_no_episode_headings(tmp_path):
+    src = tmp_path / "novel.txt"
+    src.write_text("第一章 山村\n李恒长大。\n第二章 下山\n他下山了，想起第一章里的事。\n", encoding="utf-8")
+    assert TxtExtractor().extract(src).chapter_count == 2

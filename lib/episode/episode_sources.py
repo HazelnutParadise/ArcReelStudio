@@ -36,6 +36,7 @@ from lib.episode.episode_ledger import (
     parse_source_range,
 )
 from lib.episode.episode_paths import episode_source_relpath
+from lib.infra.source_structure import has_story_text
 
 logger = logging.getLogger(__name__)
 
@@ -423,15 +424,15 @@ def cut_insert_index(
 
 
 def unplanned_text_remains(project: Mapping[str, Any], docs: list[SourceDoc]) -> bool:
-    """规划起点之后是否还有非空白的原文。"""
+    """规划起点之后是否还有空白与分隔线之外的原文。"""
     start = planning_start(project, docs)
     if start is None:
         return False
     rel, offset = start
     index = next(i for i, doc in enumerate(docs) if doc.rel_path == rel)
-    if docs[index].text[offset:].strip():
+    if has_story_text(docs[index].text[offset:]):
         return True
-    return any(doc.text.strip() for doc in docs[index + 1 :])
+    return any(has_story_text(doc.text) for doc in docs[index + 1 :])
 
 
 def source_fingerprints_diverged(project: Mapping[str, Any], docs: list[SourceDoc]) -> bool:

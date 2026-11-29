@@ -165,3 +165,40 @@ async def test_a_change_is_refused_while_a_displaced_episode_has_active_tasks(tm
     assert refused.problem is not None
     assert refused.problem.code == "source_file_change_tasks_active"
     assert (project_dir / "source" / "a.txt").read_text(encoding="utf-8") == TEXT
+
+
+async def test_upload_reads_content_from_a_file_in_uploads(tmp_path: Path) -> None:
+    services, scope, project_dir = _project(tmp_path)
+    (project_dir / "uploads").mkdir()
+    long_text = "## 第1集\n" + "长篇剧本。" * 5000 + "\n\n## 第2集\n结尾。\n"
+    (project_dir / "uploads" / "draft.md").write_text(long_text, encoding="utf-8")
+
+    outcome = await _upload(services, scope, filename="play.md", content_path="uploads/draft.md")
+
+    assert outcome.problem is None, outcome.problem
+    assert outcome.value["chapter_count"] == 2
+    assert (project_dir / "source" / "play.txt").read_text(encoding="utf-8") == long_text
+
+
+async def test_upload_refuses_paths_outside_uploads(tmp_path: Path) -> None:
+    services, scope, project_dir = _project(tmp_path)
+    (project_dir / "uploads").mkdir()
+    outside = tmp_path / "secret.txt"
+    outside.write_text("秘密", encoding="utf-8")
+    (project_dir / "uploads" / "link.txt").symlink_to(outside)
+
+    for path in ("source/a.txt", "uploads/../source/a.txt", "/etc/passwd", "uploads/link.txt", "uploads/none.txt"):
+        outcome = await _upload(services, scope, filename="x.txt", content_path=path)
+        assert outcome.problem is not None, path
+        assert outcome.problem.code == "invalid_request", (path, outcome.problem)
+    assert not (project_dir / "source" / "x.txt").exists()
+
+
+def test_upload_takes_exactly_one_of_content_and_content_path() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        UploadSourceRequest(filename="x.txt")
+    with pytest.raises(ValidationError):
+        UploadSourceRequest(filename="x.txt", content="a", content_path="uploads/a.txt")

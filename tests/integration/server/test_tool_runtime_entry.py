@@ -105,7 +105,7 @@ async def test_entry_handlers_create_list_and_upload_a_readable_source(tmp_path:
         "original_filename": "novel.txt",
         "original_kept": False,
         "used_encoding": "utf-8",
-        "chapter_count": 0,
+        "chapter_count": 1,
     }
     assert source_files.value is not None
     assert [entry.path for entry in source_files.value.files] == ["source/novel.txt"]
