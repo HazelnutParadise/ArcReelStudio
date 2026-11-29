@@ -194,6 +194,29 @@ describe("workspace agent", () => {
     expect(useAppStore.getState().assistantPanelOpen).toBe(true);
   });
 
+  it("prefills the handoff with the idea the agent wrote for it, not its last chat reply", async () => {
+    const user = userEvent.setup();
+    useAssistantStore.setState({
+      currentSessionId: "w-1",
+      turns: [
+        {
+          type: "assistant",
+          uuid: "chat",
+          content: [{ type: "text", text: "长安夜市的悬疑故事。想先跟你确认几件事，才能帮你建立项目……" }],
+        },
+        toolTurn(
+          "create_project",
+          { name: "changan", title: "长安夜", handoff_ideation: "  长安夜市里，一个更夫追查连环失踪案。  " },
+          { project: { name: "changan", project: { title: "长安夜", content_mode: "drama" } } },
+        ),
+      ],
+    });
+    renderCopilot(WORKSPACE_SCOPE);
+
+    await user.click(screen.getByRole("button", { name: "进入这个项目继续" }));
+    expect(screen.getByRole("textbox", { name: "创作构想" })).toHaveValue("长安夜市里，一个更夫追查连环失踪案。");
+  });
+
   it("appends the idea to an existing creative brief of an ad project instead of replacing it", async () => {
     const user = userEvent.setup();
     const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });

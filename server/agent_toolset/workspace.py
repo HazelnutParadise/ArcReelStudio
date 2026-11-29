@@ -43,6 +43,7 @@ UPDATE_PROJECT_CARD = UnscopedToolDeclaration(
         "修改一个项目的名片字段：标题（title）与描述（description）。只接受这两个字段，其他字段返回 invalid_request；"
         "项目内容（剧本、分镜、角色、素材、风格与设置）不能经此修改。项目不存在返回 project_not_found。"
         "返回 before 与 after 两份名片，回复里把改前改后告诉用户。"
+        "handoff_ideation 是交接给项目的构想，不写入项目，用户进入项目时预填后确认写入。"
     ),
     request_model=UpdateProjectCardRequest,
     domain_key="project_card",
