@@ -379,8 +379,11 @@ export default {
   'welcome_desc': 'Add a novel or screenplay. AI first reads the synopsis, genre, theme, and world from it.',
   'welcome_drop': 'Drop the source here, or click to choose files',
   'welcome_formats': '{{formats}} · you can add several at once',
+  'welcome_ideation_label': 'Or start with an idea',
+  'welcome_ideation_start': 'Start from the idea',
+  'welcome_ideation_failed': 'Could not save the idea: {{message}}',
   'welcome_blank_hint':
-    'No source? Create an episode in “Episodes” and write from scratch, or tell the Agent on the right about your idea.',
+    'You can also create an episode in “Episodes” and write from scratch, or work out the idea with the Agent on the right.',
   'project_sync_failed': 'Failed to sync project changes: {{message}}',
   'project_load_failed': 'Failed to load project: {{message}}',
   'synopsis': 'Synopsis',

@@ -381,8 +381,11 @@ export default {
   'welcome_desc': 'Thêm tiểu thuyết hoặc kịch bản, AI sẽ đọc ra tóm tắt, thể loại, chủ đề và thế giới quan trước.',
   'welcome_drop': 'Kéo nguyên văn vào đây hoặc nhấp để chọn tệp',
   'welcome_formats': '{{formats}}, có thể thêm nhiều tệp cùng lúc',
+  'welcome_ideation_label': 'Hoặc bắt đầu từ ý tưởng',
+  'welcome_ideation_start': 'Bắt đầu từ ý tưởng',
+  'welcome_ideation_failed': 'Không lưu được ý tưởng: {{message}}',
   'welcome_blank_hint':
-    'Chưa có nguyên văn? Tạo một tập trong «Tập» để viết từ đầu, hoặc kể ý tưởng cho Agent ở bên phải.',
+    'Bạn cũng có thể tạo một tập trong «Tập» để viết từ đầu, hoặc cùng Agent ở bên phải nghĩ ý tưởng.',
   'project_sync_failed': 'Đồng bộ thay đổi dự án thất bại: {{message}}',
   'project_load_failed': 'Tải dự án thất bại: {{message}}',
   'synopsis': 'Tóm tắt',

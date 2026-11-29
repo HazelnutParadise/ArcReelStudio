@@ -472,6 +472,21 @@ describe("OverviewCanvas", () => {
   });
 
   describe("empty project", () => {
+    it("starts from an idea written on the welcome page and reads it into a story setting", async () => {
+      const user = userEvent.setup();
+      const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
+      const generate = vi.spyOn(API, "generateOverview").mockReturnValue(new Promise(() => {}));
+      renderOverview({ projectData: makeProjectData({ ...EMPTY_PROJECT, title: "哈喽项目" }) });
+
+      const start = screen.getByRole("button", { name: "从构想开始" });
+      expect(start).toBeDisabled();
+      await user.type(screen.getByRole("textbox", { name: "先写下构想" }), "  阿公留下一张发票 ");
+      await user.click(start);
+
+      await waitFor(() => expect(update).toHaveBeenCalledWith("demo", { ideation: "阿公留下一张发票" }));
+      await waitFor(() => expect(generate).toHaveBeenCalledWith("demo"));
+    });
+
     it("welcomes with the project title and opens the upload dialog with dropped files", () => {
       renderOverview({ projectData: makeProjectData({ ...EMPTY_PROJECT, title: "哈喽项目" }) });
 
