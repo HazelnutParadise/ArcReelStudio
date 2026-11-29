@@ -84,7 +84,8 @@ export function ProjectIdeation({
           <h2 id={headingId} className="flex-1 text-sm font-medium text-subtle-foreground">
             {t("overview_ideation_title")}
           </h2>
-          {readOnly || unit.dirty ? null : editing ? (
+          {/* 还没写构想时没有排版可看，不给「完成」 */}
+          {readOnly || unit.dirty || (editing && unit.value.trim() === "") ? null : editing ? (
             <Button variant="ghost" size="sm" onClick={() => toggleEditing(false)}>
               <Check aria-hidden data-icon="inline-start" />
               {t("overview_ideation_done")}

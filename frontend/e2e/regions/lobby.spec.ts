@@ -186,7 +186,8 @@ defineRegionScenarios("项目大厅", [
     path: LOBBY_PATH,
     api: MARKDOWN_CARD,
     ready: async (page) => {
-      await expect(projectList(page).getByRole("listitem")).toHaveCount(4);
+      // 卡片文字里的列表也是 listitem，不能按条目数判断，等第一张卡的标题出现
+      await expect(projectList(page).getByRole("heading", { name: "千万发票", exact: true })).toBeVisible();
     },
     act: async (page) => {
       const card = projectList(page).getByRole("listitem").first();
