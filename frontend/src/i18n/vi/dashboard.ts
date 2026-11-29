@@ -361,6 +361,8 @@ export default {
   'overview_placeholder_genre': 'Ví dụ: khoa học viễn tưởng, trinh thám',
   'overview_placeholder_theme': 'Ví dụ: văn minh và sinh tồn',
   'overview_placeholder_world_setting': 'Thời đại, địa điểm và quy tắc',
+  'overview_field_time_setting': 'Thời gian câu chuyện',
+  'overview_placeholder_time_setting': 'Ví dụ: cuối tháng Hai, đêm cuối đông',
   'overview_reading_source': 'Đang đọc nguyên văn…',
   'overview_generate': 'Tạo từ nguyên văn',
   'overview_regenerate': 'Tạo lại từ nguyên văn',

@@ -378,6 +378,8 @@ export default {
   'overview_placeholder_genre': 'например, фантастика, детектив',
   'overview_placeholder_theme': 'например, цивилизация и выживание',
   'overview_placeholder_world_setting': 'Эпоха, места и правила',
+  'overview_field_time_setting': 'Время действия',
+  'overview_placeholder_time_setting': 'Например: конец февраля, зимний вечер',
   'overview_reading_source': 'Чтение исходного текста…',
   'overview_generate': 'Сгенерировать из исходного текста',
   'overview_regenerate': 'Сгенерировать заново из исходного текста',

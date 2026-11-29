@@ -467,7 +467,11 @@ class TestOverviewPrompt:
         prompt = build_overview_prompt("正文内容", source_kind="novel", target_language="English")
         assert prompt == (
             "请分析以下小说内容，提取关键信息：\n\n"
-            "**输出语言**：所有字符串值必须使用 English；JSON 键名 / 枚举值保持英文。\n\n"
+            "**输出语言**：所有字符串值必须使用 English；JSON 键名 / 枚举值保持英文。\n"
+            "**故事时间（time_setting）**：之后每个画面都按它决定季节元素（虫鸣、衣着、植被、天色），"
+            "请从原文的月份、节日、天气、衣着、作物等线索判断故事发生的季节与时段，"
+            "写成具体说明（如「二月下旬，农历年后的冬末，入夜寒冷」）；故事跨越多个季节时按先后写出；"
+            "找不到线索时留空，不要猜。\n\n"
             "正文内容"
         )
 
@@ -820,3 +824,38 @@ class TestDerivativeAssetCandidates:
         )
 
         assert "- 姜月茴/劲装：青衣少女\n  当前形态：换上黑色劲装" in prompt
+
+
+_STORY_TIME_SEGMENT = {"segment_id": "E1S01", "novel_text": "她推开门。", "duration_seconds": 4, "segment_break": False}
+
+
+class TestStoryTimeAndFidelityRules:
+    def _narration(self, overview: dict) -> str:
+        return build_narration_prompt(
+            project_overview=overview,
+            style="写实",
+            style_description="",
+            characters={},
+            scenes={},
+            props={},
+            script_plan_segments=[_STORY_TIME_SEGMENT],
+            episode=1,
+        )
+
+    def test_story_time_is_rendered_when_set(self):
+        prompt = self._narration(
+            {"synopsis": "S", "genre": "G", "theme": "T", "world_setting": "W", "time_setting": "二月下旬，冬末"}
+        )
+        assert "世界观：W\n故事时间：二月下旬，冬末\n</overview>" in prompt
+
+    def test_story_time_line_is_absent_for_old_overviews(self):
+        prompt = self._narration({"synopsis": "S", "genre": "G", "theme": "T", "world_setting": "W"})
+        assert "故事时间：" not in prompt
+        assert "世界观：W\n</overview>" in prompt
+
+    def test_fidelity_rules_name_the_camera_field_in_storyboard_prompts(self):
+        prompt = self._narration({})
+        assert "画面文字逐字照抄" in prompt
+        assert "运镜只写在 camera_motion" in prompt
+        assert "运镜前后一致" not in prompt
+        assert "屏幕显示的是屏幕内容" in prompt

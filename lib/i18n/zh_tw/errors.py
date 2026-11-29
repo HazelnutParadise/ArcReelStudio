@@ -574,6 +574,8 @@ MESSAGES = {
     "ref_warn_silent_episode": "本集已關閉參考音訊：不會上傳參考音訊，聲音一致性不生效，台詞僅用於提示詞參考；成片是否有聲音由所選模型決定",
     # 分鏡畫面描述裡的 @[名稱] 沒有繫結到參考圖
     "storyboard_warn_mention_unbound": "分鏡 {unit_id} 的畫面描述引用了 @[{name}]，但它未登記為資產或不在該分鏡的引用欄位裡：不會編號為圖N，將按名字原樣傳送",
+    "storyboard_warn_camera_motion_conflict": "分鏡 {unit_id} 的運鏡欄位是 {camera_motion}，動作描述卻寫了「{phrase}」：運鏡只寫在 camera_motion，請改成一致",
+    "storyboard_warn_on_screen_text_unsourced": "分鏡 {unit_id} 的畫面文字「{text}」在該分鏡的原文與口播裡找不到原樣出處：畫面文字須逐字照抄原文",
     # Episode meta
     "episode_not_found": "集（id={episode}）不存在或尚無腳本檔案",
     "storyboard_batch_script_invalid": "第 {episode} 集的正式腳本不能用於分鏡批次生成：腳本結構與專案的生成模式不符，或腳本未繫結到這一集",

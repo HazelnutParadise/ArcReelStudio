@@ -17,6 +17,8 @@ export interface ProjectOverview {
   genre: string;
   theme: string;
   world_setting: string;
+  /** 故事时间（季节、时段）；旧项目没有这个键。提示词按它挑季节元素。 */
+  time_setting?: string;
   generated_at?: string;
   /** 生成这份故事设定时依据的创作构想；和现在的构想不同，表示构想改过、故事设定还没跟上。 */
   ideation_basis?: string;
