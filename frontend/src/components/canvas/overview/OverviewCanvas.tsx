@@ -24,7 +24,9 @@ interface OverviewCanvasProps {
 }
 
 function hasStorySetting(overview: ProjectOverview | undefined): boolean {
-  return Boolean(overview?.synopsis || overview?.genre || overview?.theme || overview?.world_setting);
+  return Boolean(
+    overview?.synopsis || overview?.genre || overview?.theme || overview?.world_setting || overview?.time_setting,
+  );
 }
 
 /**

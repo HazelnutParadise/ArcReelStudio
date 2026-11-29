@@ -100,7 +100,7 @@ def is_global(spec: AnyUnitSpec) -> TypeIs[GlobalUnitSpec]:
 
 # ── 项目概述 ─────────────────────────────────────────────────────
 
-_OVERVIEW_FIELDS = ("synopsis", "genre", "theme", "world_setting")
+_OVERVIEW_FIELDS = ("synopsis", "genre", "theme", "world_setting", "time_setting")
 
 
 class OverviewUnit:

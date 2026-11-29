@@ -2653,7 +2653,7 @@ PROJECT_SETTINGS = (
     STYLE_DESCRIPTION_FIELD,
     *PROJECT_CARD_FIELDS,
 )
-PROJECT_OVERVIEW_FIELDS = ("synopsis", "genre", "theme", "world_setting")
+PROJECT_OVERVIEW_FIELDS = ("synopsis", "genre", "theme", "world_setting", "time_setting")
 EPISODE_META_FIELDS = ("title",)
 
 _SOURCE_LANGUAGE_VALUES = ("zh", "en", "vi", "ru")

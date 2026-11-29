@@ -359,6 +359,8 @@ export default {
   'overview_placeholder_genre': 'e.g. sci-fi, mystery',
   'overview_placeholder_theme': 'e.g. civilization and survival',
   'overview_placeholder_world_setting': 'Era, places, and rules',
+  'overview_field_time_setting': 'Story time',
+  'overview_placeholder_time_setting': 'e.g. late February, a cold winter night',
   'overview_reading_source': 'Reading the source…',
   'overview_generate': 'Generate from source',
   'overview_regenerate': 'Regenerate from source',

@@ -29,10 +29,10 @@ import { refreshAfterWrite } from "@/components/canvas/shared/refreshAfterWrite"
 import type { StoryGenerateError } from "@/stores/overview-generate-store";
 import type { ProjectOverview } from "@/types";
 
-type SettingFields = Pick<ProjectOverview, "synopsis" | "genre" | "theme" | "world_setting">;
+type SettingFields = Required<Pick<ProjectOverview, "synopsis" | "genre" | "theme" | "world_setting" | "time_setting">>;
 type FieldKey = keyof SettingFields;
 
-const FIELD_KEYS: FieldKey[] = ["synopsis", "genre", "theme", "world_setting"];
+const FIELD_KEYS: FieldKey[] = ["synopsis", "genre", "theme", "world_setting", "time_setting"];
 
 function fieldsOf(overview: ProjectOverview | undefined): SettingFields {
   return {
@@ -40,6 +40,7 @@ function fieldsOf(overview: ProjectOverview | undefined): SettingFields {
     genre: overview?.genre ?? "",
     theme: overview?.theme ?? "",
     world_setting: overview?.world_setting ?? "",
+    time_setting: overview?.time_setting ?? "",
   };
 }
 
@@ -47,13 +48,14 @@ function textOf(value: unknown, fallback: string): string {
   return typeof value === "string" ? value : fallback;
 }
 
-/** 故事设定在协作房间里的内容：就是 `project.json` 里 `overview` 的四个字段。 */
+/** 故事设定在协作房间里的内容：就是 `project.json` 里 `overview` 的五个字段。 */
 function settingFromUnit(unit: UnitJson, fallback: SettingFields): SettingFields {
   return {
     synopsis: textOf(unit.synopsis, fallback.synopsis),
     genre: textOf(unit.genre, fallback.genre),
     theme: textOf(unit.theme, fallback.theme),
     world_setting: textOf(unit.world_setting, fallback.world_setting),
+    time_setting: textOf(unit.time_setting, fallback.time_setting),
   };
 }
 
@@ -82,8 +84,8 @@ interface StorySettingProps {
 }
 
 /**
- * 故事设定：梗概、类型、主题、世界观是一个编辑单元，字段为正文样式，修改后在下方出现内联提示条。
- * 「从原文重新生成」整份替换四个字段，用 AlertDialog 确认；有未保存修改时一并放弃。
+ * 故事设定：梗概、类型、主题、世界观、故事时间是一个编辑单元，字段为正文样式，修改后在下方出现内联提示条。
+ * 「从原文重新生成」整份替换这些字段，用 AlertDialog 确认；有未保存修改时一并放弃。
  */
 export function StorySetting({
   projectName,
@@ -112,6 +114,7 @@ export function StorySetting({
         genre: value.genre.trim(),
         theme: value.theme.trim(),
         world_setting: value.world_setting.trim(),
+        time_setting: value.time_setting.trim(),
       };
       await API.updateOverview(projectName, trimmed);
       await refreshAfterWrite(projectName, t);
@@ -237,6 +240,18 @@ export function StorySetting({
               onChange={setField("world_setting")}
               placeholder={t("overview_placeholder_world_setting")}
               className="max-h-none"
+            />
+          </CollabField>
+        </FieldBlock>
+        <FieldBlock id={`${fieldId}-time`} label={t("overview_field_time_setting")}>
+          <CollabField live={live} path="time_setting">
+            <Input
+              {...liveFieldProps(live, "time_setting")}
+              id={`${fieldId}-time`}
+              variant="plain"
+              value={unit.value.time_setting}
+              onChange={setField("time_setting")}
+              placeholder={t("overview_placeholder_time_setting")}
             />
           </CollabField>
         </FieldBlock>

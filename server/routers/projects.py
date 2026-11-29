@@ -1661,6 +1661,7 @@ class UpdateOverviewRequest(BaseModel):
     genre: str | None = None
     theme: str | None = None
     world_setting: str | None = None
+    time_setting: str | None = None
 
 
 class UpdateEpisodeRequest(BaseModel):
@@ -2062,6 +2063,8 @@ async def update_overview(name: str, req: UpdateOverviewRequest, _t: Translator)
                     project["overview"]["theme"] = req.theme
                 if req.world_setting is not None:
                     project["overview"]["world_setting"] = req.world_setting
+                if req.time_setting is not None:
+                    project["overview"]["time_setting"] = req.time_setting
                 mark_overview_caught_up(project)
                 captured["overview"] = project["overview"]
 
