@@ -170,26 +170,29 @@ export function useSpeechInput(onTranscript: (text: string) => void): SpeechInpu
   }, [t, transcribe]);
 
   const pollDownload = useCallback(() => {
-    pollTimerRef.current = setTimeout(() => {
-      API.getSpeechInputStatus()
-        .then((status) => {
-          if (!mountedRef.current) return;
-          if (status.state === "downloading") {
-            setDownloadPercent(percentOf(status));
-            pollDownload();
-            return;
-          }
-          setPhase("idle");
-          if (status.state === "ready") setNotice(t("speech_model_ready"));
-          else if (status.state === "missing") setError(t("speech_model_download_interrupted"));
-          else setError(t("speech_model_download_failed", { message: status.error ?? "" }));
-        })
-        .catch((err: unknown) => {
-          if (!mountedRef.current) return;
-          setPhase("idle");
-          setError(t("speech_model_download_failed", { message: errMsg(err) }));
-        });
-    }, DOWNLOAD_POLL_MS);
+    const poll = () => {
+      pollTimerRef.current = setTimeout(() => {
+        API.getSpeechInputStatus()
+          .then((status) => {
+            if (!mountedRef.current) return;
+            if (status.state === "downloading") {
+              setDownloadPercent(percentOf(status));
+              poll();
+              return;
+            }
+            setPhase("idle");
+            if (status.state === "ready") setNotice(t("speech_model_ready"));
+            else if (status.state === "missing") setError(t("speech_model_download_interrupted"));
+            else setError(t("speech_model_download_failed", { message: status.error ?? "" }));
+          })
+          .catch((err: unknown) => {
+            if (!mountedRef.current) return;
+            setPhase("idle");
+            setError(t("speech_model_download_failed", { message: errMsg(err) }));
+          });
+      }, DOWNLOAD_POLL_MS);
+    };
+    poll();
   }, [t]);
 
   const start = useCallback(async () => {
