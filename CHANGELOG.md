@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.2.0...v0.3.0) (2026-11-29)
+
+
+### ✨ 新功能
+
+* **overview:** let an empty project start from a story idea on the welcome page ([b448021](https://github.com/HazelnutParadise/ArcReelStudio/commit/b4480217d92e70b2e3c551bb7ebd38c732b86b47))
+* **overview:** let an empty project start from a story idea on the welcome page ([3766628](https://github.com/HazelnutParadise/ArcReelStudio/commit/37666280fdf01dc6f82b80e7d195d1a5ec3a88df))
+* **project:** keep the handed-over idea as a project source and show the synopsis on cards ([1da8a62](https://github.com/HazelnutParadise/ArcReelStudio/commit/1da8a62e6a0fc442b400629831c2b17b25be0c73))
+* **project:** keep the handed-over idea as a project source and show the synopsis on cards ([15470bb](https://github.com/HazelnutParadise/ArcReelStudio/commit/15470bb7962927cc7d35348789afd26b45075f2d))
+
+
+### 🐛 錯誤修正
+
+* **overview:** clear the welcome idea saving flag in finally ([cb04523](https://github.com/HazelnutParadise/ArcReelStudio/commit/cb04523064ae61a8f81338a5af0816958e5a60ce))
+* **project:** clear the lagging-story-setting hint after any story edit and report the real idea length ([4265eed](https://github.com/HazelnutParadise/ArcReelStudio/commit/4265eed373e38188e487afe9e34cb1131bdf4e05))
+* **project:** flag a story setting that lags behind the idea and append handed-over ideas ([e22276a](https://github.com/HazelnutParadise/ArcReelStudio/commit/e22276af13101fb535afb3c7ff9ecf38d282df67))
+
 ## [0.2.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.1.0...v0.2.0) (2026-11-28)
 
 ### 🌟 版本亮點
