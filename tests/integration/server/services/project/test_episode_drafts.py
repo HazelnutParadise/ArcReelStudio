@@ -78,12 +78,12 @@ def _formal_segments(project_path: Path) -> list[dict]:
 
 async def test_draft_view_locates_violations_on_their_items(narration) -> None:
     pm, project_path = narration
-    _write_narration_draft(project_path, [_segment(), _segment(segment_id="E1S02", characters_in_segment=["王五"])])
+    _write_narration_draft(project_path, [_segment(), _segment(segment_id="E1S02", characters_in_segment=["张三叔"])])
 
     view = await EpisodeDraftService(pm).get_draft("demo", 1, "narration_script_plan")
 
     assert view["editable_by"] == "user"
-    assert view["content"]["segments"][1]["characters_in_segment"] == ["王五"]
+    assert view["content"]["segments"][1]["characters_in_segment"] == ["张三叔"]
     located = {(v["code"], v.get("item_index"), v.get("item_id")) for v in view["violations"]}
     assert ("unregistered_asset", 1, "E1S02") in located
     # 两段各带全文，覆盖违约落在整集层面，没有条目定位。
@@ -157,11 +157,11 @@ async def test_adopted_reference_plan_keeps_its_soft_violations(narration, set_v
 
 async def test_save_that_still_violates_keeps_the_draft_with_refreshed_violations(narration) -> None:
     pm, project_path = narration
-    _write_narration_draft(project_path, [_segment(characters_in_segment=["王五"])])
+    _write_narration_draft(project_path, [_segment(characters_in_segment=["张三叔"])])
     service = EpisodeDraftService(pm)
     view = await service.get_draft("demo", 1, "narration_script_plan")
 
-    edited = {"segments": [_segment(characters_in_segment=["王五"], duration_seconds=5)]}
+    edited = {"segments": [_segment(characters_in_segment=["张三叔"], duration_seconds=5)]}
     result = await service.save_draft("demo", 1, "narration_script_plan", edited, view["revision"])
 
     assert result["adopted"] is False
@@ -177,13 +177,13 @@ async def test_save_that_still_violates_keeps_the_draft_with_refreshed_violation
 async def test_saving_a_draft_moves_project_activity_forward(narration) -> None:
     # 草稿是 JSON，修改时间不计入活动，由写入出口记账。
     pm, project_path = narration
-    _write_narration_draft(project_path, [_segment(characters_in_segment=["王五"])])
+    _write_narration_draft(project_path, [_segment(characters_in_segment=["张三叔"])])
     stale = datetime(2026, 3, 1, 8, 0, tzinfo=UTC)
     (project_path / ACTIVITY_FILENAME).write_text(stale.isoformat(), encoding="utf-8")
     service = EpisodeDraftService(pm)
     view = await service.get_draft("demo", 1, "narration_script_plan")
 
-    edited = {"segments": [_segment(characters_in_segment=["王五"], duration_seconds=5)]}
+    edited = {"segments": [_segment(characters_in_segment=["张三叔"], duration_seconds=5)]}
     result = await service.save_draft("demo", 1, "narration_script_plan", edited, view["revision"])
 
     assert result["adopted"] is False
@@ -194,7 +194,7 @@ async def test_saving_a_draft_moves_project_activity_forward(narration) -> None:
 
 async def test_save_that_clears_every_violation_adopts_the_draft(narration) -> None:
     pm, project_path = narration
-    _write_narration_draft(project_path, [_segment(characters_in_segment=["王五"])])
+    _write_narration_draft(project_path, [_segment(characters_in_segment=["张三叔"])])
     service = EpisodeDraftService(pm)
     view = await service.get_draft("demo", 1, "narration_script_plan")
 
@@ -208,7 +208,7 @@ async def test_save_that_clears_every_violation_adopts_the_draft(narration) -> N
 
 async def test_save_with_a_stale_revision_is_rejected(narration) -> None:
     pm, project_path = narration
-    _write_narration_draft(project_path, [_segment(characters_in_segment=["王五"])])
+    _write_narration_draft(project_path, [_segment(characters_in_segment=["张三叔"])])
 
     with pytest.raises(DraftWorkflowError) as exc_info:
         await EpisodeDraftService(pm).save_draft(
@@ -240,7 +240,7 @@ async def test_discard_returns_to_the_formal_script_plan(narration) -> None:
     formal = project_path / "drafts" / "episode_1" / "script_plan_segments.json"
     formal.parent.mkdir(parents=True, exist_ok=True)
     formal.write_text(json.dumps({"segments": [_segment()]}, ensure_ascii=False), encoding="utf-8")
-    _write_narration_draft(project_path, [_segment(characters_in_segment=["王五"])])
+    _write_narration_draft(project_path, [_segment(characters_in_segment=["张三叔"])])
     service = EpisodeDraftService(pm)
     view = await service.get_draft("demo", 1, "narration_script_plan")
     assert view["formal_exists"] is True
@@ -261,7 +261,7 @@ def _repair(pm: ProjectManager) -> DraftRepair:
 async def test_ai_repair_rewrites_only_the_violating_item_and_adopts_when_clean(narration, monkeypatch) -> None:
     pm, project_path = narration
     kept = _segment(novel_text="张三在村口", segment_break=True)
-    broken = _segment(segment_id="E1S02", novel_text="等人。", characters_in_segment=["王五"])
+    broken = _segment(segment_id="E1S02", novel_text="等人。", characters_in_segment=["张三叔"])
     _write_narration_draft(project_path, [kept, broken])
     view = await EpisodeDraftService(pm).get_draft("demo", 1, "narration_script_plan")
     assert [(v["code"], v.get("item_index")) for v in view["violations"]] == [("unregistered_asset", 1)]
@@ -298,10 +298,10 @@ async def test_ai_repair_rewrites_the_whole_draft_for_episode_level_violations(n
 
 async def test_ai_repair_that_still_violates_updates_the_draft(narration, monkeypatch) -> None:
     pm, project_path = narration
-    _write_narration_draft(project_path, [_segment(characters_in_segment=["王五"])])
+    _write_narration_draft(project_path, [_segment(characters_in_segment=["张三叔"])])
     service = EpisodeDraftService(pm)
     view = await service.get_draft("demo", 1, "narration_script_plan")
-    still_broken = _segment(characters_in_segment=["王五"], duration_seconds=5)
+    still_broken = _segment(characters_in_segment=["张三叔"], duration_seconds=5)
     model = FakeTextGenerator(json.dumps({"segments": [still_broken]}, ensure_ascii=False))
     use_text_generator(monkeypatch, model.create)
 
@@ -323,7 +323,7 @@ async def test_ai_repair_that_still_violates_updates_the_draft(narration, monkey
 )
 async def test_failed_ai_repair_leaves_the_draft_untouched(narration, monkeypatch, reply) -> None:
     pm, project_path = narration
-    _write_narration_draft(project_path, [_segment(characters_in_segment=["王五"])])
+    _write_narration_draft(project_path, [_segment(characters_in_segment=["张三叔"])])
     service = EpisodeDraftService(pm)
     view = await service.get_draft("demo", 1, "narration_script_plan")
     use_text_generator(monkeypatch, FakeTextGenerator(reply).create)

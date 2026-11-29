@@ -6,7 +6,7 @@ import os
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import pytest
 from pydantic import ValidationError
@@ -17,7 +17,12 @@ from lib.infra.async_thread import run_sync_transaction
 from lib.project.project_manager import ProjectManager
 from lib.project.project_migration_failure import ProjectMigrationError
 from lib.project.project_schema import CURRENT_PROJECT_SCHEMA_VERSION
-from lib.workflow.workflow_plan import WorkflowPlanRequest, build_workflow_plan
+from lib.workflow.workflow_plan import (
+    AgentWorkflowPlanRequest,
+    CompactWorkflowPlan,
+    WorkflowPlanRequest,
+    build_workflow_plan,
+)
 from lib.workflow.workflow_state import WorkflowStatus
 from server import draft_workflow, tool_runtime
 from server import text_generation as shared_text_generation
@@ -150,6 +155,47 @@ async def test_workflow_plan_returns_typed_domain_outcome() -> None:
     assert outcome.value is not None
     assert outcome.value.status.target is not None
     assert outcome.value.status.target.episode == 1
+
+
+async def _agent_plan(detail: str | None) -> Any:
+    request = (
+        AgentWorkflowPlanRequest(episode_id=1)
+        if detail is None
+        else AgentWorkflowPlanRequest(episode_id=1, detail=detail)
+    )
+    outcome = await get_workflow_plan(
+        ToolRequest(request),
+        ProjectScope("demo", Path("/projects")),
+        CallerContext(user_id="u1", source="embedded"),
+        Services(projects=_Projects({}), workflow_planner=_Planner(_status()), capabilities=_Capabilities()),
+    )
+    assert outcome.problem is None
+    return outcome.value
+
+
+async def test_workflow_plan_is_compact_by_default() -> None:
+    """默认只给下一步、阻断与异常：下一动作所在的步骤完整保留，其余步骤只留 id 与 state。"""
+    full = build_workflow_plan(_status())
+    plan = await _agent_plan(None)
+
+    assert isinstance(plan, CompactWorkflowPlan)
+    assert plan.detail == "compact"
+    assert plan.next_action == full.next_action
+    assert plan.blockers == full.blockers
+    kept = [step.id for step in plan.steps]
+    owner = next(step for step in full.steps if step.action is not None and step.action.type == full.next_action.type)
+    assert owner.id in kept
+    assert len(kept) < len(full.steps)
+    assert sorted(kept + [step.id for step in plan.omitted_steps]) == sorted(step.id for step in full.steps)
+    states = {step.id: step.state for step in full.steps}
+    assert all(states[step.id] == step.state for step in plan.omitted_steps)
+
+
+async def test_workflow_plan_full_detail_returns_every_step() -> None:
+    plan = await _agent_plan("full")
+
+    assert not isinstance(plan, CompactWorkflowPlan)
+    assert [step.id for step in plan.steps] == [step.id for step in build_workflow_plan(_status()).steps]
 
 
 async def test_video_capabilities_returns_typed_domain_outcome(set_video_request_facts) -> None:

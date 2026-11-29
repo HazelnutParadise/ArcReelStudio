@@ -98,3 +98,53 @@ def test_writing_a_derivative_rejects_a_case_variant_registered_after_resolution
         resolution.apply_to_project(project)
 
     assert list(project["characters"]["Alice"]["derivatives"]) == ["coat"]
+
+
+def _referenced(project: dict[str, Any], scenes: list[dict[str, Any]], new_assets: list[dict[str, Any]] | None = None):
+    from lib.script.plan_new_assets import complete_referenced_new_assets
+
+    return complete_referenced_new_assets(project, scenes, route="drama", raw_items=new_assets or [])
+
+
+def test_referenced_names_missing_from_new_assets_are_added_for_registration() -> None:
+    project = {"characters": {"阿离": {"description": "少女"}}}
+    scenes = [{"characters_in_scene": ["阿离", "老者"], "scenes": ["破庙"], "props": ["铜铃", "铜铃"]}]
+
+    items, added = _referenced(project, scenes)
+
+    assert [(item["type"], item["name"], item["decision"]) for item in added] == [
+        ("character", "老者", "register"),
+        ("scene", "破庙", "register"),
+        ("prop", "铜铃", "register"),
+    ]
+    assert items == added
+    resolve_new_assets(project, items)  # 补出的清单能按处理决定落地
+
+
+def test_names_already_listed_or_registered_are_not_added() -> None:
+    project = {"characters": {"阿离": {"description": "少女"}}}
+    listed = [_new("老者", description="白发")]
+
+    items, added = _referenced(project, [{"characters_in_scene": ["阿离", "老者"], "scenes": [], "props": []}], listed)
+
+    assert added == []
+    assert items == listed
+
+
+@pytest.mark.parametrize(
+    ("project", "reference_field", "name"),
+    [
+        ({"characters": {"阿离": {"description": "少女"}}}, "characters_in_scene", "阿离姐"),  # 包含已登记名
+        ({"characters": {"李长庚": {"description": "仙官"}}}, "characters_in_scene", "长庚"),  # 被已登记名包含
+        ({"props": {"老者": {"description": "道具"}}}, "characters_in_scene", "老者"),  # 别的类型已占用
+        ({"characters": {"阿离": {"description": "少女"}}}, "characters_in_scene", "阿离/少年"),  # 衍生写法
+    ],
+)
+def test_names_resembling_existing_assets_are_left_for_the_agent(
+    project: dict[str, Any], reference_field: str, name: str
+) -> None:
+    scene = {"characters_in_scene": [], "scenes": [], "props": [], reference_field: [name]}
+
+    _items, added = _referenced(project, [scene])
+
+    assert added == []

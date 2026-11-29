@@ -170,6 +170,7 @@ from lib.script.script_editor import (
     resolve_items,
     split_segment,
 )
+from lib.script.script_models import get_generated_assets
 from lib.script.script_review import (
     ScriptPlanRebuildCompletionError,
     complete_stale_script_plan_rebuild,
@@ -198,8 +199,10 @@ from lib.workflow.workflow_plan import (
     EPISODE_PLANNING_SLOT,
     EPISODE_PLANNING_SLOTS,
     TEXT_DRAFT_REPAIR_TASK_TYPE,
+    AgentWorkflowPlanRequest,
     WorkflowPlan,
     WorkflowPlanRequest,
+    compact_workflow_plan,
     draft_repair_resource_id,
 )
 from lib.workflow.workflow_state import WorkflowRequestError, planning_docs
@@ -639,7 +642,8 @@ class ScriptSpeechAdmission(BaseModel):
 class ScriptPatchResult(ScriptBatchEditResult):
     """``patch_episode_script`` 的结果：剧本批量编辑结果，加上给 Agent 的后续动作提示。
 
-    - ``regeneration_required_ids``：提交成功且改了 image_prompt / video_prompt 的条目，须紧接着重新生成对应图 / 视频；
+    - ``regeneration_required_ids``：提交成功、改了 image_prompt / video_prompt，且改之前已有生成出的分镜图或视频的条目，
+      须紧接着重新生成对应图 / 视频；还没生成过的条目不列入；
     - ``speech_admission``：首个问题属于发声组合时，被点名单元的全部发声问题。
     未绑定 mention 的提示沿用 ``warnings``。
     """
@@ -648,12 +652,34 @@ class ScriptPatchResult(ScriptBatchEditResult):
     speech_admission: ScriptSpeechAdmission | None = None
 
 
-def _regeneration_required_ids(operations: list[PatchEpisodeScriptOperation]) -> tuple[str, ...]:
+#: 改 prompt 后须重新生成的产物：分镜图（首尾帧）与视频。还没生成过的条目改 prompt 不必重新生成。
+_REGENERATED_MEDIA_FIELDS = ("storyboard_image", "storyboard_last_image", "video_clip")
+
+
+def _entry_ids_with_generated_media(script: Mapping[str, Any]) -> frozenset[str]:
+    """剧本里已有生成出的分镜图或视频的条目 id。"""
+    try:
+        items, id_field, _kind = resolve_items(dict(script))
+    except ScriptEditError:
+        return frozenset()
+    return frozenset(
+        str(item[id_field])
+        for item in items
+        if isinstance(item, dict)
+        and isinstance(item.get(id_field), str)
+        and any(get_generated_assets(item).get(field) for field in _REGENERATED_MEDIA_FIELDS)
+    )
+
+
+def _regeneration_required_ids(
+    operations: list[PatchEpisodeScriptOperation], with_media: frozenset[str]
+) -> tuple[str, ...]:
     return tuple(
         dict.fromkeys(
             operation.id
             for operation in operations
             if isinstance(operation, PatchUpdateOperation)
+            and operation.id in with_media
             and any(field.split(".", 1)[0] in _REGENERATION_FIELDS for field in operation.fields)
         )
     )
@@ -679,10 +705,12 @@ def _speech_admission(result: ScriptBatchEditResult) -> ScriptSpeechAdmission | 
     )
 
 
-def _script_patch_result(request: PatchEpisodeScriptRequest, result: ScriptBatchEditResult) -> ScriptPatchResult:
+def _script_patch_result(
+    request: PatchEpisodeScriptRequest, result: ScriptBatchEditResult, with_media: frozenset[str]
+) -> ScriptPatchResult:
     return ScriptPatchResult(
         **dict(result),
-        regeneration_required_ids=_regeneration_required_ids(request.operations) if result.success else (),
+        regeneration_required_ids=_regeneration_required_ids(request.operations, with_media) if result.success else (),
         speech_admission=_speech_admission(result),
     )
 
@@ -2257,10 +2285,16 @@ async def get_workflow_plan(
     _caller: CallerContext,
     services: Services,
 ) -> ToolOutcome[WorkflowPlan]:
+    """读制作计划；Agent 请求缺省给精简计划（``AgentWorkflowPlanRequest.detail``），``full`` 给完整计划。"""
+    value = request.value
+    compact = isinstance(value, AgentWorkflowPlanRequest) and value.detail == "compact"
+    planning = WorkflowPlanRequest(
+        episode_id=value.episode_id, confirmed_request_durations=value.confirmed_request_durations
+    )
     try:
         plan = await services.workflow_planner.get_plan(
             scope.project_name,
-            request.value,
+            planning,
             user_id=_caller.user_id,
             queue=services.queue,
             config_resolver=services.capabilities,
@@ -2269,7 +2303,7 @@ async def get_workflow_plan(
         return ToolOutcome(problem=ToolProblem("invalid_request", str(exc)))
     except Exception as exc:
         return ToolOutcome(problem=ToolProblem("internal_error", f"get_workflow_plan 失败: {exc}"))
-    return ToolOutcome(value=plan)
+    return ToolOutcome(value=compact_workflow_plan(plan) if compact else plan)
 
 
 async def get_video_capabilities(
@@ -2563,16 +2597,35 @@ def _patch_episode_script_sync(
     return ToolOutcome(value=_remap_operation_indexes(result, source_indexes))
 
 
+def _patch_episode_script_with_media_sync(
+    request: ToolRequest[PatchEpisodeScriptRequest],
+    scope: ProjectScope,
+    services: Services,
+) -> ToolOutcome[tuple[frozenset[str], ScriptBatchEditResult]]:
+    """批量编辑剧本，并带回改之前已有生成产物的条目：只有它们改了 prompt 才须重新生成。"""
+    try:
+        with_media = _entry_ids_with_generated_media(
+            services.projects.load_script(scope.project_name, request.value.script)
+        )
+    except Exception:
+        with_media = frozenset()  # 读不出剧本时由下面的编辑本身报错
+    outcome = _patch_episode_script_sync(request, scope, services)
+    if outcome.value is None:
+        return ToolOutcome(problem=outcome.problem)
+    return ToolOutcome(value=(with_media, outcome.value))
+
+
 async def patch_episode_script(
     request: ToolRequest[PatchEpisodeScriptRequest],
     scope: ProjectScope,
     _caller: CallerContext,
     services: Services,
 ) -> ToolOutcome[ScriptPatchResult]:
-    outcome = await _run_sync_transaction(_patch_episode_script_sync, request, scope, services)
+    outcome = await _run_sync_transaction(_patch_episode_script_with_media_sync, request, scope, services)
     if outcome.value is None:
         return ToolOutcome(problem=outcome.problem)
-    return ToolOutcome(value=_script_patch_result(request.value, outcome.value))
+    with_media, result = outcome.value
+    return ToolOutcome(value=_script_patch_result(request.value, result, with_media))
 
 
 ASSET_TABLES = tuple(spec.bucket_key for spec in ASSET_SPECS.values())

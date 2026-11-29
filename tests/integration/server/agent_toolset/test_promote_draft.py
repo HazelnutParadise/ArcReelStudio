@@ -1326,7 +1326,7 @@ async def test_split_narration_segments_quarantines_violation_instead_of_discard
     """
 
     nr_source(fake_ctx)
-    segments = [nr_segment("E1S01", 5, _RV_NOVEL, characters_in_segment=["王五"])]
+    segments = [nr_segment("E1S01", 5, _RV_NOVEL, characters_in_segment=["张三叔"])]
     use_fake_caps(fake_ctx)
     use_text_generator(monkeypatch, nr_generator_returning(segments))
 
@@ -1553,3 +1553,47 @@ async def test_generate_episode_script_not_blocked_by_narration_script_plan_draf
     assert "DRY RUN" in prompt
     assert "E1S01" in prompt
     assert nr_quarantine_path(fake_ctx).exists()
+
+
+async def test_promote_drama_script_plan_lists_referenced_but_unlisted_assets(fake_ctx: ToolHarness) -> None:
+    """规划引用了、却漏列进 new_assets 的新名字，与已有资产毫不相像时由服务端补进清单（登记为新资产），
+    晋升照常完成，回执点名补了哪些，不再把 Agent 挡在晋升前手动补清单。"""
+    drama_project(fake_ctx)
+    write_drama_script_plan(fake_ctx, [drama_scene()])
+
+    await open_drama_for_edit(fake_ctx, source="source/episode_1.txt")
+    envelope = read_drama_quarantine(fake_ctx)
+    envelope["content"]["scenes"][0]["characters_in_scene"] = ["阿离", "白发老者"]
+    envelope["content"]["scenes"][0]["props"] = ["青铜灯"]
+    drama_quarantine_path(fake_ctx).write_text(json.dumps(envelope, ensure_ascii=False), encoding="utf-8")
+
+    out = await promote_drama(fake_ctx)
+
+    assert out.problem is None, out
+    saved = json.loads(drama_script_plan_path(fake_ctx).read_text(encoding="utf-8"))
+    assert [(item["type"], item["name"], item["decision"]) for item in saved["new_assets"]] == [
+        ("character", "白发老者", "register"),
+        ("prop", "青铜灯", "register"),
+    ]
+    message = draft_of(out)["message"]
+    assert "白发老者" in message
+    assert "青铜灯" in message
+
+
+async def test_promote_drama_script_plan_keeps_blocking_names_resembling_registered_assets(
+    fake_ctx: ToolHarness,
+) -> None:
+    """名字与已登记资产相互包含（可能是同一个人的别称或笔误）时不替 Agent 拍板：晋升照旧挡下并点名。"""
+    drama_project(fake_ctx)
+    write_drama_script_plan(fake_ctx, [drama_scene()])
+
+    await open_drama_for_edit(fake_ctx, source="source/episode_1.txt")
+    envelope = read_drama_quarantine(fake_ctx)
+    envelope["content"]["scenes"][0]["characters_in_scene"] = ["阿离", "阿离姐"]
+    drama_quarantine_path(fake_ctx).write_text(json.dumps(envelope, ensure_ascii=False), encoding="utf-8")
+
+    out = await promote_drama(fake_ctx)
+
+    assert out.problem is not None
+    assert "阿离姐" in out.problem.detail
+    assert "new_assets" not in json.loads(drama_script_plan_path(fake_ctx).read_text(encoding="utf-8"))

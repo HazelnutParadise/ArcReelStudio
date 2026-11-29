@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from lib.workflow.workflow_plan import WorkflowPlanRequest
+from lib.workflow.workflow_plan import AgentWorkflowPlanRequest
 from server.agent_toolset.declaration import READ_CHECK, Exempt, ToolDeclaration
 from server.tool_runtime import (
     NoArguments,
@@ -19,10 +19,11 @@ GET_WORKFLOW_PLAN = ToolDeclaration(
         "活动任务观测、视频准入与建议的下一动作 next_action。每一步动手前先读它：用户点名的操作在 "
         "operations 里为 admitted 就执行，refused 时转述 reason；用户说继续时按 next_action 行动，"
         "next_alternatives 非空时由用户在并列选项中选。confirmed_request_durations "
-        "只作用于本次计划，不写入项目。只读，无副作用。"
+        "只作用于本次计划，不写入项目。缺省 detail=compact：只下发下一动作所在、进行中、被阻断、带问题或活动任务的步骤，"
+        "其余步骤只在 omitted_steps 里留 id 与 state；要逐步核对产物桶或排查时传 detail=full 取全部步骤。只读，无副作用。"
         "项目数据升级失败时计划只含这一条 project_migration_failed 问题，下一动作指向修复。"
     ),
-    request_model=WorkflowPlanRequest,
+    request_model=AgentWorkflowPlanRequest,
     migration=READ_CHECK,
     domain_key="workflow_plan",
     handler=get_workflow_plan,
