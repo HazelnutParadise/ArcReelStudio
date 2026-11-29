@@ -41,6 +41,17 @@ describe("ProjectCard description", () => {
     expect(screen.getByText("阿公留下一张发票")).toBeInTheDocument();
   });
 
+  it("renders the card text's Markdown instead of showing its syntax", async () => {
+    render(
+      <ProjectCard
+        project={{ ...project(null), description: "", synopsis: "# 千万发票\n\n阿公留下一张**千万**发票" }}
+        readOnly
+      />,
+    );
+    expect(await screen.findByText("千万", { selector: "[data-streamdown=strong]" })).toBeInTheDocument();
+    expect(screen.queryByText(/\*\*|^#/)).not.toBeInTheDocument();
+  });
+
   it("prefers a description someone wrote for the card", () => {
     render(<ProjectCard project={{ ...project(null), description: "手写介绍", synopsis: "梗概" }} readOnly />);
     expect(screen.getByText("手写介绍")).toBeInTheDocument();

@@ -380,6 +380,9 @@ export default {
   'overview_ideation_placeholder':
     'Опишите историю, которую хотите снять: кто главный герой, что с ним происходит, чем всё заканчивается…',
   'overview_ideation_empty': 'Замысла пока нет',
+  'overview_ideation_edit': 'Изменить',
+  'overview_ideation_edit_label': 'Изменить замысел',
+  'overview_ideation_done': 'Готово',
   'overview_ideation_changed':
     'Замысел изменился после того, как был составлен этот сеттинг истории. Сгенерируйте его заново, чтобы он соответствовал.',
   'overview_generate_from_ideation': 'Сгенерировать из замысла',

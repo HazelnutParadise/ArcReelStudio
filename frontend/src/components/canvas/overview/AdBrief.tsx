@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { API } from "@/api";
 import { CollabField } from "@/collab/CollabField";
+import { StreamMarkdown } from "@/components/copilot/StreamMarkdown";
 import { liveFieldProps } from "@/collab/live-field-props";
 import type { UnitJson } from "@/collab/ydoc-json";
 import { DurationTierPicker } from "@/components/shared/DurationTierPicker";
@@ -88,9 +89,13 @@ export function AdBrief({
       </h2>
       {readOnly ? (
         <div className="flex max-w-[40em] flex-col gap-2">
-          <p className="text-sm leading-relaxed whitespace-pre-wrap text-subtle-foreground">
-            {unit.savedValue.brief || t("ad_brief_empty")}
-          </p>
+          {unit.savedValue.brief ? (
+            <div className="min-w-0 text-sm text-subtle-foreground markdown-emphasis">
+              <StreamMarkdown content={unit.savedValue.brief} />
+            </div>
+          ) : (
+            <p className="text-sm text-subtle-foreground">{t("ad_brief_empty")}</p>
+          )}
           {unit.savedValue.targetDuration !== null ? (
             <p className="num text-sm text-muted-foreground">
               {t("ad_brief_target_duration", { value: unit.savedValue.targetDuration })}

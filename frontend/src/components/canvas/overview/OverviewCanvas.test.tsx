@@ -260,6 +260,7 @@ describe("OverviewCanvas", () => {
     const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
     renderOverview({ projectData: makeProjectData({ ideation: "阿公留下一张发票" }) });
 
+    await user.click(screen.getByRole("button", { name: "编辑创作构想" }));
     const idea = screen.getByRole("textbox", { name: "创作构想" });
     expect(idea).toHaveValue("阿公留下一张发票");
     await user.type(idea, "，家人为它吵翻 ");
@@ -268,11 +269,22 @@ describe("OverviewCanvas", () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith("demo", { ideation: "阿公留下一张发票，家人为它吵翻" }));
   });
 
-  it("opens a project that only has a story idea on the overview and offers to generate from it", () => {
+  it("renders the story idea's Markdown and edits its raw syntax", async () => {
+    const user = userEvent.setup();
+    renderOverview({ projectData: makeProjectData({ ideation: "## 故事核心\n\n阿公留下一张**千万**发票" }) });
+
+    expect(await screen.findByRole("heading", { name: "故事核心" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "创作构想" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "编辑创作构想" }));
+    expect(screen.getByRole("textbox", { name: "创作构想" })).toHaveValue("## 故事核心\n\n阿公留下一张**千万**发票");
+  });
+
+  it("opens a project that only has a story idea on the overview and offers to generate from it", async () => {
     renderOverview({ projectData: makeProjectData({ ...EMPTY_PROJECT, ideation: "阿公留下一张发票" }) });
 
     expect(screen.queryByRole("heading", { name: /开始制作/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "创作构想" })).toHaveValue("阿公留下一张发票");
+    expect(await screen.findByText("阿公留下一张发票")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "从构想生成" })).toBeInTheDocument();
   });
 

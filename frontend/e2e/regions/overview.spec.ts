@@ -119,7 +119,28 @@ const SOURCE_ONLY_PROJECT: ApiOverrides = {
   ...withProject({ overview: null, whole_source_files: [{ source_file: "source/novel.txt" }] }),
 };
 
+// Agent 用 Markdown 写的创作构想：标题、粗体、列表都要排版显示，编辑时才露出原文语法。
+const MARKDOWN_IDEATION_PROJECT: ApiOverrides = {
+  ...EVENT_STREAM,
+  ...withProject({
+    ideation: [
+      "# 《千万发票》",
+      "",
+      "## 故事核心",
+      "",
+      "阿公过世后，家人在佛龛后面找到一张**中了千万**的统一发票，期限只剩七天。",
+      "",
+      "## 主要人物",
+      "",
+      "- **阿明**：长孙，欠了一屁股债，最想领奖",
+      "- **秀琴**：小女儿，一直照顾阿公，却被当成外人",
+      "- **阿公**（回忆）：发票背面写着一行没人看懂的字",
+    ].join("\n"),
+  }),
+};
+
 const storySetting = (page: Page) => page.getByRole("region", { name: "故事设定" });
+const ideationSection = (page: Page) => page.getByRole("region", { name: "创作构想" });
 
 /** 紧凑档的 Agent 面板默认展开并盖住画布右侧，先收起，内容列与画布右侧的操作才完整可见。 */
 async function collapseAgentPanel(page: Page) {
@@ -209,6 +230,33 @@ defineRegionScenarios("项目概览", [
       name: "overview-cost-unpriced",
       target: (page) => page.getByText("设置价格：").locator("xpath=../../.."),
     },
+  },
+  {
+    name: "创作构想按 Markdown 排版显示，点「编辑」才露出原文语法",
+    path: OVERVIEW_PATH,
+    api: MARKDOWN_IDEATION_PROJECT,
+    ready: overviewReady,
+    act: async (page) => {
+      await collapseAgentPanel(page);
+      const section = ideationSection(page);
+      await expect(section.getByRole("heading", { name: "故事核心" })).toBeVisible();
+      await expect(section.getByRole("listitem")).toHaveCount(3);
+      await expect(section.getByRole("textbox")).toHaveCount(0);
+    },
+    screenshot: { name: "overview-ideation-rendered", target: ideationSection },
+  },
+  {
+    name: "编辑创作构想时是 Markdown 原文",
+    path: OVERVIEW_PATH,
+    api: MARKDOWN_IDEATION_PROJECT,
+    ready: overviewReady,
+    act: async (page) => {
+      await collapseAgentPanel(page);
+      const section = ideationSection(page);
+      await section.getByRole("button", { name: "编辑创作构想" }).click();
+      await expect(section.getByRole("textbox", { name: "创作构想" })).toHaveValue(/^# 《千万发票》/);
+    },
+    screenshot: { name: "overview-ideation-editing", target: ideationSection },
   },
   {
     name: "故事设定有修改时下方出现未保存提示条",

@@ -1,12 +1,15 @@
-import { useCallback, useId, useMemo } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
+import { Check, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { API } from "@/api";
 import { CollabField } from "@/collab/CollabField";
 import { liveFieldProps } from "@/collab/live-field-props";
 import type { UnitJson } from "@/collab/ydoc-json";
+import { StreamMarkdown } from "@/components/copilot/StreamMarkdown";
 import { UnsavedChangesBar } from "@/components/shared/edit-unit/UnsavedChangesBar";
 import { useEditUnit } from "@/components/shared/edit-unit/useEditUnit";
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { refreshAfterWrite } from "@/components/canvas/shared/refreshAfterWrite";
 
@@ -55,23 +58,49 @@ export function ProjectIdeation({
     [projectName, readOnly],
   );
   const unit = useEditUnit({ source, save, collab });
+  // 平时显示排好版的构想；点「编辑」才换成文本框改 Markdown 原文。
+  // 构想还是空的、或有未保存的修改时，一直停在文本框。
+  const [editingRequested, setEditingRequested] = useState(false);
+  const editing = !readOnly && (editingRequested || unit.dirty || unit.value.trim() === "");
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
-        <h2 id={headingId} className="flex min-h-7 items-center text-sm font-medium text-subtle-foreground">
-          {t("overview_ideation_title")}
-        </h2>
+        <div className="flex min-h-7 items-center gap-2">
+          <h2 id={headingId} className="flex-1 text-sm font-medium text-subtle-foreground">
+            {t("overview_ideation_title")}
+          </h2>
+          {readOnly || unit.dirty || unit.value.trim() === "" ? null : editing ? (
+            <Button variant="ghost" size="sm" onClick={() => setEditingRequested(false)}>
+              <Check aria-hidden data-icon="inline-start" />
+              {t("overview_ideation_done")}
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t("overview_ideation_edit_label")}
+              onClick={() => setEditingRequested(true)}
+            >
+              <Pencil aria-hidden data-icon="inline-start" />
+              {t("overview_ideation_edit")}
+            </Button>
+          )}
+        </div>
         {readOnly ? null : (
           <p id={hintId} className="max-w-[40em] text-sm text-muted-foreground">
             {t("overview_ideation_hint")}
           </p>
         )}
       </div>
-      {readOnly ? (
-        <p className="max-w-[40em] text-sm leading-relaxed whitespace-pre-wrap text-subtle-foreground">
-          {unit.savedValue || t("overview_ideation_empty")}
-        </p>
+      {!editing ? (
+        <div className="max-w-[40em] min-w-0 text-sm text-subtle-foreground markdown-emphasis">
+          {unit.value.trim() ? (
+            <StreamMarkdown content={unit.value} />
+          ) : (
+            <p className="text-muted-foreground">{t("overview_ideation_empty")}</p>
+          )}
+        </div>
       ) : (
         <div className="-mx-2.5 max-w-[40em]">
           <CollabField live={unit.live} path="ideation">
