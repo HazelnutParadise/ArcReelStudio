@@ -338,7 +338,8 @@ export default {
   'overview_discard_and_regenerate': '放弃修改并重新生成',
   'overview_regenerate_confirm_title': '从原文重新生成故事设定？',
   'overview_ideation_title': '创作构想',
-  'overview_ideation_hint': '这部作品的方向：人物、冲突、结局都可以写。故事设定按构想和原文整理，你给 Agent 新素材时，它也会回头修正这里。',
+  'overview_ideation_hint':
+    '这部作品的方向：人物、冲突、结局都可以写。故事设定按构想和原文整理，你给 Agent 新素材时，它也会回头修正这里。',
   'overview_ideation_placeholder': '写下你想拍的故事：主角是谁、遇到什么事、最后怎么收尾…',
   'overview_ideation_empty': '还没有创作构想',
   'overview_ideation_changed': '创作构想改过了，这份故事设定还是按之前的构想整理的。可以从构想重新生成。',
