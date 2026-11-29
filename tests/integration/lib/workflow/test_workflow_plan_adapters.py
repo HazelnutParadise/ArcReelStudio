@@ -100,7 +100,8 @@ async def test_rest_and_mcp_serialize_the_same_workflow_plan(tmp_path: Path, mon
         "confirmed_request_durations": {"E1S01": 5},
     }
 
-    agent_plan = await _agent_plan(pm, tmp_path, payload)
+    # Agent 缺省拿精简计划；完整计划与 REST 逐字段一致
+    agent_plan = await _agent_plan(pm, tmp_path, {**payload, "detail": "full"})
 
     app = FastAPI()
     app.dependency_overrides[get_current_user] = lambda: CurrentUserInfo(id="u1", sub="tester")

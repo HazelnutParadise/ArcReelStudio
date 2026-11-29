@@ -242,6 +242,19 @@ async def test_project_card_edits_return_before_and_after(card_projects: Project
     }
 
 
+async def test_project_card_edits_accept_a_handoff_idea_without_writing_it(card_projects: ProjectManager) -> None:
+    outcome = await _invoke(
+        "update_project_card",
+        {"project_name": "s1", "title": "长安十二时辰", "handoff_ideation": "一夜之间的长安悬疑故事"},
+        _services(card_projects),
+        _caller(),
+    )
+
+    assert outcome.problem is None
+    # 交接构想只给「进入这个项目继续」预填，由用户确认后才写进项目
+    assert "ideation" not in card_projects.load_project("s1")
+
+
 @pytest.mark.parametrize(
     "arguments",
     [

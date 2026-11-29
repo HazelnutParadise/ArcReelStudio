@@ -65,9 +65,15 @@ export function handoffTarget(tool: string, payload: Payload): HandoffTarget | n
   return null;
 }
 
-/** 可带入的构想：这次工具调用之前最近一段 Agent 回复的文字；找不到这次调用时取整段对话里最近的一段。 */
+/**
+ * 可带入的构想：Agent 在这次工具调用里经 handoff_ideation 交给项目的构想；没有时退回这次调用之前
+ * 最近一段 Agent 回复的文字（可能夹带提问与寒暄，用户在对话框里删改），找不到这次调用时取整段对话里最近的一段。
+ */
 export function ideationBefore(turns: Turn[], toolUseId: string | undefined): string {
   const at = toolUseId ? turns.findIndex((turn) => turn.content.some((block) => block.id === toolUseId)) : -1;
+  const handoff =
+    at >= 0 ? text(turns[at].content.find((block) => block.id === toolUseId)?.input?.handoff_ideation).trim() : "";
+  if (handoff) return handoff;
   for (let index = (at >= 0 ? at : turns.length) - 1; index >= 0; index -= 1) {
     const turn = turns[index];
     if (turn.type !== "assistant") continue;

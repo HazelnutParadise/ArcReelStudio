@@ -59,6 +59,18 @@ class WorkflowPlanRequest(BaseModel):
         return value
 
 
+class AgentWorkflowPlanRequest(WorkflowPlanRequest):
+    """Agent 工具的计划查询：在 :class:`WorkflowPlanRequest` 之上选详略，详略只影响下发形状，不影响计划本身。"""
+
+    detail: Literal["compact", "full"] = Field(
+        default="compact",
+        description=(
+            "compact（缺省）只下发下一动作、阻断、问题与进行中的步骤，其余步骤只留 id 与 state；"
+            "full 下发全部步骤的完整内容，需要逐步核对产物桶或排查时再用"
+        ),
+    )
+
+
 class WorkflowProblem(BaseModel):
     """计划里的一条提示：稳定问题码、所属单元与可本地化参数。
 
@@ -182,6 +194,49 @@ def project_style_problems(project: dict[str, Any]) -> list[GenerationProblem]:
             action=GenerationAction.FIX_INPUT,
         )
     ]
+
+
+class WorkflowStepSummary(BaseModel):
+    """精简计划里被省略的步骤：只留稳定步骤名与进度。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    state: WorkflowStepState
+    required: bool
+
+
+class CompactWorkflowPlan(WorkflowPlan):
+    """给 Agent 的精简计划：``steps`` 只含需要看的步骤，其余步骤的进度在 ``omitted_steps``。
+
+    保留的步骤是：动作就是 ``next_action`` 或某个 ``next_alternatives`` 的步骤、进行中或被阻断的步骤，
+    以及带问题或活动任务的步骤；这些步骤原样完整下发。``status``、``blockers``、``problems`` 与下一动作不删减。
+    """
+
+    detail: Literal["compact"] = "compact"
+    omitted_steps: list[WorkflowStepSummary] = Field(default_factory=list)
+
+
+_ATTENTION_STATES = frozenset({WorkflowStepState.ACTIVE, WorkflowStepState.BLOCKED})
+
+
+def compact_workflow_plan(plan: WorkflowPlan) -> CompactWorkflowPlan:
+    """把完整计划收成精简计划；步骤顺序不变，没有信息被改写。"""
+
+    next_types = {plan.next_action.type, *(action.type for action in plan.next_alternatives)}
+    kept: list[WorkflowPlanStep] = []
+    omitted: list[WorkflowStepSummary] = []
+    for step in plan.steps:
+        if (
+            step.state in _ATTENTION_STATES
+            or step.problems
+            or step.tasks
+            or (step.action is not None and step.action.type in next_types)
+        ):
+            kept.append(step)
+        else:
+            omitted.append(WorkflowStepSummary(id=step.id, state=step.state, required=step.required))
+    return CompactWorkflowPlan(**{**dict(plan), "steps": kept}, omitted_steps=omitted)
 
 
 _ARTIFACT_BY_STEP: dict[str, str] = {
@@ -524,6 +579,8 @@ def build_workflow_plan(
 
 __all__ = [
     "PROJECT_STYLE_NOT_SET",
+    "AgentWorkflowPlanRequest",
+    "CompactWorkflowPlan",
     "WorkflowPlan",
     "WorkflowPlanRequest",
     "WorkflowPlanStep",
@@ -531,8 +588,10 @@ __all__ = [
     "WorkflowProviderCheckpoint",
     "WorkflowStepContracts",
     "WorkflowStepState",
+    "WorkflowStepSummary",
     "WorkflowTaskObservation",
     "build_workflow_plan",
+    "compact_workflow_plan",
     "project_style_problems",
     "workflow_problem",
 ]

@@ -16,6 +16,7 @@ from pydantic.json_schema import SkipJsonSchema
 from lib.access.project_access import FULL_ACCESS, ProjectPermission
 from lib.db.models.series import SERIES_NAME_MAX_LENGTH, SERIES_SETTING_MAX_LENGTH
 from lib.infra.async_thread import run_sync_transaction
+from lib.project.project_ideation import IDEATION_MAX_LENGTH
 from lib.project.project_manager import ProjectManager
 from server.services import series as series_service
 from server.services.project.project_card import (
@@ -39,6 +40,7 @@ from server.services.series import (
     SeriesView,
 )
 from server.tool_runtime import (
+    HANDOFF_IDEATION_DESCRIPTION,
     CallerContext,
     ConfirmationRequest,
     Services,
@@ -68,6 +70,9 @@ class UpdateProjectCardRequest(BaseModel):
     )
     description: str | SkipJsonSchema[None] = Field(
         default=None, max_length=PROJECT_DESCRIPTION_MAX_LENGTH, description="新的项目描述；省略则不改"
+    )
+    handoff_ideation: str | SkipJsonSchema[None] = Field(
+        default=None, max_length=IDEATION_MAX_LENGTH, description=HANDOFF_IDEATION_DESCRIPTION
     )
 
     @model_validator(mode="after")

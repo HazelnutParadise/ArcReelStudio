@@ -7,6 +7,10 @@
 剧本每次落盘时，``ProjectManager`` 把它抬到剧本里的最大主序号；剧本之外先占号的写入点（脚本规划
 草稿）经 ``ProjectManager.reserve_item_ids`` 取号。升级前的存量由迁移按剧本、版本历史、产物清单、
 项目回收站与剪辑时间线五个来源写入。
+
+另记 :data:`ITEM_ID_LANDED_HIGH_WATER_FIELD`：正式剧本里落过的最大主序号，同样只升不降。脚本规划占的号
+从没落进正式剧本，名下没有产物、剪辑引用或记账，整份转出正式剧本时只须避开落过的号，所以全新的集
+即使规划重跑过多次，首次确认的分镜仍从 1 编起。
 """
 
 from __future__ import annotations
@@ -17,6 +21,8 @@ from typing import Any
 
 #: 集账本条目上的字段：本集条目编号用过的最大主序号。
 ITEM_ID_HIGH_WATER_FIELD = "item_id_high_water"
+#: 集账本条目上的字段：本集正式剧本里落过的最大主序号；缺字段表示该集在引入它之前就有过正式剧本或从没有过。
+ITEM_ID_LANDED_HIGH_WATER_FIELD = "item_id_landed_high_water"
 
 #: 条目数组键 → 编号字母。
 ITEM_ID_LETTERS: dict[str, str] = {"segments": "S", "scenes": "S", "shots": "S", "video_units": "U"}
@@ -50,6 +56,19 @@ def format_item_id(episode: int, kind: str, number: int) -> str:
 def stored_item_id_high_water(entry: Mapping[str, Any] | None) -> int:
     value = entry.get(ITEM_ID_HIGH_WATER_FIELD) if entry is not None else None
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def stored_item_id_landed_high_water(entry: Mapping[str, Any] | None) -> int | None:
+    """账本记录的正式剧本落过的最大号；没有这个字段时为 None（由调用方按存量口径兜底）。"""
+    value = entry.get(ITEM_ID_LANDED_HIGH_WATER_FIELD) if entry is not None else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def raise_item_id_landed_high_water(entry: dict[str, Any], number: int) -> None:
+    """把集条目上正式剧本落过的最大号抬到 ``number``；只升不降。"""
+    current = stored_item_id_landed_high_water(entry)
+    if current is None or number > current:
+        entry[ITEM_ID_LANDED_HIGH_WATER_FIELD] = max(number, 0)
 
 
 def raise_item_id_high_water(entry: dict[str, Any], *numbers: int) -> None:
@@ -99,6 +118,7 @@ def reissue_item_ids(items: list[Any], id_field: str, issuer: ItemIdIssuer) -> d
 
 __all__ = [
     "ITEM_ID_HIGH_WATER_FIELD",
+    "ITEM_ID_LANDED_HIGH_WATER_FIELD",
     "ITEM_ID_LETTERS",
     "ITEM_ID_RE",
     "ItemIdIssuer",
@@ -107,6 +127,8 @@ __all__ = [
     "item_id_number",
     "max_item_number",
     "raise_item_id_high_water",
+    "raise_item_id_landed_high_water",
     "reissue_item_ids",
     "stored_item_id_high_water",
+    "stored_item_id_landed_high_water",
 ]

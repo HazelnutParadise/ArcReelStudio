@@ -238,6 +238,8 @@ class TestPatchEpisodeScript:
     @pytest.mark.parametrize("spelling", ["prefixed", "bare"])
     async def test_four_operation_union_commits_as_one_batch(self, ctx: ToolHarness, spelling: str) -> None:
         """内嵌信封：摘要在前，其后的 JSON 就是结构化结果，重新生成提示与 mention 警告同时出现在两处。"""
+        with ctx.pm.locked_script("demo", "episode_1.json", validate=False) as script:
+            script["segments"][0]["generated_assets"] = {"storyboard_image": "storyboards/first.png"}
         revision = script_revision(_load(ctx))
         session_server = build_arcreel_mcp_server(project_name="demo", data_root=ctx.data_root)["instance"]
         request = types.CallToolRequest(
@@ -412,10 +414,27 @@ class TestPatchEpisodeScript:
         assert problem.unit_id == "E1S01"
         assert problem.locations[0].path == ("operations", 0, "fields", "image_prompt", "scen", "x")
 
-    async def test_prompt_change_requires_regeneration(self, ctx: ToolHarness) -> None:
-        """改了 image_prompt / video_prompt 的条目列入须重新生成的名单。"""
-        result = _committed(await _patch(ctx, _updates({"E1S01": {"image_prompt.scene": "新场景"}})))
+    @pytest.mark.parametrize(
+        ("generated", "field"),
+        [
+            ({"storyboard_image": "storyboards/first.png"}, "image_prompt.scene"),
+            ({"video_clip": "videos/first.mp4"}, "video_prompt.action"),
+        ],
+    )
+    async def test_prompt_change_requires_regeneration(
+        self, ctx: ToolHarness, generated: dict[str, str], field: str
+    ) -> None:
+        """改了 image_prompt / video_prompt、且已有生成出的图或视频的条目，列入须重新生成的名单。"""
+        with ctx.pm.locked_script("demo", "episode_1.json", validate=False) as script:
+            script["segments"][0]["generated_assets"] = generated
+        result = _committed(await _patch(ctx, _updates({"E1S01": {field: "新内容"}, "E1S02": {field: "新内容"}})))
         assert result.regeneration_required_ids == ("E1S01",)
+
+    async def test_prompt_change_without_generated_media_requires_no_regeneration(self, ctx: ToolHarness) -> None:
+        """还没生成过图或视频的条目改 prompt 不必重新生成：名单为空，回执也不提示。"""
+        out = await _patch(ctx, _updates({"E1S01": {"image_prompt.scene": "新场景"}}))
+        result = _committed(out)
+        assert result.regeneration_required_ids == ()
 
     async def test_non_prompt_change_requires_no_regeneration(self, ctx: ToolHarness) -> None:
         """只改非 prompt 字段（duration_seconds）时名单为空。"""
