@@ -104,6 +104,7 @@ from lib.project.asset_types import (
     validate_asset_name,
 )
 from lib.project.project_change_hints import emit_project_change_hint
+from lib.project.project_ideation import IDEATION_FIELD
 from lib.project.project_schema import CURRENT_PROJECT_SCHEMA_VERSION
 from lib.project.script_entry_cleanup import trash_entries
 from lib.project.task_project_claim import ensure_task_project_claim
@@ -4199,10 +4200,13 @@ class ProjectManager:
         from lib.backends.text_generator import TextGenerator
         from lib.prompts.prompt_builders_script import build_overview_prompt
 
-        # 读取源文件内容
+        # 读取来源：源文件与创作构想，两者都没有才无从生成
+        project_data = await asyncio.to_thread(self.load_project, project_name)
+        raw_ideation = project_data.get(IDEATION_FIELD)
+        ideation = raw_ideation.strip() if isinstance(raw_ideation, str) else ""
         source_content = await asyncio.to_thread(self._read_source_files, project_name)
-        if not source_content:
-            raise EmptySourceError("source 目录为空，无法生成概述")
+        if not source_content and not ideation:
+            raise EmptySourceError("source 目录为空，也没有创作构想，无法生成概述")
 
         # 创建 TextGenerator（自动追踪用量）
         generator = await TextGenerator.create(
@@ -4211,14 +4215,15 @@ class ProjectManager:
 
         # 调用 TextGenerator（Structured Outputs）。全部源文都是剧本时翻为「提取优先」：
         # 作者写下的创作方案前言优先照用，缺失才退回从正文归纳；混合时按小说口径。
-        project_data = await asyncio.to_thread(self.load_project, project_name)
         source_kind = project_overview_source_kind(project_data)
         # source_language 来自 project.json，可能是非字符串脏数据；非字符串或空串回退默认语言
         raw_source_language = project_data.get("source_language")
         target_language = (
             raw_source_language if isinstance(raw_source_language, str) and raw_source_language.strip() else "中文"
         )
-        prompt = build_overview_prompt(source_content, source_kind=source_kind, target_language=target_language)
+        prompt = build_overview_prompt(
+            source_content, source_kind=source_kind, target_language=target_language, ideation=ideation
+        )
 
         result = await generator.generate(
             TextGenerationRequest(

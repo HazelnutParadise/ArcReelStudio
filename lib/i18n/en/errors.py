@@ -516,6 +516,7 @@ MESSAGES = {
     # Projects
     "unknown_style_template": "Unknown style template: {template_id}",
     "ad_only_field": "{field} is only available for ad/short-video projects (content_mode=ad)",
+    "not_for_ad_field": "{field} is not available for ad/short-video projects; use brief instead",
     "ad_no_default_duration": "Ad/short-video projects do not support a default duration; shot lengths are planned against the target duration",
     "ad_no_episode_target_duration": "Ad/short-video projects do not support an episode target length; the overall length is planned against the target duration",
     "ad_grid_not_supported": "Ad/short-video projects do not support Multi-grid Storyboard to Video",
@@ -796,6 +797,8 @@ MESSAGES = {
     "agent_credential_not_found": "Credential not found",
     "collab_error_save_failed": "This content couldn't be saved to the project. It will be retried",
     "collab_error_target_duration_invalid": "The target duration must be greater than 0",
+    "collab_error_ideation_too_long": "The story idea must be at most {max_length} characters",
+    "collab_error_ideation_not_for_ad": "Ad/short-video projects have no story idea; edit the creative brief instead",
     "collab_error_episode_source_derived": "This episode's source comes from episode planning and can't be edited here",
     "collab_error_episode_source_empty": "The source text can't be empty",
     "collab_error_revision_conflict": "The script was just changed by something else. Try again shortly",

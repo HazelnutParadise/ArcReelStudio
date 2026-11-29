@@ -54,6 +54,8 @@ MESSAGES = {
     "val_episode_missing_num": "缺少必填欄位：episode (整數)",
     # ---- 廣告/短片專案 ----
     "val_ad_only_field": "{field} 僅廣告/短片專案（content_mode=ad）可用",
+    "val_not_for_ad_field": "{field} 僅非廣告專案可用；廣告/短片專案請用 brief",
+    "val_field_too_long": "{field} 不能超過 {max_length} 個字元",
     "val_ad_missing_target_duration": "缺少必填欄位：target_duration（廣告/短片專案的目標總時長，秒）",
     "val_ad_target_duration_invalid": "target_duration 值無效：{value}，必須為正整數秒",
     "val_ad_no_default_duration": "廣告/短片專案不持有 default_duration（分鏡時長按 target_duration 預算逐個分鏡規劃）",

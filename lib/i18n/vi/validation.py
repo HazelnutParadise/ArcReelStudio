@@ -52,6 +52,8 @@ MESSAGES = {
     "val_episode_missing_num": "Thiếu trường bắt buộc: episode (số nguyên)",
     # ---- dự án quảng cáo / phim ngắn ----
     "val_ad_only_field": "{field} chỉ dùng được cho dự án quảng cáo/phim ngắn (content_mode=ad)",
+    "val_not_for_ad_field": "{field} không dùng được cho dự án quảng cáo/phim ngắn; hãy dùng brief",
+    "val_field_too_long": "{field} không được vượt quá {max_length} ký tự",
     "val_ad_missing_target_duration": (
         "Thiếu trường bắt buộc: target_duration (tổng thời lượng mục tiêu tính bằng giây cho dự án quảng cáo/phim ngắn)"
     ),

@@ -504,6 +504,7 @@ MESSAGES = {
     # Projects
     "unknown_style_template": "Mẫu phong cách không xác định: {template_id}",
     "ad_only_field": "{field} chỉ khả dụng cho dự án quảng cáo/video ngắn (content_mode=ad)",
+    "not_for_ad_field": "{field} không khả dụng cho dự án quảng cáo/video ngắn; hãy dùng brief",
     "ad_no_default_duration": "Dự án quảng cáo/video ngắn không hỗ trợ thời lượng mặc định; thời lượng cảnh quay được lên kế hoạch theo tổng thời lượng mục tiêu",
     "ad_no_episode_target_duration": "Dự án quảng cáo/video ngắn không hỗ trợ thời lượng mục tiêu mỗi tập; tổng thời lượng được lên kế hoạch theo tổng thời lượng mục tiêu",
     "ad_grid_not_supported": "Dự án quảng cáo/video ngắn không hỗ trợ tạo video từ phân cảnh đa lưới",
@@ -783,6 +784,8 @@ MESSAGES = {
     "agent_credential_not_found": "Không tìm thấy xác thực",
     "collab_error_save_failed": "Không lưu được nội dung này vào dự án, sẽ thử lại",
     "collab_error_target_duration_invalid": "Tổng thời lượng mục tiêu phải lớn hơn 0",
+    "collab_error_ideation_too_long": "Ý tưởng sáng tác không được vượt quá {max_length} ký tự",
+    "collab_error_ideation_not_for_ad": "Dự án quảng cáo/video ngắn không có ý tưởng sáng tác; hãy sửa phần cảm hứng sáng tạo",
     "collab_error_episode_source_derived": "Nguyên văn tập này được tạo từ kế hoạch chia tập, không sửa trực tiếp được",
     "collab_error_episode_source_empty": "Nguyên văn không được để trống",
     "collab_error_revision_conflict": "Kịch bản vừa bị thay đổi bởi thao tác khác, hãy thử lại sau",

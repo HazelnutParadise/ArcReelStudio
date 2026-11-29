@@ -52,6 +52,7 @@ from lib.project.asset_types import (
     asset_name_comparison_key,
     project_asset_name_conflicts,
 )
+from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH, ideation_problem
 from lib.project.project_manager import VALID_GENERATION_MODES as _VALID_GENERATION_MODES
 from lib.project.project_migrations.backups import is_versioned_backup_name
 from lib.references.reference_catalog import ReferenceCatalog, build_reference_catalog
@@ -405,11 +406,19 @@ class DataValidator:
     ) -> None:
         """广告/短片项目的专属字段与恒单集约束。
 
-        target_duration / brief 仅 ad 项目持有；ad 项目不持有 default_duration
+        target_duration / brief 仅 ad 项目持有，创作构想 ideation 反之仅非 ad 项目持有；ad 项目不持有 default_duration
         （分镜按目标总时长预算逐个规划，单个分镜偏好无意义）与 episode_target_duration
         （整集体量已由 target_duration 预算表达，两套总量口径并存会互相竞争），
         episodes 恒为第 1 集单条。
         """
+        match ideation_problem(project.get(IDEATION_FIELD), content_mode):
+            case "not_for_ad":
+                errors.append(_m("val_not_for_ad_field", field=IDEATION_FIELD))
+            case "not_string":
+                errors.append(_m("val_field_must_be_string", field=IDEATION_FIELD))
+            case "too_long":
+                errors.append(_m("val_field_too_long", field=IDEATION_FIELD, max_length=IDEATION_MAX_LENGTH))
+
         if content_mode != "ad":
             if project.get("target_duration") is not None:
                 errors.append(_m("val_ad_only_field", field="target_duration"))

@@ -11,6 +11,7 @@ import { AssetProgressLine } from "./AssetProgressLine";
 import { CostLine } from "./CostLine";
 import { HandoffTip } from "./HandoffTip";
 import { OverviewHeader } from "./OverviewHeader";
+import { ProjectIdeation } from "./ProjectIdeation";
 import { StorySetting } from "./StorySetting";
 import { useHandoffTipStore } from "./useHandoffTip";
 import { WelcomeCanvas } from "./WelcomeCanvas";
@@ -77,8 +78,14 @@ export function OverviewCanvas({ projectName, projectData, readOnly = false }: O
   }
 
   const hasWholeSource = (projectData.whole_source_files?.length ?? 0) > 0;
+  // 创作构想与完整原文同是故事设定的来源：只有构想的项目也进概览，并能从构想生成
+  const hasIdeation = !isAd && Boolean(projectData.ideation?.trim());
   const emptyProject =
-    !isAd && !hasStorySetting(projectData.overview) && (projectData.episodes?.length ?? 0) === 0 && !hasWholeSource;
+    !isAd &&
+    !hasStorySetting(projectData.overview) &&
+    (projectData.episodes?.length ?? 0) === 0 &&
+    !hasWholeSource &&
+    !hasIdeation;
   const showWelcome = !readOnly && !generating && (emptyProject || uploadFiles !== null);
 
   return (
@@ -125,16 +132,25 @@ export function OverviewCanvas({ projectName, projectData, readOnly = false }: O
               />
             </>
           ) : (
-            <StorySetting
-              key={projectName}
-              projectName={projectName}
-              overview={projectData.overview}
-              readOnly={readOnly}
-              canGenerate={hasWholeSource || hasStorySetting(projectData.overview)}
-              generating={generating}
-              generateError={generateError}
-              onGenerate={runGenerate}
-            />
+            <>
+              <ProjectIdeation
+                key={`${projectName}:ideation`}
+                projectName={projectName}
+                ideation={projectData.ideation}
+                readOnly={readOnly}
+              />
+              <StorySetting
+                key={projectName}
+                projectName={projectName}
+                overview={projectData.overview}
+                readOnly={readOnly}
+                canGenerate={hasWholeSource || hasIdeation || hasStorySetting(projectData.overview)}
+                generateFromIdeationOnly={hasIdeation && !hasWholeSource}
+                generating={generating}
+                generateError={generateError}
+                onGenerate={runGenerate}
+              />
+            </>
           )}
           {!isAd && !readOnly ? <HandoffTip projectName={projectName} /> : null}
         </div>

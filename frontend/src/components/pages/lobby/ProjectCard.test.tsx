@@ -35,6 +35,19 @@ describe("ProjectCard poster", () => {
   });
 });
 
+describe("ProjectCard description", () => {
+  it("shows the synopsis while the card description is empty", () => {
+    render(<ProjectCard project={{ ...project(null), description: "", synopsis: "阿公留下一张发票" }} readOnly />);
+    expect(screen.getByText("阿公留下一张发票")).toBeInTheDocument();
+  });
+
+  it("prefers a description someone wrote for the card", () => {
+    render(<ProjectCard project={{ ...project(null), description: "手写介绍", synopsis: "梗概" }} readOnly />);
+    expect(screen.getByText("手写介绍")).toBeInTheDocument();
+    expect(screen.queryByText("梗概")).not.toBeInTheDocument();
+  });
+});
+
 function blockedProject(repairCode: "project_migration_failed" | "project_schema_unsupported"): ProjectSummary {
   return {
     ...project(null),

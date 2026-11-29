@@ -75,6 +75,16 @@ def test_brief_rejects_an_invalid_target_duration(unit_project_files) -> None:
     assert exc.value.code == "target_duration_invalid"
 
 
+def test_ideation_round_trips_trimmed_text_at_the_top_level(unit_project_files) -> None:
+    unit = PROJECT_UNIT_SPECS["ideation"]
+
+    assert unit.read(unit_project_files, PROJECT, "") == {"ideation": ""}
+    unit.write(unit_project_files, PROJECT, "", {"ideation": "  阿公留下一张发票  "})
+
+    assert unit.read(unit_project_files, PROJECT, "") == {"ideation": "阿公留下一张发票"}
+    assert unit_project_files.load_project(PROJECT)["ideation"] == "阿公留下一张发票"
+
+
 def test_character_fields_round_trip(unit_project_files) -> None:
     unit = PROJECT_UNIT_SPECS["asset"]
 

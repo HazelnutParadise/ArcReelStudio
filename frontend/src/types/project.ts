@@ -211,6 +211,8 @@ export interface ProjectData {
   target_duration?: number;
   /** 仅 ad：创作诉求短文本（可空）。 */
   brief?: string;
+  /** 仅非 ad：创作构想，项目的一份来源，与原文一起生成故事设定；Agent 收到新素材时修正它。 */
+  ideation?: string;
   schema_version?: number;
   /** 完整原文的文件清单，按创作者排定的顺序。 */
   whole_source_files?: { source_file: string; source_kind?: "novel" | "screenplay" }[];
@@ -275,6 +277,8 @@ export interface ProjectSummary {
   title: string;
   /** 名片上的简短描述；没有时为空串。 */
   description?: string;
+  /** 故事设定里的梗概；名片描述空着时卡片改显示它。没有时为空串。 */
+  synopsis?: string;
   style: string;
   style_template_id?: string | null;
   style_image?: string | null;

@@ -69,6 +69,7 @@ from lib.project import deleted_projects
 from lib.project.asset_fingerprints import compute_asset_fingerprints
 from lib.project.asset_types import asset_name_comparison_key
 from lib.project.project_change_hints import project_change_source
+from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH, ideation_problem
 from lib.project.project_manager import EmptySourceError, EpisodeScriptReboundError, get_project_manager
 from lib.prompts.style_templates import is_known_template, resolve_template_prompt
 from lib.script.blank_script import BlankScriptError, start_blank_script
@@ -177,6 +178,13 @@ def get_workflow_state_service() -> WorkflowStateService:
 
 
 WorkflowStateServiceDep = Annotated[WorkflowStateService, Depends(get_workflow_state_service)]
+
+
+def _overview_synopsis(project: dict[str, Any]) -> str:
+    """故事设定里的梗概；缺失或类型不对时为空串。"""
+    overview = project.get("overview")
+    synopsis = overview.get("synopsis") if isinstance(overview, dict) else None
+    return synopsis if isinstance(synopsis, str) else ""
 
 
 def _project_status_payload(
@@ -309,6 +317,8 @@ class UpdateProjectRequest(ProjectSettingsPatch):
     style: str | None = None
     # 仅 ad 项目：创作诉求短文本；显式 null 清为空字符串
     brief: str | None = None
+    # 仅非 ad 项目：创作构想（见 lib/project/project_ideation.py）；显式 null 清除
+    ideation: str | None = None
     episodes: list[EpisodePatch] | None = None
 
 
@@ -566,6 +576,8 @@ async def list_projects(summaries: WorkflowStateServiceDep, current_user: Curren
                             # 兜底显示「未命名项目」,确保接口契约始终返回 str。
                             "title": raw_title if isinstance(raw_title, str) else "",
                             "description": project_card(project)["description"],
+                            # 卡片描述空着时前端改显示梗概
+                            "synopsis": _overview_synopsis(project),
                             "style": project.get("style", ""),
                             "style_template_id": project.get("style_template_id"),
                             "style_image": project.get("style_image"),
@@ -999,6 +1011,18 @@ async def update_project(name: str, req: UpdateProjectRequest, _t: Translator):
                     if not is_ad:
                         raise HTTPException(status_code=400, detail=_t("ad_only_field", field="brief"))
                     project["brief"] = req.brief if req.brief is not None else ""
+                if IDEATION_FIELD in req.model_fields_set:
+                    match ideation_problem(req.ideation, project.get("content_mode")):
+                        case "not_for_ad":
+                            raise BadRequestError("not_for_ad_field", field=IDEATION_FIELD)
+                        case "too_long":
+                            raise BadRequestError(
+                                "project_card_field_invalid", field=IDEATION_FIELD, max_length=IDEATION_MAX_LENGTH
+                            )
+                    if req.ideation is None:
+                        project.pop(IDEATION_FIELD, None)
+                    else:
+                        project[IDEATION_FIELD] = req.ideation.strip()
 
                 if "episodes" in req.model_fields_set and req.episodes is not None:
                     # 合并 episodes：保留现有 episode 的完整数据，仅更新请求中显式提供的字段。

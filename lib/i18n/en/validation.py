@@ -52,6 +52,8 @@ MESSAGES = {
     "val_episode_missing_num": "Missing required field: episode (integer)",
     # ---- ad / short-film projects ----
     "val_ad_only_field": "{field} is only available for ad/short-film projects (content_mode=ad)",
+    "val_not_for_ad_field": "{field} is not available for ad/short-film projects; use brief instead",
+    "val_field_too_long": "{field} must be at most {max_length} characters",
     "val_ad_missing_target_duration": (
         "Missing required field: target_duration (target total duration in seconds for ad/short-film projects)"
     ),

@@ -54,6 +54,8 @@ MESSAGES = {
     "val_episode_missing_num": "缺少必填字段：episode (整数)",
     # ---- 广告/短片项目 ----
     "val_ad_only_field": "{field} 仅广告/短片项目（content_mode=ad）可用",
+    "val_not_for_ad_field": "{field} 仅非广告项目可用；广告/短片项目请用 brief",
+    "val_field_too_long": "{field} 不能超过 {max_length} 个字符",
     "val_ad_missing_target_duration": "缺少必填字段：target_duration（广告/短片项目的目标总时长，秒）",
     "val_ad_target_duration_invalid": "target_duration 值无效：{value}，必须为正整数秒",
     "val_ad_no_default_duration": "广告/短片项目不持有 default_duration（分镜时长按 target_duration 预算逐个分镜规划）",

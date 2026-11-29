@@ -885,6 +885,32 @@ class TestProjectManager:
         with pytest.raises(EmptySourceError, match=r"source 目录为空"):
             await pm_empty.generate_overview("demo")
 
+    @pytest.mark.asyncio
+    async def test_generate_overview_reads_the_ideation_as_a_source(self, tmp_path, monkeypatch):
+        """创作构想是项目的一份来源：只有构想也能生成故事设定；与原文同在时两者都进提示词，且生成不改动构想。"""
+        pm = ProjectManager(tmp_path / "projects")
+        pm.create_project("demo")
+        pm.create_project_metadata("demo", "Demo")
+        project = pm.load_project("demo")
+        project["ideation"] = "阿公过世后家人找到一张千万发票"
+        pm.save_project("demo", project)
+        backend = _FakeTextBackend()
+
+        async def _fake_create_backend(*args, **kwargs):
+            return backend, "gemini-aistudio"
+
+        monkeypatch.setattr("lib.backends.text_generator.create_text_backend_for_task", _fake_create_backend)
+
+        overview = await pm.generate_overview("demo")
+        assert overview["genre"] == "悬疑"
+        assert "阿公过世后家人找到一张千万发票" in backend.last_request.prompt
+
+        _write(pm.get_project_path("demo") / "source" / "1.txt", "第一章 发票藏在佛龛后面")
+        await pm.generate_overview("demo")
+        assert "阿公过世后家人找到一张千万发票" in backend.last_request.prompt
+        assert "第一章 发票藏在佛龛后面" in backend.last_request.prompt
+        assert pm.load_project("demo")["ideation"] == "阿公过世后家人找到一张千万发票"
+
     @pytest.mark.parametrize("lang", ["zh", "en", "vi"])
     @pytest.mark.asyncio
     async def test_generate_overview_source_language_synced(self, tmp_path, monkeypatch, lang):

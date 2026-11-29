@@ -117,6 +117,31 @@ class TestProjectsRouter:
             ("broken", None),
         ]
 
+    def test_list_carries_the_synopsis_for_the_card_fallback(self, tmp_path, monkeypatch):
+        """卡片描述空着时前端改显示梗概：列表要带上 overview.synopsis，缺失或类型不对时为空串。"""
+        pm = _FakePM(tmp_path)
+        pm.project_data["ready"]["overview"] = {"synopsis": "阿公留下一张千万发票"}
+
+        with build_projects_client(monkeypatch, pm) as client:
+            listed = {p["name"]: p for p in client.get("/api/v1/projects").json()["projects"]}
+            assert listed["ready"]["synopsis"] == "阿公留下一张千万发票"
+
+            pm.project_data["ready"]["overview"] = {"synopsis": 42}
+            listed = {p["name"]: p for p in client.get("/api/v1/projects").json()["projects"]}
+            assert listed["ready"]["synopsis"] == ""
+
+    def test_patch_writes_the_ideation_outside_ad_projects_only(self, tmp_path, monkeypatch):
+        """创作构想经项目 PATCH 写入（工作台交接用）；广告项目用 brief，拒绝；超长拒绝。"""
+        pm = _FakePM(tmp_path)
+        with build_projects_client(monkeypatch, pm) as client:
+            ok = client.patch("/api/v1/projects/ready", json={"ideation": "  阿公留下一张发票  "})
+            assert ok.status_code == 200
+            assert pm.project_data["ready"]["ideation"] == "阿公留下一张发票"
+
+            assert client.patch("/api/v1/projects/ad-ready", json={"ideation": "x"}).status_code == 400
+            assert "ideation" not in pm.project_data["ad-ready"]
+            assert client.patch("/api/v1/projects/ready", json={"ideation": "x" * 20001}).status_code == 400
+
     def test_create_does_not_record_a_project_level_source_kind(self, tmp_path, monkeypatch):
         """源文件类型随源文件记录：创建项目不接受、也不写入项目级类型。"""
         fake_pm = _FakePM(tmp_path)

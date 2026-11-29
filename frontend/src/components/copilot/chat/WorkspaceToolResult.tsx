@@ -22,19 +22,27 @@ import { useAssistantStore } from "@/stores/assistant-store";
 import { isWorkspaceScope } from "@/utils/assistant-scope";
 import { errMsg } from "@/utils/async";
 import { useAssistantScope } from "../assistant-scope-context";
-import { type Change, asRecord, changesOf, handoffTarget, ideationBefore, toolPayload } from "./workspace-tool-payload";
+import {
+  type Change,
+  type HandoffTarget,
+  asRecord,
+  changesOf,
+  handoffTarget,
+  ideationBefore,
+  toolPayload,
+} from "./workspace-tool-payload";
 
 // ---------------------------------------------------------------------------
 // WorkspaceToolResult — 工作台 Agent 工具结果的可视部分，挂在工序行下方、不随折叠隐藏：
 // - 修改项目名片、修改系列：列出改前改后，方便发现改错；
-// - 建立项目、修改项目名片（仅工作台会话）：「进入这个项目继续」，可把构想写成项目描述后进入项目，
-//   由项目里的 Agent 接手。
+// - 建立项目、修改项目名片（仅工作台会话）：「进入这个项目继续」，可把构想带进项目后进入，
+//   由项目里的 Agent 接手。构想写进项目的创作来源：广告/短片项目是创作灵感 brief，其余是创作构想 ideation。
 // 结果形状来自后端 server/agent_toolset/workspace.py 与 project_entry.py 的工具声明。
 // ---------------------------------------------------------------------------
 
 const TOOL_PREFIX = "mcp__arcreel__";
-/** 名片描述的长度上限，与后端 PROJECT_DESCRIPTION_MAX_LENGTH 一致。 */
-const DESCRIPTION_MAX_LENGTH = 2000;
+/** 创作构想的长度上限，与后端 lib/project/project_ideation.py 的 IDEATION_MAX_LENGTH 一致。 */
+const IDEATION_MAX_LENGTH = 20000;
 
 export function WorkspaceToolResult({
   name,
@@ -93,7 +101,7 @@ function ChangeList({ changes }: { changes: Change[] }) {
   );
 }
 
-function HandoffButton({ project, toolUseId }: { project: { name: string; title: string }; toolUseId?: string }) {
+function HandoffButton({ project, toolUseId }: { project: HandoffTarget; toolUseId?: string }) {
   const { t } = useTranslation("dashboard");
   const [open, setOpen] = useState(false);
   return (
@@ -112,13 +120,13 @@ function HandoffDialog({
   toolUseId,
   onClose,
 }: {
-  project: { name: string; title: string };
+  project: HandoffTarget;
   toolUseId?: string;
   onClose: () => void;
 }) {
   const { t } = useTranslation(["dashboard", "common"]);
   const [, navigate] = useLocation();
-  const ideation = useAssistantStore((s) => ideationBefore(s.turns, toolUseId)).slice(0, DESCRIPTION_MAX_LENGTH);
+  const ideation = useAssistantStore((s) => ideationBefore(s.turns, toolUseId)).slice(0, IDEATION_MAX_LENGTH);
   const [carry, setCarry] = useState(ideation.length > 0);
   const [text, setText] = useState(ideation);
   const [entering, setEntering] = useState(false);
@@ -126,7 +134,12 @@ function HandoffDialog({
   const enter = async () => {
     setEntering(true);
     try {
-      if (carry && text.trim()) await API.updateProject(project.name, { description: text.trim() });
+      const idea = text.trim();
+      if (carry && idea) {
+        // 修改名片的结果不带创作类型，这时查一次项目
+        const contentMode = project.contentMode ?? (await API.getProject(project.name)).project.content_mode;
+        await API.updateProject(project.name, contentMode === "ad" ? { brief: idea } : { ideation: idea });
+      }
     } catch (err) {
       useAppStore.getState().pushToast(t("workspace_handoff_failed", { message: errMsg(err) }), "error");
       setEntering(false);
@@ -159,7 +172,7 @@ function HandoffDialog({
               <Textarea
                 aria-label={t("workspace_handoff_text_label")}
                 value={text}
-                maxLength={DESCRIPTION_MAX_LENGTH}
+                maxLength={IDEATION_MAX_LENGTH}
                 disabled={entering}
                 rows={6}
                 onChange={(event) => setText(event.target.value)}

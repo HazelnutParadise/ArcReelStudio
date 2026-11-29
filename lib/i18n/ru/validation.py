@@ -52,6 +52,8 @@ MESSAGES = {
     "val_episode_missing_num": "Не указано обязательное поле: episode (целое число)",
     # ---- ad / short-film projects ----
     "val_ad_only_field": "{field} доступно только для рекламных проектов и короткометражек (content_mode=ad)",
+    "val_not_for_ad_field": "Поле {field} недоступно для рекламных проектов и короткометражек; используйте brief",
+    "val_field_too_long": "Поле {field}: не более {max_length} символов",
     "val_ad_missing_target_duration": (
         "Не указано обязательное поле: target_duration (целевая общая длительность в секундах для рекламных проектов и короткометражек)"
     ),

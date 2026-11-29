@@ -477,6 +477,7 @@ MESSAGES = {
     # Projects
     "unknown_style_template": "未知的风格模版：{template_id}",
     "ad_only_field": "{field} 仅广告/短片项目（content_mode=ad）可用",
+    "not_for_ad_field": "{field} 仅非广告项目可用；广告/短片项目请用 brief",
     "ad_no_default_duration": "广告/短片项目不支持默认时长，分镜时长按目标总时长规划",
     "ad_no_episode_target_duration": "广告/短片项目不支持单集目标时长，整集体量按目标总时长规划",
     "ad_grid_not_supported": "广告/短片项目不支持多宫格分镜",
@@ -721,6 +722,8 @@ MESSAGES = {
     "agent_credential_not_found": "凭证不存在",
     "collab_error_save_failed": "这段内容没能写回项目，稍后会再试一次",
     "collab_error_target_duration_invalid": "目标总时长要大于 0",
+    "collab_error_ideation_too_long": "创作构想不能超过 {max_length} 个字符",
+    "collab_error_ideation_not_for_ad": "广告/短片项目没有创作构想，请改写创作灵感",
     "collab_error_episode_source_derived": "这集的原文由分集规划产生，不能直接修改",
     "collab_error_episode_source_empty": "原文不能为空",
     "collab_error_revision_conflict": "剧本刚被其他操作改过，请稍后再试",

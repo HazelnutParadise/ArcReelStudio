@@ -64,8 +64,10 @@ interface StorySettingProps {
   projectName: string;
   overview: ProjectOverview | undefined;
   readOnly: boolean;
-  /** 项目有可读的原文（完整原文或已有故事设定），提供「从原文生成」。 */
+  /** 项目有可读的来源（完整原文、创作构想或已有故事设定），提供「从原文生成」。 */
   canGenerate: boolean;
+  /** 来源只有创作构想、没有完整原文：生成入口与读取提示改说「构想」。 */
+  generateFromIdeationOnly?: boolean;
   /** 正在从原文生成：显示骨架与「正在读取原文…」，完成后就地填入。 */
   generating: boolean;
   generateError: StoryGenerateError | null;
@@ -85,6 +87,7 @@ export function StorySetting({
   overview,
   readOnly,
   canGenerate,
+  generateFromIdeationOnly = false,
   generating,
   generateError,
   onGenerate,
@@ -128,8 +131,8 @@ export function StorySetting({
   const generateLabel = unit.dirty
     ? t("overview_discard_and_regenerate")
     : hasContent
-      ? t("overview_regenerate")
-      : t("overview_generate");
+      ? t(generateFromIdeationOnly ? "overview_regenerate_from_ideation" : "overview_regenerate")
+      : t(generateFromIdeationOnly ? "overview_generate_from_ideation" : "overview_generate");
 
   const startGenerate = () => {
     if (needsConfirm) {
@@ -154,7 +157,7 @@ export function StorySetting({
       <div className="flex flex-col gap-3">
         <p role="status" className="flex items-center gap-2 text-sm text-subtle-foreground">
           <span aria-hidden className="size-1.5 shrink-0 animate-breath rounded-full bg-primary" />
-          {t("overview_reading_source")}
+          {t(generateFromIdeationOnly ? "overview_reading_ideation" : "overview_reading_source")}
         </p>
         <Skeleton className="h-4 w-full" />
         <Skeleton className="h-4 w-11/12" />
@@ -276,7 +279,13 @@ export function StorySetting({
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("overview_regenerate_confirm_title")}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {t(
+                generateFromIdeationOnly
+                  ? "overview_regenerate_from_ideation_confirm_title"
+                  : "overview_regenerate_confirm_title",
+              )}
+            </AlertDialogTitle>
             <AlertDialogDescription>
               {unit.dirty ? t("overview_regenerate_confirm_desc_dirty") : t("overview_regenerate_confirm_desc")}
             </AlertDialogDescription>
