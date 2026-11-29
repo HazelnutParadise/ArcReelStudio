@@ -26,7 +26,7 @@ description: 将小说转换为短视频的端到端工作流编排器。当用�
 
 1. 提示用户在 Web 端先创建项目，**创建时指定 content_mode（narration / drama）与 generation_mode（storyboard / reference_video）**；两者创建后均不可变更，Agent 无对应写入权限。session 启动后 cwd 已绑定到对应项目根
 2. 使用 Read 工具读取 `project.json`，确认 `title`、`content_mode`、`generation_mode` 字段（本 session 当前 content_mode 为 `drama`，创建后不可变更）
-3. 请用户在 Web 端上传小说文本（完整原文），或经 `mcp__arcreel__upload_source` 写入（全文放不进一次工具参数时，先用 Write 写到项目内 `uploads/` 下的 .txt / .md 文件，再以 `content_path` 指向它上传）；直接放进 `source/` 而未登记的文件不是源文。用户给的是写好的成品剧本时，经工具登记要带 `source_kind=screenplay`，缺省按小说
+3. 请用户在 Web 端上传小说文本（完整原文），或经 `mcp__arcreel__upload_source` 写入（全文放不进一次工具参数时，先用 Write 写到项目内 `uploads/` 下的 .txt / .md 文件，再以 `content_path` 指向它上传）；直接放进 `source/` 而未登记的文件不是源文。用户给的是写好的成品剧本时，经工具登记要带 `source_kind=screenplay`，缺省按小说。登记后告诉用户在 Web 端「分集」页查看完整原文
 4. **上传后自动生成项目概述**（synopsis、genre、theme、world_setting）
 
 项目带创作构想（`project.json` 的 `ideation`，多半由工作台交接带入）而还没有原文时：以构想为起点和用户确认方向，故事设定由用户在概览按「从构想生成」得到。分集规划仍要原文：请用户上传；或经用户同意，按构想写出完整原文（小说，或带 `source_kind=screenplay` 的成品剧本）后经 `mcp__arcreel__upload_source` 登记
@@ -139,7 +139,7 @@ dispatch prompt 通用参数：项目名称、项目路径、目标集的集 ID�
 - `next_action.type == "confirm_script_plan"` → 先完成下述内容确认，刷新计划后再路由
 - `next_action.type == "generate_script"` → dispatch 剧本生成
 
-**script_plan→prompt_authoring 内容确认（阻塞）**：`prepare_script_plan` 产出的脚本规划须经**显式确认**才放行提示词编写（三种结构化 script_plan 变体——drama / narration / reference_video——一律适用；`reference_video` 的 `script_plan_reference_units.json` 同样须确认，不要跳过。ad 无 script_plan，不要求内容确认）。两条等价确认路径——用户在 Web 端审阅 / 编辑后确认，或在对话中明确同意进入视觉生成后由你调用 `mcp__arcreel__confirm_script_review({"episode_id": N})`（全自主模式下按用户总体授权确认）。该集尚无正式脚本时，未确认的计划停在 `confirm_script_plan`、不会路由到提示词编写（已有正式脚本时不挡下游，见上方「整集重做」）；尚无正式脚本时 `generate_episode_script` 直接报「尚无正式脚本」。确认即把脚本规划整集转为正式脚本、全部条目待编写；该集已有正式脚本时确认会覆盖它，须按上方「整集重做」先取得用户同意。
+**script_plan→prompt_authoring 内容确认（阻塞）**：`prepare_script_plan` 产出的脚本规划须经**显式确认**才放行提示词编写（三种结构化 script_plan 变体——drama / narration / reference_video——一律适用；`reference_video` 的 `script_plan_reference_units.json` 同样须确认，不要跳过。ad 无 script_plan，不要求内容确认）。两条等价确认路径——用户在 Web 端审阅 / 编辑后确认，或在对话中明确同意进入视觉生成后由你调用 `mcp__arcreel__confirm_script_review({"episode_id": N})`（全自主模式下按用户总体授权确认）。该集尚无正式脚本时，未确认的计划停在 `confirm_script_plan`、不会路由到提示词编写（已有正式脚本时不挡下游，见上方「整集重做」）；尚无正式脚本时 `generate_episode_script` 直接报「尚无正式脚本」。确认即把脚本规划整集转为正式脚本、全部条目待编写，回执的 `new_assets` 列出本次实际登记的资产，不必再查规划核对；该集已有正式脚本时确认会覆盖它，须按上方「整集重做」先取得用户同意。
 
 确认时 `new_assets` 随正式脚本一并登记：按处理决定新建资产、给已有资产记别名或登记衍生，引用随之改写；与已登记同类资产同名的新增项自动归入该资产。在对话中确认前，把新增资产与各自的处理逐项告诉用户；用户要改处理时，请其在 Web 端内容确认页的「本集新增资产」区修改，或取回脚本规划草稿改 `new_assets` 后晋升。处理解析不出（归入的资产或衍生的本体不存在）时确认返回 `invalid_new_assets`，按回执修正后重新确认。
 

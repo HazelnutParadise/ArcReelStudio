@@ -534,6 +534,70 @@ def with_new_assets(content: Mapping[str, Any], raw_items: Iterable[Mapping[str,
     return result
 
 
+#: 规划条目里写资产引用的字段，按路线：字段名 → 资产类型。
+REFERENCE_LIST_FIELDS: dict[str, tuple[tuple[str, NewAssetType], ...]] = {
+    "drama": (("characters_in_scene", "character"), ("scenes", "scene"), ("props", "prop")),
+    "narration": (("characters_in_segment", "character"), ("scenes", "scene"), ("props", "prop")),
+}
+
+#: 服务端补进 ``new_assets`` 的新增项写的依据；回执与草稿里据此认出是补的、不是模型给的。
+AUTO_LISTED_REASON = "规划引用了这个名字但没列进 new_assets，服务端按新资产补列；确认前可补描述或改处理决定"
+
+
+def _resembles(key: str, known: Iterable[str]) -> bool:
+    """名字与某个已知名字相同或相互包含：可能是同一个资产的别称、笔误或衍生，不替 Agent 拍板。"""
+    return any(key in other or other in key for other in known if other)
+
+
+def complete_referenced_new_assets(
+    project: Mapping[str, Any],
+    entries: Iterable[object],
+    *,
+    route: Literal["drama", "narration"],
+    raw_items: Iterable[Mapping[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """把规划条目引用了、却既未登记也没列进 ``new_assets`` 的名字补进清单，返回 ``(补全后的清单, 补进的项)``。
+
+    只补安全的名字：能作为资产名登记（不含「/」等），且与项目里任何资产名、别称、衍生，以及本集其他
+    新增项都不相同、也不相互包含——像已有资产的名字可能是同一个人的别称或笔误，补成新资产会登记出重复
+    角色，这类名字留在清单外，由引用校验照常报出、交给 Agent 决定。补进的项一律 ``register``，描述留空。
+    """
+    items = [dict(item) for item in raw_items]
+    catalog = build_reference_catalog(planning_project(project, items))
+    known: set[str] = set()
+    for _field, asset_type in REFERENCE_LIST_FIELDS[route]:
+        for name in catalog.reference_names(asset_type):
+            known.update(part for part in name.split("/") if part)
+    _registered, owners = _registered_names(project)
+    known.update(owners)
+    namespace = {asset_name_namespace_key(name) for name in known}
+    added: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            continue
+        for field_name, asset_type in REFERENCE_LIST_FIELDS[route]:
+            names = entry.get(field_name)
+            for raw_name in names if isinstance(names, list) else ():
+                if not isinstance(raw_name, str):
+                    continue
+                key = asset_name_comparison_key(raw_name)
+                if key in catalog.reference_names(asset_type) or (asset_type, key) in seen:
+                    continue
+                try:
+                    name = validate_asset_name(raw_name)
+                except ValueError:
+                    continue
+                if asset_name_namespace_key(name) in namespace or _resembles(key, known):
+                    continue
+                seen.add((asset_type, key))
+                added.append({"type": asset_type, "name": name, "decision": "register", "reason": AUTO_LISTED_REASON})
+    # 同一个名字在不同字段里被当成两类资产引用时，哪一类都不补：类型由 Agent 判断。
+    keys = [asset_name_comparison_key(item["name"]) for item in added]
+    added = [item for item, key in zip(added, keys, strict=True) if keys.count(key) == 1]
+    return [*items, *added], added
+
+
 def planning_project(project: Mapping[str, Any], raw_items: object) -> dict[str, Any]:
     """规划校验用的项目视图：本集新增项按称呼叠加在同类资产表上，引用它们即视为已登记。
 

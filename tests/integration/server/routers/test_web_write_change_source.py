@@ -314,7 +314,7 @@ async def test_saving_a_reference_plan_broadcasts_as_webui(env: _Env) -> None:
 
 
 async def test_saving_an_episode_draft_that_stays_a_draft_broadcasts_as_webui(env: _Env) -> None:
-    _write_narration_draft(env.project_path, {**_SEGMENT, "characters_in_segment": ["王五"]})
+    _write_narration_draft(env.project_path, {**_SEGMENT, "characters_in_segment": ["张三叔"]})
     await env.batches_until(_is("draft", "created"))
     revision = await _draft_revision(env)
 
@@ -322,7 +322,7 @@ async def test_saving_an_episode_draft_that_stays_a_draft_broadcasts_as_webui(en
         response = await env.client.put(
             f"/projects/demo/episodes/1/drafts/{_DOC_TYPE}",
             json={
-                "content": {"segments": [{**_SEGMENT, "characters_in_segment": ["李四"]}]},
+                "content": {"segments": [{**_SEGMENT, "characters_in_segment": ["路人/乙"]}]},
                 "base_revision": revision,
             },
         )
@@ -335,7 +335,7 @@ async def test_saving_an_episode_draft_that_stays_a_draft_broadcasts_as_webui(en
 
 
 async def test_saving_an_episode_draft_that_is_adopted_broadcasts_as_webui(env: _Env) -> None:
-    _write_narration_draft(env.project_path, {**_SEGMENT, "characters_in_segment": ["王五"]})
+    _write_narration_draft(env.project_path, {**_SEGMENT, "characters_in_segment": ["张三叔"]})
     await env.batches_until(_is("draft", "created"))
     revision = await _draft_revision(env)
 
@@ -354,7 +354,7 @@ async def test_saving_an_episode_draft_that_is_adopted_broadcasts_as_webui(env: 
 
 
 async def test_discarding_an_episode_draft_broadcasts_as_webui(env: _Env) -> None:
-    _write_narration_draft(env.project_path, {**_SEGMENT, "characters_in_segment": ["王五"]})
+    _write_narration_draft(env.project_path, {**_SEGMENT, "characters_in_segment": ["张三叔"]})
     await env.batches_until(_is("draft", "created"))
     revision = await _draft_revision(env)
 

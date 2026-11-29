@@ -104,7 +104,7 @@ async def test_narration_plan_refuses_an_unlisted_unregistered_reference(
 ) -> None:
 
     nr_source(fake_ctx)
-    segment = nr_segment("E1S01", 4, "张三在村口等人", characters_in_segment=["小桃"])
+    segment = nr_segment("E1S01", 4, "张三在村口等人", characters_in_segment=["张三叔"])
     use_text_generator(monkeypatch, nr_generator_returning([segment]))
 
     out = await run_declared_tool("generate_script_plan", fake_ctx, {"episode_id": 1})
@@ -157,19 +157,30 @@ async def test_reference_plan_still_refuses_an_unlisted_speaker(
 
 
 @pytest.mark.parametrize(
-    ("new_assets", "saved"),
-    [([_new("小桃", "register", description="十岁女童")], True), ([], False)],
-    ids=["listed", "unlisted"],
+    ("name", "new_assets", "saved"),
+    [
+        ("小桃", [_new("小桃", "register", description="十岁女童")], True),
+        # 漏列、但与已有资产毫不相像的名字由服务端补列为新资产
+        ("小桃", [], True),
+        # 与已登记的「阿离」相互包含，可能是别称或笔误，不替模型拍板
+        ("阿离姐", [], False),
+    ],
+    ids=["listed", "unlisted_auto_listed", "unlisted_resembling"],
 )
 async def test_drama_plan_references_must_be_registered_or_listed(
-    fake_ctx: ToolHarness, monkeypatch, video_request_facts, new_assets: list[dict[str, Any]], saved: bool
+    fake_ctx: ToolHarness,
+    monkeypatch,
+    video_request_facts,
+    name: str,
+    new_assets: list[dict[str, Any]],
+    saved: bool,
 ) -> None:
 
     drama_project(fake_ctx)
     use_fake_caps(fake_ctx, supported_durations=(4, 6, 8), default_duration=4)
     scene = drama_scene(
-        characters_in_scene=["阿离", "小桃"],
-        utterances=[{"kind": "dialogue", "speaker": "小桃", "text": "姐姐回来了。"}],
+        characters_in_scene=["阿离", name],
+        utterances=[{"kind": "dialogue", "speaker": name, "text": "姐姐回来了。"}],
     )
     content = {"title": "第一集", "scenes": [scene], "new_assets": new_assets}
     use_text_generator(monkeypatch, _drama_generator(content))

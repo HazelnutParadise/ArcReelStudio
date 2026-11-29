@@ -300,6 +300,8 @@ class ScriptPlanMaterializationReceipt:
     entry_ids: tuple[str, ...]
     #: 旧正式剧本里有、新剧本里已不存在的条目 id，按旧剧本顺序。
     removed: tuple[str, ...]
+    #: 本次按规划 ``new_assets`` 实际登记的资产与衍生（``{"type", "name"}``），见 ``NewAssetResolution.registered``。
+    registered_assets: tuple[dict[str, str], ...] = ()
 
 
 class ScriptPlanNotFoundError(FileNotFoundError):
@@ -848,7 +850,11 @@ class ScriptGenerator:
             len(removed),
         )
         return ScriptPlanMaterializationReceipt(
-            episode=episode, script_filename=filename, entry_ids=entry_ids, removed=removed
+            episode=episode,
+            script_filename=filename,
+            entry_ids=entry_ids,
+            removed=removed,
+            registered_assets=tuple(new_assets.registered()),
         )
 
     async def _assert_drama_script_plan_durations(self, content_scenes: list) -> None:

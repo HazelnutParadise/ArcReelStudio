@@ -559,8 +559,9 @@ class TestProjectManager:
                 "source_origin": "none",
                 "title": "Episode 1",
                 "script_file": "scripts/episode_1.json",
-                # 剧本落盘时记下本集条目编号用过的最大号
+                # 剧本落盘时记下本集条目编号用过的最大号，以及正式剧本落过的最大号
                 "item_id_high_water": 1,
+                "item_id_landed_high_water": 1,
             }
         ]
 

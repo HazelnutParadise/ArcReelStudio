@@ -16,7 +16,12 @@ mcp__arcreel__get_workflow_plan({
 })
 ```
 
-两个字段都只属于**这一次查询**，服务端不会持久化。因此每次重新查询都要把仍然成立的选择原样
+缺省返回**精简计划**（`detail: "compact"`）：`steps[]` 只含下一动作所在、进行中（`active`）、被阻断
+（`blocked`）、带问题或活动任务的步骤，原样完整；其余步骤只在 `omitted_steps[]` 里留 `id` / `state` /
+`required`。`status`、`blockers`、`problems`、`next_action` 与 `next_alternatives` 不删减。平时就用精简计划；
+需要逐步核对产物桶（`current_ids` / `stale_ids` / `missing_ids`）或排查时，传 `"detail": "full"` 取全部步骤。
+
+两个规划字段（`episode_id`、`confirmed_request_durations`）都只属于**这一次查询**，服务端不会持久化。因此每次重新查询都要把仍然成立的选择原样
 带上；漏带等于把选择撤回。旁白交付方式是项目配置，计划直接读项目，查询里没有这个字段。
 
 调用时机：进入工作流、用户说「继续 / 下一步 / 查看进度」、以及**每次工具或子智能体完成之后**。
@@ -56,8 +61,8 @@ mcp__arcreel__get_workflow_plan({
 | `next_action` | 建议的下一步。用户说「继续」时按它路由，不要自己从 `steps[]` 里挑一个更靠前的动作抢跑 |
 | `next_alternatives[]` | 分岔处与 `next_action` 并列的备选；非空时由用户选 |
 
-`blockers` 非空时：向用户展示 blockers，**停止一切变更**。`next_action.type == "none"` 且 `steps` 中
-`edit` 为 `completed` 表示工作流已走完：查询范围内的每一集都至少有一条剪辑时间线。其余
+`blockers` 非空时：向用户展示 blockers，**停止一切变更**。`next_action.type == "none"` 且 `edit` 步骤
+（精简计划里在 `omitted_steps[]`）为 `completed` 表示工作流已走完：查询范围内的每一集都至少有一条剪辑时间线。其余
 `next_action.type == "none"` 而 `blockers` 为空的情况，把 `status.issues` 与 `status.content` 讲给用户
 （如该集脚本读不出、集规划 stale 待重建、剪辑时间线读不出），用户点名的、准入成立的操作照常可以执行。
 

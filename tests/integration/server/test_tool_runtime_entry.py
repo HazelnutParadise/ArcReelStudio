@@ -528,6 +528,20 @@ def test_create_project_request_rejects_mode_specific_fields_before_writing(tmp_
     assert services.projects.list_projects() == []
 
 
+async def test_create_project_accepts_a_handoff_idea_without_writing_it(tmp_path: Path) -> None:
+    services = _services(tmp_path)
+
+    outcome = await create_project(
+        ToolRequest(CreateProjectToolRequest(name="demo", title="Demo", handoff_ideation="一个关于长安夜市的悬疑故事")),
+        CallerContext(user_id="test", source="mcp"),
+        services,
+    )
+
+    assert outcome.problem is None
+    # 交接构想只给「进入这个项目继续」预填，由用户确认后才写进项目
+    assert "ideation" not in services.projects.load_project("demo")
+
+
 async def test_upload_source_registers_whole_source_files_and_own_source_episodes(tmp_path: Path) -> None:
     services = _services(tmp_path)
     caller = CallerContext(user_id="test", source="mcp")
