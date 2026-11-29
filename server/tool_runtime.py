@@ -1744,6 +1744,14 @@ async def _execute_draft_repair(
     )
 
 
+# 工作台 Agent 交接项目时附带的构想：不写入项目，只给「进入这个项目继续」预填，用户确认后才写进创作来源
+HANDOFF_IDEATION_DESCRIPTION = (
+    "交接给项目的构想：把和用户谈定的作品构想整理成一篇独立的文字（题材、人物、情节走向、风格等），"
+    "不含对话里的提问、寒暄或待确认事项；不直接写入项目，用户点「进入这个项目继续」时预填，确认后写进项目的"
+    "创作构想（广告/短片项目写进创作灵感 brief）。没有谈出构想时省略"
+)
+
+
 class CreateProjectToolRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1767,6 +1775,9 @@ class CreateProjectToolRequest(BaseModel):
     )
     target_duration: int | None = Field(default=None, gt=0, description="成片目标时长（秒）；仅广告/短片项目可用")
     brief: str | None = Field(default=None, description="创作简报（卖点、受众等）；仅广告/短片项目可用")
+    handoff_ideation: str | SkipJsonSchema[None] = Field(
+        default=None, max_length=IDEATION_MAX_LENGTH, description=HANDOFF_IDEATION_DESCRIPTION
+    )
     narration_delivery: NarrationDelivery = Field(
         default=POST_PRODUCTION,
         description=(

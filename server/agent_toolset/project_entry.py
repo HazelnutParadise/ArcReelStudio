@@ -38,6 +38,7 @@ CREATE_PROJECT = UnscopedToolDeclaration(
         "旁白交付方式缺省后期配音；选 use_tts 时省略的 TTS 模型、音色与语速以全局默认预填，写入后成为项目快照。"
         "同名项目已存在时返回 project_exists，不覆盖。广告/短片项目（content_mode=ad）不接受 default_duration "
         "与宫格分镜，target_duration 与 brief 仅广告/短片项目可用。元数据写入失败时回滚已创建的项目目录。"
+        "handoff_ideation 是交接给项目的构想，不写入项目，用户进入项目时预填后确认写入。"
     ),
     request_model=CreateProjectToolRequest,
     domain_key="project",
