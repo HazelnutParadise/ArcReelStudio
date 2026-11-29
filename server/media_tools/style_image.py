@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -90,14 +89,14 @@ async def set_style_image(
     )
 
 
-def set_style_image_summary(value: dict[str, Any]) -> str:
+def set_style_image_summary(value: SetStyleImageResult) -> str:
     lines = [
-        f"✅ 风格参考图已设为 {value['style_image']}（复制自所选图片），风格模版已取消。",
-        f"分析出的风格描述：{value['style_description']}",
+        f"✅ 风格参考图已设为 {value.style_image}（复制自所选图片），风格模版已取消。",
+        f"分析出的风格描述：{value.style_description}",
     ]
-    if value["existing_asset_sheets"]:
+    if value.existing_asset_sheets:
         lines.append(
-            f"⚠️  项目已有 {value['existing_asset_sheets']} 张资产图按旧风格生成，换风格不会重画它们，"
+            f"⚠️  项目已有 {value.existing_asset_sheets} 张资产图按旧风格生成，换风格不会重画它们，"
             "已生成的分镜图与视频同样保持旧风格。请告诉用户这一点，由用户决定哪些要重新生成。"
         )
     return "\n".join(lines)

@@ -2804,6 +2804,7 @@ export default {
   'tool_name_patch_episode_script': '編輯劇本',
   'tool_name_patch_episode_meta': '編輯分集標題',
   'tool_name_patch_project': '編輯專案資產',
+  'tool_name_set_style_image': '設定風格參考圖',
   'tool_name_rename_asset': '重新命名資產',
   'tool_name_merge_asset': '合併資產',
   'tool_name_retry_project_migration': '重試資料升級',

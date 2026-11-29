@@ -335,7 +335,8 @@ export default {
   'problem_parse_failed': "This unit's dialogue can't be read; check how it is written.",
   'problem_empty_speaker': 'This unit has a line with no speaking character.',
   'problem_project_migration_failed': "The project's data upgrade didn't finish, so nothing can be generated yet.",
-  'problem_project_style_not_set': "No visual style is set yet: asset images will use the model's default look, and changing the style later won't redraw them.",
+  'problem_project_style_not_set':
+    "No visual style is set yet: asset images will use the model's default look, and changing the style later won't redraw them.",
   'problem_project_schema_unsupported':
     "This project's data comes from an older version that can't be upgraded here. Upgrade it in upstream ArcReel first.",
   'problem_video_audio_switch_not_supported': 'The selected video model always produces audio and cannot mute it.',

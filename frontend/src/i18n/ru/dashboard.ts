@@ -3146,6 +3146,7 @@ export default {
   'tool_name_patch_episode_script': 'Редактировать сценарий',
   'tool_name_patch_episode_meta': 'Редактировать название серии',
   'tool_name_patch_project': 'Редактировать материалы проекта',
+  'tool_name_set_style_image': 'Задать референс стиля',
   'tool_name_rename_asset': 'Переименовать материал',
   'tool_name_merge_asset': 'Объединить материалы',
   'tool_name_retry_project_migration': 'Повторить обновление данных',

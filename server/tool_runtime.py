@@ -3704,14 +3704,14 @@ def _apply_special_settings(
             project_data[STYLE_DESCRIPTION_FIELD] = description
             diagnostics[STYLE_DESCRIPTION_FIELD] = ("set", _setting_preview(description))
             style_changed = True
-    for field in PROJECT_CARD_FIELDS:
-        if field in coerced:
-            value = coerced[field]
-            if project_data.get(field) == value:
-                diagnostics[field] = ("noop", _setting_preview(value))
+    for card_field in PROJECT_CARD_FIELDS:
+        if card_field in coerced:
+            value = coerced[card_field]
+            if project_data.get(card_field) == value:
+                diagnostics[card_field] = ("noop", _setting_preview(value))
             else:
-                apply_project_card_patch(project_data, {field: value})
-                diagnostics[field] = ("set", _setting_preview(value))
+                apply_project_card_patch(project_data, {card_field: value})
+                diagnostics[card_field] = ("set", _setting_preview(value))
     return style_changed
 
 
