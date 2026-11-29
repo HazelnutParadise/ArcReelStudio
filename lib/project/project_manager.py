@@ -282,6 +282,14 @@ class ProjectOverview(BaseModel):
     genre: str = Field(description="题材类型，如：古装宫斗、现代悬疑、玄幻修仙")
     theme: str = Field(description="核心主题，如：复仇与救赎、成长与蜕变")
     world_setting: str = Field(description="时代背景和世界观设定，100-200字")
+    # 有缺省值：旧供应商通道或模型漏写这个键时不让整份概述作废，读作「没写明故事时间」。
+    time_setting: str = Field(
+        default="",
+        description=(
+            "故事发生的时间：季节、月份或节令、常见时段（如：二月下旬、农历年后的冬末；故事跨越多个季节时按先后写出）。"
+            "原文与构想都没写明也推断不出时留空"
+        ),
+    )
     # language 是 LLM 输出存档字段；唯一真相源是顶层 project["source_language"]，
     # 由 generate_overview 在落盘时同步写入。所有度量/切分调用方一律读顶层字段，
     # 不要直接读 overview.language。
@@ -4193,7 +4201,7 @@ class ProjectManager:
             project_name: 项目名称
 
         Returns:
-            生成的 overview 字典，包含 synopsis, genre, theme, world_setting, generated_at
+            生成的 overview 字典，包含 synopsis, genre, theme, world_setting, time_setting, generated_at
         """
         from lib.backends.providers import CallPurpose
         from lib.backends.text_backends.base import TextGenerationRequest, TextTaskType

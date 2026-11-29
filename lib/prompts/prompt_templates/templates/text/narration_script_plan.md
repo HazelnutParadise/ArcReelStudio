@@ -9,7 +9,7 @@ i18n:
     description: "依朗讀節奏把原文逐字切成旁白解說分鏡，並登記出場資產與時長。"
     slots:
       target_language: "輸出語言"
-      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting}；缺值時傳 null"
+      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting, time_setting}；缺值時傳 null"
       novel_text: "逐字原文"
       assets: "已登記資產，物件 {characters, scenes, props}，每項是 [{name, aliases, appearance}] 清單（角括號已中和；衍生寫成「本體/衍生」）"
       character_names: "角色候選引用名稱清單"
@@ -26,7 +26,7 @@ i18n:
     description: "Splits the source text word for word into narration shots by reading pace, recording the assets on screen and each duration."
     slots:
       target_language: "Output language"
-      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting}; null when missing"
+      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting, time_setting}; null when missing"
       novel_text: "Verbatim source text"
       assets: "Registered assets, object {characters, scenes, props}, each a [{name, aliases, appearance}] list (angle brackets neutralized; variants written as “base/variant”)"
       character_names: "Candidate character reference names"
@@ -43,7 +43,7 @@ i18n:
     description: "Дословно делит исходный текст на кадры с закадровым текстом по темпу чтения и отмечает материалы в кадре и длительность."
     slots:
       target_language: "Язык вывода"
-      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting}; null при отсутствии"
+      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting, time_setting}; null при отсутствии"
       novel_text: "Дословный исходный текст"
       assets: "Зарегистрированные материалы, объект {characters, scenes, props}, каждый — список [{name, aliases, appearance}] (угловые скобки нейтрализованы; варианты пишутся как «основной/вариант»)"
       character_names: "Список имён персонажей-кандидатов для ссылок"
@@ -60,7 +60,7 @@ i18n:
     description: "Chia nguyên văn văn bản nguồn thành các phân cảnh thuyết minh theo nhịp đọc, ghi lại tài sản xuất hiện và thời lượng."
     slots:
       target_language: "Ngôn ngữ đầu ra"
-      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting}; null khi thiếu"
+      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting, time_setting}; null khi thiếu"
       novel_text: "Văn bản nguồn nguyên văn"
       assets: "Tài sản đã đăng ký, đối tượng {characters, scenes, props}, mỗi mục là danh sách [{name, aliases, appearance}] (dấu ngoặc nhọn đã được vô hiệu hóa; biến thể viết là “gốc/biến thể”)"
       character_names: "Danh sách tên nhân vật đề xuất để tham chiếu"
@@ -84,7 +84,7 @@ applies_to:
 output_schema: lib.script.script_models:NarrationScriptPlanDraft
 slots:
   target_language: 输出语言
-  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting}；缺值传 null
+  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting, time_setting}；缺值传 null
   novel_text: 逐字源文
   assets: 已登记资产，对象 {characters, scenes, props}，每项是 [{name, aliases, appearance}] 列表（尖括号已中和；衍生写作「本体/衍生」）
   character_names: 角色候选引用名列表

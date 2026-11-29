@@ -9,7 +9,7 @@ i18n:
     description: "為旁白解說已定稿的分鏡補上畫面與影片提示詞（image_prompt / video_prompt）。"
     slots:
       target_language: "輸出語言"
-      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting}；缺值時傳 null"
+      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting, time_setting}；缺值時傳 null"
       style: "專案風格"
       style_description: "專案風格描述"
       aspect_ratio: "畫面比例"
@@ -23,7 +23,7 @@ i18n:
     description: "Fills in the image and video prompts (image_prompt / video_prompt) for finalized narration shots."
     slots:
       target_language: "Output language"
-      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting}; null when missing"
+      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting, time_setting}; null when missing"
       style: "Project style"
       style_description: "Project style description"
       aspect_ratio: "Aspect ratio"
@@ -37,7 +37,7 @@ i18n:
     description: "Дописывает промпты изображения и видео (image_prompt / video_prompt) для утверждённых кадров с закадровым текстом."
     slots:
       target_language: "Язык вывода"
-      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting}; null при отсутствии"
+      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting, time_setting}; null при отсутствии"
       style: "Стиль проекта"
       style_description: "Описание стиля проекта"
       aspect_ratio: "Соотношение сторон"
@@ -51,7 +51,7 @@ i18n:
     description: "Bổ sung prompt hình ảnh và video (image_prompt / video_prompt) cho các phân cảnh thuyết minh đã chốt."
     slots:
       target_language: "Ngôn ngữ đầu ra"
-      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting}; null khi thiếu"
+      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting, time_setting}; null khi thiếu"
       style: "Phong cách dự án"
       style_description: "Mô tả phong cách dự án"
       aspect_ratio: "Tỷ lệ khung hình"
@@ -72,7 +72,7 @@ applies_to:
 output_schema: lib.script.script_models:NarrationVisualEpisodeScript
 slots:
   target_language: 输出语言
-  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting}；缺值传 null
+  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting, time_setting}；缺值传 null
   style: 项目风格
   style_description: 项目风格描述
   aspect_ratio: 画面比例
@@ -126,6 +126,8 @@ segments 表每个分镜已定稿（segment_id、逐字原文、时长、出场�
 - **video_prompt.camera_motion**：按画面内容自行选择。
 - **video_prompt.ambiance_audio**：{{ partial("shared/ambiance_audio_writing_guide") }}
 - **不写台词**：分镜原文就是旁白，整段由画外音交付；原文里角色说的话也由旁白转述，不另写成角色台词，视频提示词里不要让角色念出原文中的话。
+
+{{ partial("shared/visual_fidelity_rules", structured=True) }}
 
 # 创作目标
 

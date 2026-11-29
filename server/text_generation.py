@@ -108,6 +108,7 @@ from lib.script.script_models import (
     build_reference_units_script_plan_model,
 )
 from lib.script.script_skeleton import resolve_kind_items
+from lib.script.storyboard_consistency import storyboard_consistency_warnings
 from lib.script.storyboard_mentions import render_storyboard_mention_warnings, storyboard_mention_warnings
 from lib.speech.speech_composition import admit_script_unit
 from lib.speech.speech_rate import project_speech_rate_override
@@ -839,7 +840,7 @@ def _rewritten_mention_warnings(
     result_path: Path,
     rewritten: Sequence[str],
 ) -> list[dict[str, Any]]:
-    """本次重写条目的画面描述里没绑定参考图的 ``@[名称]``；剧本读不回来时不阻断回执。"""
+    """本次重写条目的画面描述里没绑定参考图的 ``@[名称]``、运镜矛盾与无出处的画面文字；剧本读不回来时不阻断回执。"""
     if not rewritten:
         return []
     try:
@@ -848,7 +849,10 @@ def _rewritten_mention_warnings(
     except OSError, ValueError:
         # 剧本已落盘，回执不能因为读回失败（文件缺失、I/O 故障、JSON 不合法）而失败。
         return []
-    return storyboard_mention_warnings(project, script, unit_ids=rewritten)
+    return [
+        *storyboard_mention_warnings(project, script, unit_ids=rewritten),
+        *storyboard_consistency_warnings(script, unit_ids=rewritten),
+    ]
 
 
 def _unbound_mentions_note(warnings: Sequence[Mapping[str, Any]]) -> str:

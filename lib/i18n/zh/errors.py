@@ -575,6 +575,8 @@ MESSAGES = {
     "ref_warn_silent_episode": "本集已关闭参考音频：不会上传参考音频，声音一致性不生效，台词仅用于提示词参考；成片是否有声音由所选模型决定",
     # 分镜画面描述里的 @[名称] 没有绑定到参考图
     "storyboard_warn_mention_unbound": "分镜 {unit_id} 的画面描述引用了 @[{name}]，但它未登记为资产或不在该分镜的引用字段里：不会编号为图N，将按名字原样发送",
+    "storyboard_warn_camera_motion_conflict": "分镜 {unit_id} 的运镜字段是 {camera_motion}，动作描述却写了「{phrase}」：运镜只写在 camera_motion，请改成一致",
+    "storyboard_warn_on_screen_text_unsourced": "分镜 {unit_id} 的画面文字「{text}」在该分镜的原文与口播里找不到原样出处：画面文字须逐字照抄原文",
     # Episode meta
     "episode_not_found": "集（id={episode}）不存在或尚无脚本文件",
     "storyboard_batch_script_invalid": "第 {episode} 集的正式脚本不能用于分镜批量生成：脚本结构与项目的生成模式不符，或脚本未绑定到这一集",

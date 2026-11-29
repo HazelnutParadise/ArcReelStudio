@@ -47,6 +47,7 @@ from lib.script.script_editor import ScriptEditError, new_item_id, patch_field, 
 from lib.script.script_models import PENDING_AUTHORING_FIELD
 from lib.script.script_review import content_fingerprint_of_data
 from lib.script.script_structure_validator import validate_script_structure
+from lib.script.storyboard_consistency import storyboard_consistency_warnings
 from lib.script.storyboard_mentions import storyboard_mention_warnings
 from lib.speech.speech_composition import SpeechAdmission, admit_script_unit, refresh_video_unit_replan_state
 
@@ -580,7 +581,10 @@ class ScriptBatchEditor:
             before_revision=before_revision,
             revision=revision,
             affected_ids=tuple(affected_ids),
-            warnings=tuple(storyboard_mention_warnings(project, candidate, unit_ids=affected_ids)),
+            warnings=(
+                *storyboard_mention_warnings(project, candidate, unit_ids=affected_ids),
+                *storyboard_consistency_warnings(candidate, unit_ids=affected_ids),
+            ),
         )
 
     def _prepare_manifest_commit(

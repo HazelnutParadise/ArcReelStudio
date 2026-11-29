@@ -157,6 +157,8 @@ protected: false
 
 {{ partial("shared/action_writing_guide") }}
 
+{{ partial("shared/visual_fidelity_rules", structured=False) }}
+
 # 统一引用语法
 
 {{ partial("shared/writing_syntax") }}

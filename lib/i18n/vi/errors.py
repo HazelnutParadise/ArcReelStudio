@@ -637,6 +637,8 @@ MESSAGES = {
         "không nằm trong các trường tham chiếu của phân cảnh đó: sẽ không được đánh số thành ảnh N mà gửi "
         "nguyên tên"
     ),
+    "storyboard_warn_camera_motion_conflict": 'Chuyển động máy quay của {unit_id} là {camera_motion}, nhưng mô tả hành động lại viết "{phrase}": chuyển động máy quay chỉ ghi ở camera_motion, hãy sửa cho khớp',
+    "storyboard_warn_on_screen_text_unsourced": 'Chữ trên màn hình "{text}" của {unit_id} không có nguyên văn trong văn bản nguồn hay lời thoại của phân cảnh đó: chữ trên màn hình phải chép đúng nguyên văn',
     # Episode meta
     "episode_not_found": "Không tìm thấy tập (id={episode}) hoặc tập chưa có tệp kịch bản",
     "storyboard_batch_script_invalid": "Không thể dùng kịch bản chính thức của tập {episode} để tạo hàng loạt phân cảnh: cấu trúc kịch bản không khớp với chế độ tạo của dự án, hoặc kịch bản chưa gắn với tập này",

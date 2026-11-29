@@ -326,7 +326,7 @@ describe("OverviewCanvas", () => {
     expect(screen.queryByRole("textbox", { name: "创作构想" })).not.toBeInTheDocument();
   });
 
-  it("saves the four story fields together, trimmed", async () => {
+  it("saves every story field together, trimmed", async () => {
     const user = userEvent.setup();
     const update = vi.spyOn(API, "updateOverview").mockResolvedValue({ success: true });
     renderOverview();
@@ -342,6 +342,7 @@ describe("OverviewCanvas", () => {
         genre: "悬疑",
         theme: "growth",
         world_setting: "palace",
+        time_setting: "",
       }),
     );
   });

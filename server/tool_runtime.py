@@ -2640,7 +2640,7 @@ PROJECT_SETTINGS = (
     "narration_speed",
     "character_voice_binding",
 )
-PROJECT_OVERVIEW_FIELDS = ("synopsis", "genre", "theme", "world_setting")
+PROJECT_OVERVIEW_FIELDS = ("synopsis", "genre", "theme", "world_setting", "time_setting")
 EPISODE_META_FIELDS = ("title",)
 
 _SOURCE_LANGUAGE_VALUES = ("zh", "en", "vi", "ru")

@@ -9,7 +9,7 @@ i18n:
     description: "把已確認的參考生影片單元正文擴寫出景別、構圖、運鏡與畫面細節。"
     slots:
       target_language: "輸出語言"
-      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting}；缺值時傳 null"
+      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting, time_setting}；缺值時傳 null"
       style: "專案風格值"
       style_description: "專案風格描述"
       aspect_ratio: "畫面比例（例如 9:16）"
@@ -26,7 +26,7 @@ i18n:
     description: "Expands confirmed reference-to-video unit bodies with shot size, composition, camera movement and visual detail."
     slots:
       target_language: "Output language"
-      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting}; null when missing"
+      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting, time_setting}; null when missing"
       style: "Project style value"
       style_description: "Project style description"
       aspect_ratio: "Aspect ratio (e.g. 9:16)"
@@ -43,7 +43,7 @@ i18n:
     description: "Дополняет утверждённые тексты блоков видео по референсу планом, композицией, движением камеры и деталями изображения."
     slots:
       target_language: "Язык вывода"
-      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting}; null при отсутствии"
+      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting, time_setting}; null при отсутствии"
       style: "Значение стиля проекта"
       style_description: "Описание стиля проекта"
       aspect_ratio: "Соотношение сторон (например, 9:16)"
@@ -60,7 +60,7 @@ i18n:
     description: "Mở rộng nội dung các đơn vị video tham chiếu đã xác nhận với cỡ cảnh, bố cục, chuyển động máy quay và chi tiết hình ảnh."
     slots:
       target_language: "Ngôn ngữ đầu ra"
-      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting}; null khi thiếu"
+      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting, time_setting}; null khi thiếu"
       style: "Giá trị phong cách dự án"
       style_description: "Mô tả phong cách dự án"
       aspect_ratio: "Tỷ lệ khung hình (ví dụ 9:16)"
@@ -82,7 +82,7 @@ applies_to:
 output_schema: lib.script.script_models:ReferencePromptAuthoringFlatScript
 slots:
   target_language: 输出语言
-  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting}；缺值传 null
+  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting, time_setting}；缺值传 null
   style: 项目风格值
   style_description: 项目风格描述
   aspect_ratio: 画面比例（如 9:16）
@@ -158,6 +158,8 @@ protected: false
 - 反例（写外貌）：「身穿某色服装的角色A 站在某色场景A 前」——外貌 / 服装 / 颜色应由参考图承担，且未用 `@[名称]` 引用。
 - 场景引用逐 unit 保留：script_plan 正文里该 unit 引用的场景资产必须在展开后的正文中照常 `@` 引用，
   不因为上一个 unit 已经引用过同一场景就省略；script_plan 未引用场景而候选表里有匹配该地点的场景时，补上引用。
+
+{{ partial("shared/visual_fidelity_rules", structured=False) }}
 
 `title` 给本集拟一个简短标题。请按 script_plan_units 顺序逐 unit 产出。
 {% if instructions %}

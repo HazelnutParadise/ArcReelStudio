@@ -637,3 +637,16 @@ def test_script_plan_basis_is_stable_across_source_line_endings() -> None:
         project=project,
     )
     assert reconstructed.digest == frozen.digest
+
+
+def test_episode_script_basis_takes_story_time_only_when_set() -> None:
+    overview = {"synopsis": "概述", "genre": "剧情", "theme": "成长", "world_setting": "古城"}
+    project: dict[str, object] = {"content_mode": "drama", "generation_mode": "storyboard", "overview": overview}
+    baseline = build_episode_script_basis(project=project)
+
+    blank = build_episode_script_basis(project={**project, "overview": {**overview, "time_setting": "  "}})
+    timed = build_episode_script_basis(project={**project, "overview": {**overview, "time_setting": "二月下旬"}})
+
+    # 旧项目没有故事时间：依据不变，已有产物不会因为新增字段读作过期
+    assert blank.digest == baseline.digest
+    assert timed.digest != baseline.digest

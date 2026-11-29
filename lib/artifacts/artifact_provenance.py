@@ -138,7 +138,7 @@ def project_script_plan_prompt_inputs(
 
     inputs: dict[str, object] = {
         "episode": episode,
-        "project_overview": {field: overview.get(field, "") for field in (*_AD_OVERVIEW_FIELDS, "world_setting")},
+        "project_overview": _project_overview(overview, (*_AD_OVERVIEW_FIELDS, "world_setting")),
         "characters": _project_script_plan_asset_mapping(project.get("characters")),
         "scenes": _project_script_plan_asset_mapping(project.get("scenes")),
         "props": _project_script_plan_asset_mapping(project.get("props")),
@@ -295,7 +295,7 @@ def project_episode_script_prompt_inputs(project: Mapping[str, object]) -> dict[
         raise ValueError("episode script source_language must be a string or null")
 
     return {
-        "overview": {field: overview.get(field, "") for field in (*_AD_OVERVIEW_FIELDS, "world_setting")},
+        "overview": _project_overview(overview, (*_AD_OVERVIEW_FIELDS, "world_setting")),
         "style": _optional_string(project.get("style"), "style"),
         "style_description": _optional_string(project.get("style_description"), "style_description"),
         "aspect_ratio": aspect_ratio,
@@ -339,7 +339,11 @@ def project_ad_episode_script_inputs(
     overview_fields = (
         (*_AD_OVERVIEW_FIELDS, "world_setting") if generation_mode == "storyboard" else _AD_OVERVIEW_FIELDS
     )
-    projected_overview = {field: overview.get(field, "") for field in overview_fields}
+    projected_overview = (
+        _project_overview(overview, overview_fields)
+        if generation_mode == "storyboard"
+        else {field: overview.get(field, "") for field in overview_fields}
+    )
     target_language = project.get("source_language") or _DEFAULT_SOURCE_LANGUAGE
     if not isinstance(target_language, str):
         raise ValueError("ad source_language must be a string or null")
@@ -363,6 +367,19 @@ def project_ad_episode_script_inputs(
     if generation_mode == "storyboard":
         inputs["speech_rate_override"] = project_speech_rate_override(project)
     return inputs
+
+
+def _project_overview(overview: Mapping[object, object], fields: tuple[str, ...]) -> dict[str, object]:
+    """概述投影进依据：``time_setting``（故事时间）只在填了值时进入。
+
+    旧项目没有这个键，依据摘要不因新增字段而变；填了故事时间之后它进入渲染出的提示词，
+    依据随之变化，已有产物读作过期。
+    """
+    projected: dict[str, object] = {field: overview.get(field, "") for field in fields}
+    time_setting = overview.get("time_setting")
+    if isinstance(time_setting, str) and time_setting.strip():
+        projected["time_setting"] = time_setting
+    return projected
 
 
 def _mapping_or_empty(value: object) -> Mapping[object, object]:
