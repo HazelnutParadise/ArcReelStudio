@@ -146,6 +146,9 @@ export function OverviewCanvas({ projectName, projectData, readOnly = false }: O
                 readOnly={readOnly}
                 canGenerate={hasWholeSource || hasIdeation || hasStorySetting(projectData.overview)}
                 generateFromIdeationOnly={hasIdeation && !hasWholeSource}
+                ideationChanged={
+                  (projectData.ideation?.trim() ?? "") !== (projectData.overview?.ideation_basis?.trim() ?? "")
+                }
                 generating={generating}
                 generateError={generateError}
                 onGenerate={runGenerate}

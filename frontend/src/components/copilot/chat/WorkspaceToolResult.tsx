@@ -136,9 +136,14 @@ function HandoffDialog({
     try {
       const idea = text.trim();
       if (carry && idea) {
-        // 修改名片的结果不带创作类型，这时查一次项目
-        const contentMode = project.contentMode ?? (await API.getProject(project.name)).project.content_mode;
-        await API.updateProject(project.name, contentMode === "ad" ? { brief: idea } : { ideation: idea });
+        // 项目可能已有构想（再次交接、或项目里的 Agent 已经改过）：接在后面，不覆盖已有内容
+        const { project: current } = await API.getProject(project.name);
+        const field = current.content_mode === "ad" ? "brief" : "ideation";
+        const existing = current[field]?.trim() ?? "";
+        if (!existing.includes(idea)) {
+          const next = existing ? `${existing}\n\n${idea}` : idea;
+          await API.updateProject(project.name, { [field]: next.slice(0, IDEATION_MAX_LENGTH) });
+        }
       }
     } catch (err) {
       useAppStore.getState().pushToast(t("workspace_handoff_failed", { message: errMsg(err) }), "error");

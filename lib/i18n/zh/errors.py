@@ -779,7 +779,7 @@ MESSAGES = {
     "rewrite_unavailable": "当前部署未开启会话记录存储，无法改写消息",
     "rewrite_interrupt_timeout": "等待当前回复停止超时，请稍后重试",
     "rewrite_failed": "消息改写失败，请稍后重试",
-    "overview_source_empty": "源目录为空，无法生成概述",
+    "overview_source_empty": "还没有原文，也没有创作构想，无法生成故事设定。请上传原文或写下创作构想",
     "text_provider_not_configured": "请先配置文本供应商：在「全局设置 → 供应商」页面配置至少一个供应商",
     "presentation_unavailable": "所选视频演示不可用，或旁白已超出实际媒体边界",
     "project_config_invalid": "项目配置无效，请检查参数后重试",

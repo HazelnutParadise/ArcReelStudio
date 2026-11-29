@@ -841,7 +841,7 @@ MESSAGES = {
     "rewrite_unavailable": "Không thể sửa tin nhắn vì bản triển khai hiện tại chưa bật lưu trữ hội thoại",
     "rewrite_interrupt_timeout": "Hết thời gian chờ phản hồi hiện tại dừng lại, vui lòng thử lại",
     "rewrite_failed": "Sửa tin nhắn thất bại, vui lòng thử lại",
-    "overview_source_empty": "Thư mục nguồn trống; không thể tạo tổng quan",
+    "overview_source_empty": "Chưa có nguyên văn hay ý tưởng sáng tác nên chưa tạo được thiết lập câu chuyện. Hãy tải nguyên văn lên hoặc viết ý tưởng sáng tác",
     "text_provider_not_configured": "Vui lòng cấu hình nhà cung cấp văn bản trước: thêm ít nhất một nhà cung cấp trong Cài đặt → Nhà cung cấp",
     "presentation_unavailable": "Bản trình bày video đã chọn không khả dụng hoặc lời thuyết minh vượt quá giới hạn phương tiện",
     "project_config_invalid": "Cấu hình dự án không hợp lệ; hãy kiểm tra tham số và thử lại",

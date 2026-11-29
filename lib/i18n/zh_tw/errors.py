@@ -778,7 +778,7 @@ MESSAGES = {
     "rewrite_unavailable": "當前部署未開啟會話記錄儲存，無法改寫訊息",
     "rewrite_interrupt_timeout": "等待當前回覆停止逾時，請稍後重試",
     "rewrite_failed": "訊息改寫失敗，請稍後重試",
-    "overview_source_empty": "源目錄為空，無法生成概述",
+    "overview_source_empty": "還沒有原文，也沒有創作構想，無法生成故事設定。請上傳原文或寫下創作構想",
     "text_provider_not_configured": "請先設定文字供應商：在「全域設定 → 供應商」頁面設定至少一個供應商",
     "presentation_unavailable": "所選影片演示不可用，或旁白已超出實際媒體邊界",
     "project_config_invalid": "專案設定無效，請檢查引數後重試",

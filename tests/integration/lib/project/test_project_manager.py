@@ -910,6 +910,8 @@ class TestProjectManager:
         assert "阿公过世后家人找到一张千万发票" in backend.last_request.prompt
         assert "第一章 发票藏在佛龛后面" in backend.last_request.prompt
         assert pm.load_project("demo")["ideation"] == "阿公过世后家人找到一张千万发票"
+        # 记下这份故事设定依据的构想，构想之后再改时界面据此提示故事设定已过时
+        assert pm.load_project("demo")["overview"]["ideation_basis"] == "阿公过世后家人找到一张千万发票"
 
     @pytest.mark.parametrize("lang", ["zh", "en", "vi"])
     @pytest.mark.asyncio

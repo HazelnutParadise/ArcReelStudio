@@ -3685,9 +3685,9 @@ def _patch_project_sync(
                         diagnostics[key] = ("clear", None) if key in project_data else ("noop", None)
                         project_data.pop(key, None)
                     elif current == field_value:
-                        diagnostics[key] = ("noop", current)
+                        diagnostics[key] = ("noop", _setting_preview(current))
                     else:
-                        diagnostics[key] = ("set", field_value)
+                        diagnostics[key] = ("set", _setting_preview(field_value))
                         project_data[key] = field_value
                 try:
                     validate_project_narration_config(project_data)

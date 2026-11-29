@@ -48,8 +48,6 @@ export function changesOf(change: Payload | null): Change[] {
 export interface HandoffTarget {
   name: string;
   title: string;
-  /** 项目的创作类型；结果里没有时为 undefined，交接时再查。 */
-  contentMode?: string;
 }
 
 /** 交接目标：建立的项目，或改了名片的项目。 */
@@ -57,10 +55,7 @@ export function handoffTarget(tool: string, payload: Payload): HandoffTarget | n
   if (tool === "create_project") {
     const name = payload.project && asRecord(payload.project)?.name;
     const project = asRecord(asRecord(payload.project)?.project);
-    const contentMode = project?.content_mode;
-    return typeof name === "string"
-      ? { name, title: text(project?.title), contentMode: typeof contentMode === "string" ? contentMode : undefined }
-      : null;
+    return typeof name === "string" ? { name, title: text(project?.title) } : null;
   }
   if (tool === "update_project_card") {
     const card = asRecord(payload.project_card);

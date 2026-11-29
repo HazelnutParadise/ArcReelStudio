@@ -311,7 +311,7 @@ class TestProjectsRouter:
 
             gen_overview_bad = client.post("/api/v1/projects/bad/generate-overview")
             assert gen_overview_bad.status_code == 400
-            assert "源目录为空" in gen_overview_bad.json()["detail"]
+            assert "还没有原文，也没有创作构想" in gen_overview_bad.json()["detail"]
 
             # 供应商未配置属另一类原因，与「源目录为空」区分（各自映射独立 i18n key）
             gen_overview_no_provider = client.post("/api/v1/projects/no-provider/generate-overview")

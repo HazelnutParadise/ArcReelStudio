@@ -68,6 +68,8 @@ interface StorySettingProps {
   canGenerate: boolean;
   /** 来源只有创作构想、没有完整原文：生成入口与读取提示改说「构想」。 */
   generateFromIdeationOnly?: boolean;
+  /** 创作构想在这份故事设定生成之后改过：提示故事设定已跟不上，可以重新生成。 */
+  ideationChanged?: boolean;
   /** 正在从原文生成：显示骨架与「正在读取原文…」，完成后就地填入。 */
   generating: boolean;
   generateError: StoryGenerateError | null;
@@ -88,6 +90,7 @@ export function StorySetting({
   readOnly,
   canGenerate,
   generateFromIdeationOnly = false,
+  ideationChanged = false,
   generating,
   generateError,
   onGenerate,
@@ -258,6 +261,9 @@ export function StorySetting({
         ) : null}
       </div>
       {description ? <p className="max-w-[40em] text-sm text-muted-foreground">{description}</p> : null}
+      {ideationChanged && hasContent && !generating && !readOnly ? (
+        <p className="max-w-[40em] text-sm text-warn">{t("overview_ideation_changed")}</p>
+      ) : null}
 
       {generateError && !generating && !readOnly ? (
         <div role="alert" className="flex flex-col gap-1.5 text-sm text-destructive">

@@ -4238,6 +4238,8 @@ class ProjectManager:
         overview = ProjectOverview.model_validate_json(response_text)
         overview_dict = overview.model_dump()
         overview_dict["generated_at"] = datetime.now(UTC).isoformat()
+        # 这份故事设定依据的构想：构想之后被改动时，界面据此提示故事设定已过时、可以重新生成
+        overview_dict["ideation_basis"] = ideation
 
         # 保存到 project.json（RMW 在单一 _project_lock 内完成，避免并发覆盖其它字段）
         def _mutate(project: dict) -> None:

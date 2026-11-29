@@ -855,7 +855,7 @@ MESSAGES = {
     "rewrite_unavailable": "Message editing is unavailable because conversation storage is turned off",
     "rewrite_interrupt_timeout": "Timed out waiting for the current reply to stop, please try again",
     "rewrite_failed": "Editing the message failed, please try again",
-    "overview_source_empty": "Source directory is empty; cannot generate overview",
+    "overview_source_empty": "There is no source text or story idea yet, so the story setting cannot be generated. Upload a source or write a story idea",
     "text_provider_not_configured": "Please configure a text provider first: add at least one provider in Settings → Providers",
     "presentation_unavailable": "The selected video presentation is unavailable or no longer fits its media boundary",
     "project_config_invalid": "Invalid project configuration; check the parameters and retry",

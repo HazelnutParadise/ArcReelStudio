@@ -18,6 +18,8 @@ export interface ProjectOverview {
   theme: string;
   world_setting: string;
   generated_at?: string;
+  /** 生成这份故事设定时依据的创作构想；和现在的构想不同，表示构想改过、故事设定还没跟上。 */
+  ideation_basis?: string;
 }
 
 /**

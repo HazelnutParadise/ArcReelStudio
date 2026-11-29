@@ -276,6 +276,20 @@ describe("OverviewCanvas", () => {
     expect(screen.getByRole("button", { name: "从构想生成" })).toBeInTheDocument();
   });
 
+  it("says the story setting is behind once the idea changed after it was generated", () => {
+    const overview = { synopsis: "summary", genre: "g", theme: "t", world_setting: "w" };
+    const changed = renderOverview({
+      projectData: makeProjectData({ ideation: "新的构想", overview: { ...overview, ideation_basis: "旧的构想" } }),
+    });
+    expect(screen.getByText(/创作构想改过了/)).toBeInTheDocument();
+    changed.unmount();
+
+    renderOverview({
+      projectData: makeProjectData({ ideation: "新的构想", overview: { ...overview, ideation_basis: "新的构想" } }),
+    });
+    expect(screen.queryByText(/创作构想改过了/)).not.toBeInTheDocument();
+  });
+
   it("keeps the story idea out of ad projects", () => {
     renderOverview({ projectData: makeProjectData({ content_mode: "ad", ideation: "x" }) });
 

@@ -359,6 +359,7 @@ export default {
   'overview_ideation_hint': 'Where this story is headed: characters, conflict, ending. The story setting is drawn from the idea and the source, and the Agent revises the idea when you give it new material.',
   'overview_ideation_placeholder': 'Describe the story you want to make: who the lead is, what happens to them, how it ends…',
   'overview_ideation_empty': 'No story idea yet',
+  'overview_ideation_changed': 'The story idea has changed since this story setting was made. Regenerate it to catch up.',
   'overview_generate_from_ideation': 'Generate from the idea',
   'overview_regenerate_from_ideation': 'Regenerate from the idea',
   'overview_reading_ideation': 'Reading the idea…',

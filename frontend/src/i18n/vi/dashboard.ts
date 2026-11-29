@@ -361,6 +361,7 @@ export default {
   'overview_ideation_hint': 'Hướng đi của câu chuyện: nhân vật, xung đột, kết thúc. Thiết lập câu chuyện được rút ra từ ý tưởng và nguyên văn; khi bạn đưa tư liệu mới, Agent sẽ quay lại sửa phần này.',
   'overview_ideation_placeholder': 'Viết câu chuyện bạn muốn làm: nhân vật chính là ai, gặp chuyện gì, kết thúc ra sao…',
   'overview_ideation_empty': 'Chưa có ý tưởng sáng tác',
+  'overview_ideation_changed': 'Ý tưởng sáng tác đã thay đổi sau khi thiết lập câu chuyện này được tạo. Hãy tạo lại để cập nhật.',
   'overview_generate_from_ideation': 'Tạo từ ý tưởng',
   'overview_regenerate_from_ideation': 'Tạo lại từ ý tưởng',
   'overview_reading_ideation': 'Đang đọc ý tưởng…',

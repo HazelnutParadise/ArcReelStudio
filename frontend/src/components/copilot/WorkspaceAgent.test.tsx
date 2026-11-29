@@ -160,6 +160,10 @@ describe("workspace agent", () => {
   it("hands a created project over to its project agent, carrying the idea as its story idea", async () => {
     const user = userEvent.setup();
     const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
+    vi.spyOn(API, "getProject").mockResolvedValue({
+      project: { title: "长安夜", content_mode: "drama" } as never,
+      scripts: {},
+    });
     useAssistantStore.setState({
       currentSessionId: "w-1",
       turns: [
@@ -190,17 +194,17 @@ describe("workspace agent", () => {
     expect(useAppStore.getState().assistantPanelOpen).toBe(true);
   });
 
-  it("carries the idea into the creative brief of an ad project whose mode it looks up", async () => {
+  it("appends the idea to an existing creative brief of an ad project instead of replacing it", async () => {
     const user = userEvent.setup();
     const update = vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
-    const getProject = vi
-      .spyOn(API, "getProject")
-      .mockResolvedValue({ project: { title: "夏日茶饮", content_mode: "ad" } as never, scripts: {} });
+    const getProject = vi.spyOn(API, "getProject").mockResolvedValue({
+      project: { title: "夏日茶饮", content_mode: "ad", brief: "主打年轻上班族" } as never,
+      scripts: {},
+    });
     useAssistantStore.setState({
       currentSessionId: "w-1",
       turns: [
         { type: "assistant", uuid: "idea", content: [{ type: "text", text: "清爽一夏的茶饮广告" }] },
-        // 修改名片的结果不带创作类型，进入前查一次项目
         toolTurn(
           "update_project_card",
           { project_name: "tea", title: "夏日茶饮" },
@@ -215,7 +219,7 @@ describe("workspace agent", () => {
 
     await waitFor(() => expect(location.history.at(-1)).toBe("/app/projects/tea"));
     expect(getProject).toHaveBeenCalledWith("tea");
-    expect(update).toHaveBeenCalledWith("tea", { brief: "清爽一夏的茶饮广告" });
+    expect(update).toHaveBeenCalledWith("tea", { brief: "主打年轻上班族\n\n清爽一夏的茶饮广告" });
   });
 
   it("hands over without writing the idea when the user unticks it", async () => {

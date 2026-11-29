@@ -341,6 +341,7 @@ export default {
   'overview_ideation_hint': '這部作品的方向：人物、衝突、結局都可以寫。故事設定依構想和原文整理，你給 Agent 新素材時，它也會回頭修正這裡。',
   'overview_ideation_placeholder': '寫下你想拍的故事：主角是誰、遇到什麼事、最後怎麼收尾…',
   'overview_ideation_empty': '還沒有創作構想',
+  'overview_ideation_changed': '創作構想改過了，這份故事設定還是依之前的構想整理的。可以從構想重新生成。',
   'overview_generate_from_ideation': '從構想生成',
   'overview_regenerate_from_ideation': '從構想重新生成',
   'overview_reading_ideation': '正在讀取構想…',
