@@ -25,7 +25,7 @@ from lib.infra.api_errors import ApiError, NotFoundError
 from lib.infra.async_thread import run_sync_transaction
 from lib.project.asset_derivatives import derivative_table, ensure_derivative_table
 from lib.project.asset_types import ASSET_SPECS, asset_name_comparison_key, resolve_asset_key
-from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH
+from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH, mark_overview_caught_up
 from lib.project.project_manager import ProjectManager
 from lib.script.script_batch_edit import ScriptBatchEditCommand, ScriptBatchEditor, script_revision
 from server.services.asset_library_fields import LIBRARY_ASSET_TEXT_FIELDS, update_library_asset_fields
@@ -120,6 +120,7 @@ class OverviewUnit:
             if not isinstance(data.get("overview"), dict):
                 data["overview"] = {}
             data["overview"].update(updates)
+            mark_overview_caught_up(data)
 
         try:
             pm.update_project(project, _mutate)

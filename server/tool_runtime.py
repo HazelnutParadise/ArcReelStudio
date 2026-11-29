@@ -143,7 +143,7 @@ from lib.project.asset_merge import (
     AssetMergeReport,
 )
 from lib.project.asset_types import ASSET_SPECS
-from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH
+from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH, mark_overview_caught_up
 from lib.project.project_manager import ProjectManager, is_reference_video_project
 from lib.project.project_migration_failure import (
     MigrationFailureRecord,
@@ -3584,7 +3584,7 @@ def _format_settings(changes: dict[str, tuple[str, Any]]) -> str:
     unchanged = [key for key, (operation, _) in changes.items() if operation == "noop"]
     parts = []
     if set_items:
-        parts.append("已更新 " + ", ".join(f"{key}={_setting_preview(value)}" for key, value in set_items))
+        parts.append("已更新 " + ", ".join(f"{key}={value}" for key, value in set_items))
     if cleared:
         parts.append("已清除 " + ", ".join(cleared))
     if unchanged:
@@ -3657,6 +3657,7 @@ def _patch_project_sync(
                 for key, field_value in overview_patch.items():
                     changes[key] = "noop" if overview.get(key) == field_value else "set"
                     overview[key] = field_value
+                mark_overview_caught_up(project_data)
 
             services.projects.update_project(scope.project_name, mutate_overview)
             return ToolOutcome(

@@ -69,7 +69,12 @@ from lib.project import deleted_projects
 from lib.project.asset_fingerprints import compute_asset_fingerprints
 from lib.project.asset_types import asset_name_comparison_key
 from lib.project.project_change_hints import project_change_source
-from lib.project.project_ideation import IDEATION_FIELD, IDEATION_MAX_LENGTH, ideation_problem
+from lib.project.project_ideation import (
+    IDEATION_FIELD,
+    IDEATION_MAX_LENGTH,
+    ideation_problem,
+    mark_overview_caught_up,
+)
 from lib.project.project_manager import EmptySourceError, EpisodeScriptReboundError, get_project_manager
 from lib.prompts.style_templates import is_known_template, resolve_template_prompt
 from lib.script.blank_script import BlankScriptError, start_blank_script
@@ -2057,6 +2062,7 @@ async def update_overview(name: str, req: UpdateOverviewRequest, _t: Translator)
                     project["overview"]["theme"] = req.theme
                 if req.world_setting is not None:
                     project["overview"]["world_setting"] = req.world_setting
+                mark_overview_caught_up(project)
                 captured["overview"] = project["overview"]
 
             with project_change_source("webui"):

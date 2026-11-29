@@ -1686,6 +1686,19 @@ class TestPatchProjectBriefSetting:
 class TestPatchProjectIdeationSetting:
     """ideation 是非广告项目的创作构想（项目的一份来源），经 settings 白名单写入/清除；广告项目用 brief，拒绝。"""
 
+    async def test_long_ideation_receipt_shows_the_real_length_only_once(self, ctx: ToolHarness) -> None:
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"ideation": "甲" * 100}})
+        assert out.problem is None
+        assert "（共 100 字）" in out.value.message
+        assert "甲" * 61 not in out.value.message
+        assert "甲" * 61 not in str(out.value.changes)
+
+    async def test_syncing_the_story_setting_catches_it_up_with_the_idea(self, ctx: ToolHarness) -> None:
+        await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"ideation": "新的构想"}})
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"overview": {"synopsis": "按新构想改写的梗概"}})
+        assert out.problem is None
+        assert ctx.pm.load_project("demo")["overview"]["ideation_basis"] == "新的构想"
+
     async def test_set_and_clear_ideation_on_non_ad_project(self, ctx: ToolHarness) -> None:
         out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"ideation": "阿公过世后家人找到一张千万发票"}})
         assert out.problem is None

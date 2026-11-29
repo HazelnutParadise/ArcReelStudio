@@ -141,8 +141,8 @@ function HandoffDialog({
         const field = current.content_mode === "ad" ? "brief" : "ideation";
         const existing = current[field]?.trim() ?? "";
         if (!existing.includes(idea)) {
-          const next = existing ? `${existing}\n\n${idea}` : idea;
-          await API.updateProject(project.name, { [field]: next.slice(0, IDEATION_MAX_LENGTH) });
+          // 合起来超过构想上限时不截断：后端拒绝，下面的提示把原因告诉用户，构想留在对话框里可以删减后再进
+          await API.updateProject(project.name, { [field]: existing ? `${existing}\n\n${idea}` : idea });
         }
       }
     } catch (err) {

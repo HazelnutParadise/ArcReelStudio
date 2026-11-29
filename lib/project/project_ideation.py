@@ -27,4 +27,25 @@ def ideation_problem(value: object, content_mode: object) -> str | None:
     return None
 
 
-__all__ = ["IDEATION_FIELD", "IDEATION_MAX_LENGTH", "ideation_problem"]
+IDEATION_BASIS_FIELD = "ideation_basis"
+
+
+def mark_overview_caught_up(project: dict) -> None:
+    """有人写了故事设定（生成、手改或 Agent 同步）：记下它此刻对应的构想，界面不再提示故事设定跟不上构想。
+
+    在写 ``overview`` 的同一次 read-modify-write 里调用；``overview`` 不是映射时不动。
+    """
+    overview = project.get("overview")
+    if not isinstance(overview, dict):
+        return
+    ideation = project.get(IDEATION_FIELD)
+    overview[IDEATION_BASIS_FIELD] = ideation.strip() if isinstance(ideation, str) else ""
+
+
+__all__ = [
+    "IDEATION_BASIS_FIELD",
+    "IDEATION_FIELD",
+    "IDEATION_MAX_LENGTH",
+    "ideation_problem",
+    "mark_overview_caught_up",
+]
