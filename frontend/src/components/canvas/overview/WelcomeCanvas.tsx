@@ -46,8 +46,9 @@ export function WelcomeCanvas({
       await API.updateProject(projectName, { ideation: idea });
     } catch (err) {
       setSaveError(errMsg(err));
-      setSaving(false);
       return;
+    } finally {
+      setSaving(false);
     }
     // 先开始生成：概览随即切到读取中的骨架，刷新到达后欢迎页不会再闪回
     onIdeationSaved();
