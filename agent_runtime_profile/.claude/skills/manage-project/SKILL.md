@@ -54,8 +54,13 @@ mcp__arcreel__patch_project({"overview": {"genre": "悬疑", "theme": "复仇与
 - `narration_voice`：非空字符串（音色 id 照供应商文档）设置 / `null` 清除。项目 TTS 快照里的旁白音色，只影响当前项目；TTS 配音项目必须有音色，清除会被拒
 - `narration_speed`：正的有限数值（如 `1.2`）设置 / `null` 清除。项目 TTS 快照里的配音语速，只影响当前项目；清除表示不向供应商传语速
 - `character_voice_binding`：`"prompt" / "reference_audio"` 设置 / `null` 清除回默认（`prompt`）。角色声音靠什么约束：`prompt` 把角色 `voice_style` 写进提示词做软约束，`reference_audio` 才把角色已设的参考音频随请求挂给视频模型换取原生音色一致。要原生一致须两件事同时成立：本项设为 `reference_audio` 且该角色配了参考音频
+- `style_template_id`：内置风格模版 id 设置 / `null` 取消风格。可选 id 见工具说明（写错会列出全部 id）。与 Web 设置页「风格」同一套规则：模版与风格参考图二选一，选模版会展开写入 `style` 并取消参考图，`null` 连同参考图一起清掉。用户描述了想要的画风但没有现成图时，挑最接近的模版并说明选了哪个
+- `style_description`：非空字符串，只在已有风格参考图时可改，是那张图分析出的风格描述，可按用户要求微调措辞。设参考图用 `mcp__arcreel__set_style_image`，传项目里已有图片的相对路径（如某张资产图），它与 Web 上传参考图同一套逻辑：复制图片、请文本模型分析风格（收费一次）、取消模版
+- `title` / `description`：项目名片的标题（≤200 字）与给人看的简介（≤2000 字），首尾空白会去掉。简介不参与任何生成，故事设定写 `overview`
 
-`generation_mode`、`grid_storyboard` 不在白名单内，`patch_project` 会拒绝写入：`generation_mode` 项目创建后不可更改，用户要求改生成方式（storyboard ↔ reference_video）时明确告知不可更改、无绕过方式；`grid_storyboard` 由用户在 Web 设置页开关，用户要求改宫格装配时指引其前往设置页操作，并告知开关只影响后续生成——已生成的分镜图不会自动失效，要按新装配方式出图须显式重新生成对应分镜。
+换风格随时可以，但不会重画已生成的图：结果里出现「已有 N 张资产图按旧风格生成」时，转告用户，由用户决定重画哪些，不要自行批量重新生成。资产图开工前项目还没设风格时，生产计划「资产图」一步会带 `project_style_not_set` 提示（只提示不阻断）：先问用户要哪种风格，写好再出图。
+
+`generation_mode`、`grid_storyboard`、`style` 不在白名单内（`style` 经 `style_template_id` 或参考图写入），`patch_project` 会拒绝写入：`generation_mode` 项目创建后不可更改，用户要求改生成方式（storyboard ↔ reference_video）时明确告知不可更改、无绕过方式；`grid_storyboard` 由用户在 Web 设置页开关，用户要求改宫格装配时指引其前往设置页操作，并告知开关只影响后续生成——已生成的分镜图不会自动失效，要按新装配方式出图须显式重新生成对应分镜。
 
 `overview` 白名单字段：`synopsis` / `genre` / `theme` / `world_setting`，**merge 语义**（只改传入字段、
 概述不存在时创建）。**修订概述需用户显式意图驱动**（避免静默覆盖人工编辑过的字段）。

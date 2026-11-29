@@ -40,6 +40,7 @@ from lib.workflow.workflow_plan import (
     WorkflowTaskObservation,
     build_workflow_plan,
     draft_repair_resource_id,
+    project_style_problems,
 )
 from lib.workflow.workflow_state import WorkflowBlocker, WorkflowStateService, WorkflowStatus
 from server.draft_workflow import DraftDocType
@@ -115,9 +116,11 @@ class WorkflowPlanner:
                 queue=queue,
                 config_resolver=config_resolver,
             )
+        project = facts.project if facts is not None else await asyncio.to_thread(self._pm.load_project, project_name)
         return build_workflow_plan(
             status,
             structure_problems=structure_problems,
+            asset_problems=project_style_problems(project),
             script_revision=facts.revision if facts is not None else None,
             task_observations=tasks,
             admission=admission,

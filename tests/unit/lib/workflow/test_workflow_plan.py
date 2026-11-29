@@ -15,6 +15,7 @@ from lib.workflow.workflow_plan import (
     WorkflowStepState,
     WorkflowTaskObservation,
     build_workflow_plan,
+    project_style_problems,
 )
 from lib.workflow.workflow_rules import WORKFLOW_RULES, workflow_rule
 from lib.workflow.workflow_state import (
@@ -417,3 +418,43 @@ def test_structure_problem_is_stated_once_on_its_step_with_its_unit() -> None:
         "unit_id": "E1S02",
         "params": {},
     }
+
+
+_STYLE_NOT_SET = [
+    GenerationProblem(code="project_style_not_set", detail="项目还没有设风格", action=GenerationAction.FIX_INPUT)
+]
+
+
+def test_unset_style_is_a_hint_on_the_pending_asset_step_without_blocking_it() -> None:
+    status = _status(action="generate_asset_sheets", requested_ids=["角色A"])
+    status.content.referenced_assets_without_sheet = ["角色A"]
+    baseline = build_workflow_plan(status)
+    plan = build_workflow_plan(status, asset_problems=_STYLE_NOT_SET)
+
+    asset_step = _step(plan, "asset_sheets")
+    assert [problem.code for problem in asset_step.problems] == ["project_style_not_set"]
+    assert asset_step.state is _step(baseline, "asset_sheets").state is WorkflowStepState.READY
+    assert plan.next_action == baseline.next_action
+    assert plan.blockers == []
+
+
+def test_unset_style_hint_is_dropped_once_asset_sheets_are_done() -> None:
+    plan = build_workflow_plan(_status(), asset_problems=_STYLE_NOT_SET)
+
+    assert _step(plan, "asset_sheets").state is WorkflowStepState.COMPLETED
+    assert _step(plan, "asset_sheets").problems == []
+
+
+@pytest.mark.parametrize(
+    ("project", "expected"),
+    [
+        ({}, ["project_style_not_set"]),
+        ({"style": "  ", "style_description": ""}, ["project_style_not_set"]),
+        ({"style": "画风：日系动画"}, []),
+        ({"style": "", "style_image": "style_reference.png", "style_description": "cel shading"}, []),
+    ],
+)
+def test_project_style_problems_only_when_style_and_description_are_both_blank(
+    project: dict, expected: list[str]
+) -> None:
+    assert [problem.code for problem in project_style_problems(project)] == expected

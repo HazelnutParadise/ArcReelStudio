@@ -153,6 +153,7 @@ from lib.project.project_migration_failure import (
 from lib.project.project_migration_guard import project_migration_failure
 from lib.project.project_migrations import migrate_project_with_verdict
 from lib.project.source_revision import SourceScope, compute_source_revision
+from lib.prompts.style_templates import is_known_template, list_template_ids, resolve_template_prompt
 from lib.script.script_batch_edit import (
     ScriptBatchEditCommand,
     ScriptBatchEditLocation,
@@ -220,8 +221,11 @@ from server.services.admission.prompt_preview import ItemPromptPreview, ScriptIt
 from server.services.admission.video_batch_admission import generation_action_for
 from server.services.project.narration_settings import NarrationSettingsInput, new_project_narration_fields
 from server.services.project.project_card import (
+    PROJECT_CARD_FIELDS,
     PROJECT_DESCRIPTION_MAX_LENGTH,
     PROJECT_TITLE_MAX_LENGTH,
+    ProjectCardFieldError,
+    apply_project_card_patch,
     project_card,
     validate_project_card_fields,
 )
@@ -2566,6 +2570,12 @@ async def patch_episode_script(
 
 ASSET_TABLES = tuple(spec.bucket_key for spec in ASSET_SPECS.values())
 MERGEABLE_ASSET_TABLES = tuple(ASSET_SPECS[asset_type].bucket_key for asset_type in MERGEABLE_ASSET_TYPES)
+STYLE_TEMPLATE_FIELD = "style_template_id"
+STYLE_DESCRIPTION_FIELD = "style_description"
+#: settings 里另有写入语义的键：风格（与 Web 风格设置同一套互斥规则）与项目名片（与项目 PATCH 同一套校验）。
+_STYLE_SETTINGS = (STYLE_TEMPLATE_FIELD, STYLE_DESCRIPTION_FIELD)
+_SPECIAL_SETTINGS = (*_STYLE_SETTINGS, *PROJECT_CARD_FIELDS)
+
 PROJECT_SETTINGS = (
     EPISODE_TARGET_UNITS_FIELD,
     EPISODE_TARGET_DURATION_FIELD,
@@ -2575,6 +2585,9 @@ PROJECT_SETTINGS = (
     "narration_voice",
     "narration_speed",
     "character_voice_binding",
+    STYLE_TEMPLATE_FIELD,
+    STYLE_DESCRIPTION_FIELD,
+    *PROJECT_CARD_FIELDS,
 )
 PROJECT_OVERVIEW_FIELDS = ("synopsis", "genre", "theme", "world_setting")
 EPISODE_META_FIELDS = ("title",)
@@ -3511,6 +3524,23 @@ def _coerce_numeric_string(value: str, parser: Callable[[str], int | float], mes
 
 
 def _coerce_setting_value(key: str, value: Any) -> Any:
+    if key == STYLE_TEMPLATE_FIELD:
+        if value is None or value == "":
+            return None
+        if not isinstance(value, str) or not is_known_template(value):
+            raise ValueError(f"style_template_id 须是内置风格模版 id {list_template_ids()} 之一或 null,收到 {value!r}")
+        return value
+    if key == STYLE_DESCRIPTION_FIELD:
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(
+                f"style_description 须是非空字符串,收到 {value!r}；要取消风格请把 style_template_id 设为 null"
+            )
+        return value.strip()
+    if key in PROJECT_CARD_FIELDS:
+        try:
+            return validate_project_card_fields({key: value})[key]
+        except ProjectCardFieldError as exc:
+            raise ValueError(str(exc)) from exc
     if key in _POSITIVE_INT_SETTINGS:
         if value is None:
             return None
@@ -3633,6 +3663,78 @@ def _format_upsert(table: str, result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _apply_special_settings(
+    project_data: dict[str, Any], coerced: dict[str, Any], diagnostics: dict[str, tuple[str, Any]]
+) -> bool:
+    """写入风格与名片字段，返回风格是否变了。
+
+    风格与 Web 风格设置同一套规则（``apply_project_settings_patch``）：模版与参考图二选一，选模版即清掉参考图，
+    取消模版即清掉展开的 style prompt 与参考图。风格描述只在已有参考图时可改，它描述的是那张图的风格。
+    """
+    style_changed = False
+    if STYLE_TEMPLATE_FIELD in coerced:
+        template_id = coerced[STYLE_TEMPLATE_FIELD]
+        before = (project_data.get(STYLE_TEMPLATE_FIELD), project_data.get("style"), project_data.get("style_image"))
+        if template_id is None:
+            project_data.pop(STYLE_TEMPLATE_FIELD, None)
+            project_data["style"] = ""
+            project_data.pop("style_image", None)
+            project_data.pop(STYLE_DESCRIPTION_FIELD, None)
+        else:
+            project_data[STYLE_TEMPLATE_FIELD] = template_id
+            project_data["style"] = resolve_template_prompt(template_id)
+            project_data.pop("style_image", None)
+            project_data.pop(STYLE_DESCRIPTION_FIELD, None)
+        after = (project_data.get(STYLE_TEMPLATE_FIELD), project_data.get("style"), project_data.get("style_image"))
+        style_changed = before != after
+        if not style_changed:
+            diagnostics[STYLE_TEMPLATE_FIELD] = ("noop", template_id)
+        else:
+            diagnostics[STYLE_TEMPLATE_FIELD] = ("clear", None) if template_id is None else ("set", template_id)
+    if STYLE_DESCRIPTION_FIELD in coerced:
+        if not project_data.get("style_image"):
+            raise ValueError(
+                "style_description 只在项目已有风格参考图时可改（它描述那张图的风格）；"
+                "先用 set_style_image 设参考图，或用 style_template_id 选风格模版"
+            )
+        description = coerced[STYLE_DESCRIPTION_FIELD]
+        if project_data.get(STYLE_DESCRIPTION_FIELD) == description:
+            diagnostics[STYLE_DESCRIPTION_FIELD] = ("noop", _setting_preview(description))
+        else:
+            project_data[STYLE_DESCRIPTION_FIELD] = description
+            diagnostics[STYLE_DESCRIPTION_FIELD] = ("set", _setting_preview(description))
+            style_changed = True
+    for field in PROJECT_CARD_FIELDS:
+        if field in coerced:
+            value = coerced[field]
+            if project_data.get(field) == value:
+                diagnostics[field] = ("noop", _setting_preview(value))
+            else:
+                apply_project_card_patch(project_data, {field: value})
+                diagnostics[field] = ("set", _setting_preview(value))
+    return style_changed
+
+
+def existing_asset_sheet_count(project_data: Mapping[str, Any]) -> int:
+    """项目里已登记资产图的条目数（角色 / 场景 / 道具 / 商品本体）。"""
+    count = 0
+    for spec in ASSET_SPECS.values():
+        bucket = project_data.get(spec.bucket_key)
+        if isinstance(bucket, Mapping):
+            count += sum(1 for entry in bucket.values() if isinstance(entry, Mapping) and entry.get(spec.sheet_field))
+    return count
+
+
+def _existing_image_warning(project_data: Mapping[str, Any]) -> list[str]:
+    count = existing_asset_sheet_count(project_data)
+    if not count:
+        return []
+    return [
+        f"⚠️  项目已有 {count} 张资产图按旧风格生成，换风格不会重画它们，已生成的分镜图与视频同样保持旧风格。"
+        "请告诉用户这一点，由用户决定哪些要重新生成。"
+    ]
+
+
 def _patch_project_sync(
     request: ToolRequest[PatchProjectRequest],
     scope: ProjectScope,
@@ -3670,6 +3772,7 @@ def _patch_project_sync(
                     raise ValueError(f"settings 字段 {key!r} 不在白名单 {list(PROJECT_SETTINGS)} 内")
                 coerced[key] = _coerce_setting_value(key, field_value)
             diagnostics: dict[str, tuple[str, Any]] = {}
+            style_warning: list[str] = []
 
             def mutate_settings(project_data: dict[str, Any]) -> None:
                 if "brief" in coerced and project_data.get("content_mode") != "ad":
@@ -3680,7 +3783,12 @@ def _patch_project_sync(
                     raise ValueError(
                         f"{EPISODE_TARGET_DURATION_FIELD} 不适用广告/短片项目（整集体量按 target_duration 预算规划）"
                     )
+                style_changed = _apply_special_settings(project_data, coerced, diagnostics)
+                if style_changed:
+                    style_warning.extend(_existing_image_warning(project_data))
                 for key, field_value in coerced.items():
+                    if key in _SPECIAL_SETTINGS:
+                        continue
                     current = project_data.get(key)
                     if field_value is None:
                         diagnostics[key] = ("clear", None) if key in project_data else ("noop", None)
@@ -3700,7 +3808,9 @@ def _patch_project_sync(
             services.projects.update_project(scope.project_name, mutate_settings)
             return ToolOutcome(
                 value=PatchProjectResult(
-                    message=_format_settings(diagnostics), operation="settings", changes=diagnostics
+                    message="\n".join([_format_settings(diagnostics), *style_warning]),
+                    operation="settings",
+                    changes=diagnostics,
                 )
             )
         assert value.table is not None

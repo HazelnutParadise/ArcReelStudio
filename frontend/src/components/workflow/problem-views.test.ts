@@ -15,7 +15,7 @@ function translatorFor(catalog: Record<string, string>) {
     catalog[key] ?? options?.defaultValue ?? key) as unknown as TFunction<"workflow">;
 }
 
-/** 计划步骤里会出现的问题码：脚本结构的发声准入、项目数据升级，以及视频请求事实。 */
+/** 计划步骤里会出现的问题码：脚本结构的发声准入、项目数据升级、资产图前的未设风格，以及视频请求事实。 */
 const PLAN_PROBLEM_CODES = [
   "mixed_speech",
   "needs_replan",
@@ -23,6 +23,7 @@ const PLAN_PROBLEM_CODES = [
   "empty_speaker",
   "project_migration_failed",
   "project_schema_unsupported",
+  "project_style_not_set",
   "video_capability_unavailable",
   "video_supported_durations_missing",
   "video_supported_durations_invalid",
