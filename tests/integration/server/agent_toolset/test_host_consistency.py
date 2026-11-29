@@ -67,6 +67,7 @@ from server.agent_toolset.grid_storyboards import GENERATE_GRID, SPLIT_GRIDS
 from server.agent_toolset.image_review import INSPECT_IMAGES
 from server.agent_toolset.orientation import GET_PROMPT_PREVIEW, GET_VIDEO_CAPABILITIES
 from server.agent_toolset.project_entry import CREATE_PROJECT, EDIT_SOURCE_TEXT
+from server.agent_toolset.project_style import SET_STYLE_IMAGE
 from server.agent_toolset.project_trash import DELETE_PROJECT_FILE, RESTORE_TRASH_RECORD
 from server.agent_toolset.remote import LONG_TASK_NOTE, remote_tool
 from server.agent_toolset.repair_channel import MERGE_ASSET
@@ -115,6 +116,7 @@ SAMPLE_ARGUMENTS: dict[str, dict[str, Any]] = {
     "get_generation_batch": {"batch_id": "batch-absent"},
     "cancel_generation_batch": {"batch_id": "batch-absent"},
     "patch_project": {"overview": {"synopsis": "梗概"}},
+    "set_style_image": {"path": "characters/none.png"},
     "patch_episode_meta": {"script": "episode_1.json", "field": "title", "value": "第一集"},
     "rename_asset": {"table": "characters", "old_name": "甲", "new_name": "乙"},
     "merge_asset": {"table": "characters", "source": "甲", "target": "乙", "dry_run": True},
@@ -574,6 +576,8 @@ _PROBLEM_ON_SAMPLE = frozenset(
         GET_PROMPT_PREVIEW.name,
         GET_GENERATION_BATCH.name,
         CANCEL_GENERATION_BATCH.name,
+        # 样本指向不存在的图，不调用付费的风格分析。
+        SET_STYLE_IMAGE.name,
         # Freesound 的密钥属于成员，Agent 没有成员身份，导入被拒。
         "import_stock_audio",
         # 测试项目已有正式脚本：确认需要覆盖认可，取回编辑副本被拒；没有在场草稿可改、可晋升。

@@ -76,6 +76,7 @@ class _ProjectManager:
         assert project_name == "demo"
         return {
             "content_mode": "narration",
+            "style": "画风：日系动画",
             "generation_mode": "storyboard",
             "schema_version": CURRENT_PROJECT_SCHEMA_VERSION,
         }

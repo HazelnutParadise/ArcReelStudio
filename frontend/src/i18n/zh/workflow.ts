@@ -312,6 +312,7 @@ export default {
   'problem_parse_failed': '这个单元的台词读不出来，请检查写法。',
   'problem_empty_speaker': '这个单元有台词没有指定说话的角色。',
   'problem_project_migration_failed': '项目数据升级没有完成，暂时不能生成。',
+  'problem_project_style_not_set': '项目还没设风格：资产图会按模型默认画风生成，之后换风格也不会重画已生成的图。',
   'problem_project_schema_unsupported': '这个项目的数据来自较早的版本，这里无法升级它，需要先在上游 ArcReel 中升级。',
   'problem_video_audio_switch_not_supported': '所选视频模型总是生成带声音的视频，不能关闭音频。',
   'problem_reference_capability_changed': '参考素材与声明的生成方式不一致。',

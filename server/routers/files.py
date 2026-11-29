@@ -109,6 +109,7 @@ from server.routers._source_file_changes import (
 from server.routers._source_uploads import extract_uploaded_source_text, source_loader_http_error
 from server.services.currency.upload_finalize import install_manual_asset_sheet_upload
 from server.services.project.script_review import ScriptReviewError, ScriptReviewService
+from server.services.project.style_image import STYLE_IMAGE_EXTENSIONS, InvalidStyleImageError, apply_style_image
 from server.services.project_access import project_permission
 from server.services.stock_access import member_account, stock_http_error, stock_keys, stock_library
 
@@ -1580,68 +1581,26 @@ async def upload_style_image(project_name: str, _t: Translator, file: UploadFile
     """
     original_filename = _require_filename(file, _t)
 
-    # 检查文件类型
     ext = Path(original_filename).suffix.lower()
-    if ext not in [".png", ".jpg", ".jpeg", ".webp"]:
+    if ext not in STYLE_IMAGE_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail=_t("unsupported_image_type", ext=ext, allowed=".png, .jpg, .jpeg, .webp"),
+            detail=_t("unsupported_image_type", ext=ext, allowed=", ".join(STYLE_IMAGE_EXTENSIONS)),
         )
 
     try:
         content = await file.read()
-
-        def _sync_prepare():
-            project_dir = get_project_manager().get_project_path(project_name)
-            try:
-                content_norm, new_ext = normalize_uploaded_image(content, Path(original_filename).suffix.lower())
-            except ValueError as exc:
-                raise HTTPException(status_code=400, detail=_t("invalid_image_file")) from exc
-            style_filename = f"style_reference{new_ext}"
-
-            return project_dir / style_filename, style_filename, content_norm
-
-        output_path, style_filename, content_norm = await asyncio.to_thread(_sync_prepare)
-
-        # 调用 TextGenerator 分析风格（自动追踪用量）
-        from lib.backends.providers import CallPurpose
-        from lib.backends.text_backends.base import ImageInput, TextGenerationRequest, TextTaskType
-        from lib.backends.text_generator import TextGenerator
-        from lib.prompts.prompt_templates.builtin import builtin_templates
-
-        generator = await TextGenerator.create(
-            TextTaskType.STYLE_ANALYSIS, project_name, purpose=CallPurpose.STYLE_ANALYSIS
-        )
-        await run_sync_transaction(output_path.write_bytes, content_norm)
-        result = await generator.generate(
-            TextGenerationRequest(
-                prompt=builtin_templates.render("text/style_analysis"), images=[ImageInput(path=output_path)]
-            ),
-            project_name=project_name,
-        )
-        style_description = result.text
-
-        def _sync_save():
-            # 更新 project.json：整段 RMW 在单一 _project_lock 内完成，避免覆盖并发写入的其它字段
-            def _mutate(project_data: dict) -> None:
-                project_data["style_image"] = style_filename
-                project_data["style_description"] = style_description
-                # 强互斥：自定义参考图与模版二选一。除了清 template_id，
-                # 还需清掉之前由模板展开写入的 `style` prompt，否则生成链路会把
-                # 模板 prompt 与 style_description 同时喂给 LLM，破坏二选一语义。
-                project_data.pop("style_template_id", None)
-                project_data["style"] = ""
-
+        try:
             with project_change_source("webui"):
-                get_project_manager().update_project(project_name, _mutate)
-
-        await run_sync_transaction(_sync_save)
+                result = await apply_style_image(get_project_manager(), project_name, content, ext)
+        except InvalidStyleImageError as exc:
+            raise HTTPException(status_code=400, detail=_t("invalid_image_file")) from exc
 
         return {
             "success": True,
-            "style_image": style_filename,
-            "style_description": style_description,
-            "url": f"/api/v1/files/{project_name}/{style_filename}",
+            "style_image": result.style_image,
+            "style_description": result.style_description,
+            "url": f"/api/v1/files/{project_name}/{result.style_image}",
         }
 
     except FileNotFoundError as exc:

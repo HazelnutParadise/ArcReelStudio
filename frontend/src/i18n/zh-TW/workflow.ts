@@ -312,6 +312,7 @@ export default {
   'problem_parse_failed': '這個單元的台詞讀不出來，請檢查寫法。',
   'problem_empty_speaker': '這個單元有台詞沒有指定說話的角色。',
   'problem_project_migration_failed': '專案資料升級沒有完成，暫時不能生成。',
+  'problem_project_style_not_set': '專案還沒設風格：資產圖會按模型預設畫風生成，之後換風格也不會重畫已生成的圖。',
   'problem_project_schema_unsupported': '這個專案的資料來自較早的版本，這裡無法升級它，需要先在上游 ArcReel 中升級。',
   'problem_video_audio_switch_not_supported': '所選影片模型總是生成帶聲音的影片，不能關閉音訊。',
   'problem_reference_capability_changed': '參考素材與宣告的生成方式不一致。',

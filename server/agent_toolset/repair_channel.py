@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from lib.prompts.style_templates import list_template_ids
 from server.agent_toolset.declaration import Exempt, ToolDeclaration
 from server.tool_runtime import (
     EPISODE_META_FIELDS,
@@ -32,7 +33,10 @@ PATCH_PROJECT = ToolDeclaration(
     description=(
         "新增或修改 project.json，三种形态三选一，同时给出多个或都不给会被拒：(1) 资产 upsert（传 table + "
         "entries），按资产表 + 名称 upsert，名称不存在则新增、存在则合并改字段；(2) 顶层 settings 写入（传 "
-        f"settings），白名单字段 {list(PROJECT_SETTINGS)}，值为 null 时清除；(3) 项目概述编辑（传 overview），"
+        f"settings），白名单字段 {list(PROJECT_SETTINGS)}，值为 null 时清除。其中 style_template_id 选内置风格模版"
+        f"（可选 id：{list_template_ids()}；与 Web 风格设置同一套规则：选模版会取消风格参考图，设为 null 即取消风格），style_description 只在已有风格"
+        "参考图时可改，设参考图用 set_style_image；title / description 是项目名片（标题与给人看的简介，不参与生成）；"
+        "换风格不会重画已生成的图，结果会说明已有几张资产图仍是旧风格；(3) 项目概述编辑（传 overview），"
         f"白名单字段 {list(PROJECT_OVERVIEW_FIELDS)}，只改传入字段、概述不存在时创建。写入后结构非法时不落盘"
         "并返回 problem。资产改名不要用本工具（会变成「新名新建 + 旧名残留」），改用 rename_asset。"
         "项目数据升级失败时仍可调用，用于修复。"

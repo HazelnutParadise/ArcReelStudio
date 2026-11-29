@@ -331,6 +331,8 @@ export default {
   'problem_parse_failed': 'Không đọc được lời thoại của đơn vị này, hãy kiểm tra cách viết.',
   'problem_empty_speaker': 'Đơn vị này có lời thoại chưa chỉ định nhân vật nói.',
   'problem_project_migration_failed': 'Việc nâng cấp dữ liệu dự án chưa hoàn tất, tạm thời chưa thể tạo nội dung.',
+  'problem_project_style_not_set':
+    'Dự án chưa chọn phong cách: ảnh tài sản sẽ theo phong cách mặc định của mô hình, đổi phong cách sau này sẽ không vẽ lại chúng.',
   'problem_project_schema_unsupported':
     'Dữ liệu của dự án này đến từ phiên bản cũ, không thể nâng cấp tại đây. Hãy nâng cấp nó trong ArcReel bản gốc trước.',
   'problem_video_audio_switch_not_supported':

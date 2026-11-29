@@ -7,22 +7,29 @@
 from __future__ import annotations
 
 import json
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 import pytest
 from mcp import types
 from mcp.client import Client
+from PIL import Image
 
 from lib.artifacts.artifact_manifest import ArtifactKey, ArtifactManifestEntry, ProjectArtifactManifestAdapter
+from lib.backends.text_backends.base import TextGenerationResult
 from lib.project.data_validator import DataValidator
 from lib.project.project_manager import ProjectManager
+from lib.prompts.style_templates import resolve_template_prompt
 from lib.script.reference_video.request_projection import unit_reference_declarations
 from lib.script.script_batch_edit import script_revision
 from server.agent_runtime.arcreel_mcp import build_arcreel_mcp_server
+from server.agent_toolset.project_style import SET_STYLE_IMAGE
 from server.agent_toolset.repair_channel import MERGE_ASSET, PATCH_EPISODE_META, PATCH_PROJECT, RENAME_ASSET
 from server.agent_toolset.script_editing import PATCH_EPISODE_SCRIPT
+from server.services.project.project_card import PROJECT_TITLE_MAX_LENGTH
 from server.tool_runtime import ScriptPatchResult, ToolMessage, ToolOutcome
+from tests.fakes import use_text_generator
 from tests.integration.server.agent_tool_support import ToolHarness, run_declared_tool
 
 
@@ -1829,3 +1836,113 @@ class TestMergeAssetTool:
         out = await run_declared_tool(MERGE_ASSET, merge_ctx, {"table": "products", "source": "甲", "target": "乙"})
 
         assert out.problem is not None
+
+
+class TestPatchProjectStyleAndCard:
+    """patch_project settings 写风格模版、风格描述与项目名片：与 Web 风格设置、项目 PATCH 同一套规则。"""
+
+    async def test_style_template_expands_prompt_and_drops_reference_image(self, ctx: ToolHarness) -> None:
+        ctx.pm.update_project("demo", lambda p: p.update(style_image="style_reference.png", style_description="旧"))
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_template_id": "live_premium_drama"}})
+        assert out.problem is None, _said(out)
+        project = ctx.pm.load_project("demo")
+        assert project["style_template_id"] == "live_premium_drama"
+        assert project["style"] == resolve_template_prompt("live_premium_drama")
+        assert "style_image" not in project
+        assert "style_description" not in project
+        assert DataValidator(projects_dir=ctx.pm.projects_dir).validate_project("demo").valid
+
+    async def test_unknown_template_is_rejected_and_lists_ids(self, ctx: ToolHarness) -> None:
+        before = ctx.pm.load_project("demo")
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_template_id": "no_such"}})
+        assert out.problem is not None
+        assert "live_premium_drama" in out.problem.detail
+        assert ctx.pm.load_project("demo") == before
+
+    async def test_null_template_clears_the_whole_style(self, ctx: ToolHarness) -> None:
+        await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_template_id": "live_premium_drama"}})
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_template_id": None}})
+        assert out.problem is None
+        project = ctx.pm.load_project("demo")
+        assert "style_template_id" not in project
+        assert project["style"] == ""
+
+    async def test_changing_style_warns_that_existing_asset_sheets_keep_the_old_style(self, ctx: ToolHarness) -> None:
+        ctx.pm.update_project("demo", lambda p: p["characters"]["角色A"].update(character_sheet="characters/角色A.png"))
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_template_id": "live_premium_drama"}})
+        assert out.problem is None
+        assert "已有 1 张资产图按旧风格生成" in _said(out)
+        again = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_template_id": "live_premium_drama"}})
+        assert "旧风格" not in _said(again)
+
+    async def test_style_description_requires_a_reference_image(self, ctx: ToolHarness) -> None:
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_description": "赛璐璐"}})
+        assert out.problem is not None
+        assert "set_style_image" in out.problem.detail
+        ctx.pm.update_project("demo", lambda p: p.update(style_image="style_reference.png", style_description="旧"))
+        out = await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_description": " 赛璐璐 "}})
+        assert out.problem is None
+        assert ctx.pm.load_project("demo")["style_description"] == "赛璐璐"
+
+    async def test_title_and_description_go_through_card_validation(self, ctx: ToolHarness) -> None:
+        out = await run_declared_tool(
+            PATCH_PROJECT, ctx, {"settings": {"title": "  新标题 ", "description": "给人看的简介"}}
+        )
+        assert out.problem is None, _said(out)
+        project = ctx.pm.load_project("demo")
+        assert (project["title"], project["description"]) == ("新标题", "给人看的简介")
+        too_long = await run_declared_tool(
+            PATCH_PROJECT, ctx, {"settings": {"title": "长" * (PROJECT_TITLE_MAX_LENGTH + 1)}}
+        )
+        assert too_long.problem is not None
+        assert ctx.pm.load_project("demo")["title"] == "新标题"
+
+
+class TestSetStyleImage:
+    """set_style_image：项目里已有的图经 Web 上传同一套逻辑设为风格参考图。"""
+
+    @pytest.fixture
+    def analysed(self, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+        requests: list[Any] = []
+
+        class _Generator:
+            async def generate(self, request: Any, project_name: str | None = None) -> Any:
+                requests.append(request)
+                return TextGenerationResult(text="cel shading, soft light", provider="fake", model="fake")
+
+        async def create(task_type: Any, project_name: Any = None, *, purpose: Any) -> _Generator:
+            return _Generator()
+
+        use_text_generator(monkeypatch, create)
+        return requests
+
+    def _put_image(self, ctx: ToolHarness, rel: str) -> None:
+        path = ctx.pm.get_project_path("demo") / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        buf = BytesIO()
+        Image.new("RGB", (8, 8), (0, 128, 255)).save(buf, format="PNG")
+        path.write_bytes(buf.getvalue())
+
+    async def test_sets_reference_image_and_drops_template(self, ctx: ToolHarness, analysed: list[Any]) -> None:
+        await run_declared_tool(PATCH_PROJECT, ctx, {"settings": {"style_template_id": "live_premium_drama"}})
+        self._put_image(ctx, "characters/角色A.png")
+        out = await run_declared_tool(SET_STYLE_IMAGE, ctx, {"path": "characters/角色A.png"})
+        assert out.problem is None
+        project = ctx.pm.load_project("demo")
+        assert project["style_image"] == "style_reference.png"
+        assert project["style_description"] == "cel shading, soft light"
+        assert project["style"] == ""
+        assert "style_template_id" not in project
+        assert (ctx.pm.get_project_path("demo") / "style_reference.png").is_file()
+        assert len(analysed) == 1
+
+    async def test_path_outside_project_or_missing_is_refused(self, ctx: ToolHarness, analysed: list[Any]) -> None:
+        for rel in ("../outside.png", "characters/none.png"):
+            out = await run_declared_tool(SET_STYLE_IMAGE, ctx, {"path": rel})
+            assert out.problem is not None
+            assert out.problem.code == "file_not_found"
+        bad_ext = await run_declared_tool(SET_STYLE_IMAGE, ctx, {"path": "source/episode_1.txt"})
+        assert bad_ext.problem is not None
+        assert bad_ext.problem.code == "invalid_request"
+        assert analysed == []
+        assert "style_image" not in ctx.pm.load_project("demo")

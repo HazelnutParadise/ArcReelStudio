@@ -40,6 +40,7 @@ from lib.workflow.workflow_plan import (
     WorkflowTaskObservation,
     build_workflow_plan,
     draft_repair_resource_id,
+    project_style_problems,
 )
 from lib.workflow.workflow_state import WorkflowBlocker, WorkflowStateService, WorkflowStatus
 from server.draft_workflow import DraftDocType
@@ -118,10 +119,26 @@ class WorkflowPlanner:
         return build_workflow_plan(
             status,
             structure_problems=structure_problems,
+            asset_problems=await self._style_problems(project_name, status, facts),
             script_revision=facts.revision if facts is not None else None,
             task_observations=tasks,
             admission=admission,
         )
+
+    async def _style_problems(
+        self, project_name: str, status: WorkflowStatus, facts: _ScriptFacts | None
+    ) -> list[GenerationProblem]:
+        """项目未设风格的提示。项目读不出时状态里已有阻断，不再另读一次、也不再叠提示。"""
+
+        if status.blockers:
+            return []
+        if facts is not None:
+            return project_style_problems(facts.project)
+        try:
+            project = await asyncio.to_thread(self._pm.load_project, project_name)
+        except OSError, ValueError:
+            return []
+        return project_style_problems(project)
 
     async def _migration_problem(self, project_name: str, blocker: WorkflowBlocker) -> GenerationProblem:
         """Re-read the verdict for the structured locations the blocker cannot carry.

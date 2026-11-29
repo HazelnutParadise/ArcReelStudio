@@ -175,6 +175,27 @@ class WorkflowPlan(BaseModel):
     next_alternatives: list[WorkflowNextAction] = Field(default_factory=list)
 
 
+#: 项目没有设风格（风格模版与风格参考图都没有）时「资产图」一步的提示码。风格不是必填（数据校验器允许留空），
+#: 所以只提示、不阻断：资产图会按模型默认画风生成，之后换风格也不会重画已生成的图。
+PROJECT_STYLE_NOT_SET = "project_style_not_set"
+
+
+def project_style_problems(project: dict[str, Any]) -> list[GenerationProblem]:
+    """项目的 style 与 style_description 都为空时返回一条「未设风格」提示，否则返回空列表。"""
+
+    style = project.get("style")
+    description = project.get("style_description")
+    if (isinstance(style, str) and style.strip()) or (isinstance(description, str) and description.strip()):
+        return []
+    return [
+        GenerationProblem(
+            code=PROJECT_STYLE_NOT_SET,
+            detail="项目还没有设风格：资产图会按模型默认画风生成，之后换风格不会重画已生成的图",
+            action=GenerationAction.FIX_INPUT,
+        )
+    ]
+
+
 class WorkflowStepSummary(BaseModel):
     """精简计划里被省略的步骤：只留稳定步骤名与进度。"""
 
@@ -427,6 +448,7 @@ def build_workflow_plan(
     *,
     project_problems: list[GenerationProblem] | None = None,
     structure_problems: list[GenerationProblem] | None = None,
+    asset_problems: list[GenerationProblem] | None = None,
     script_revision: str | None = None,
     task_observations: list[WorkflowTaskObservation] | None = None,
     admission: dict[str, Any] | None = None,
@@ -434,7 +456,8 @@ def build_workflow_plan(
     """Project one immutable status snapshot and transient request observations.
 
     每条提示只下发一次：``project_problems``（项目级，如数据升级失败）在顶层 ``problems``，
-    ``structure_problems`` 在「脚本结构」一步，视频整批准入的逐单元问题只在视频一步的 ``admission`` 里。
+    ``structure_problems`` 在「脚本结构」一步，``asset_problems``（如未设风格）是提示、不改步骤状态，只挂在
+    还没走完的「资产图」一步，视频整批准入的逐单元问题只在视频一步的 ``admission`` 里。
     """
 
     plan_problems = [workflow_problem(problem) for problem in project_problems or []]
@@ -486,6 +509,9 @@ def build_workflow_plan(
         steps.append(step)
 
     by_id = {step.id: step for step in steps}
+    asset_step = by_id["asset_sheets"]
+    if asset_problems and asset_step.state not in {WorkflowStepState.COMPLETED, WorkflowStepState.SKIPPED}:
+        asset_step.problems = [workflow_problem(problem) for problem in asset_problems]
     structure_step = by_id["script_structure"]
     if structure_problems:
         structure_step.state = WorkflowStepState.BLOCKED
@@ -552,6 +578,7 @@ def build_workflow_plan(
 
 
 __all__ = [
+    "PROJECT_STYLE_NOT_SET",
     "AgentWorkflowPlanRequest",
     "CompactWorkflowPlan",
     "WorkflowPlan",
@@ -565,5 +592,6 @@ __all__ = [
     "WorkflowTaskObservation",
     "build_workflow_plan",
     "compact_workflow_plan",
+    "project_style_problems",
     "workflow_problem",
 ]

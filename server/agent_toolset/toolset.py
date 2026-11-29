@@ -15,6 +15,7 @@ from server.agent_toolset.jianying_drafts import JIANYING_DRAFT_TOOLS
 from server.agent_toolset.media_generation import MEDIA_GENERATION_TOOLS
 from server.agent_toolset.orientation import ORIENTATION_TOOLS
 from server.agent_toolset.project_entry import CREATE_PROJECT, LIST_PROJECTS, PROJECT_ENTRY_TOOLS
+from server.agent_toolset.project_style import PROJECT_STYLE_TOOLS
 from server.agent_toolset.project_trash import PROJECT_TRASH_TOOLS
 from server.agent_toolset.repair_channel import REPAIR_CHANNEL_TOOLS
 from server.agent_toolset.script_authoring import SCRIPT_AUTHORING_TOOLS
@@ -40,6 +41,7 @@ AGENT_TOOLSET: tuple[AgentToolDeclaration, ...] = (
     *JIANYING_DRAFT_TOOLS,
     *SCRIPT_AUTHORING_TOOLS,
     *REPAIR_CHANNEL_TOOLS,
+    *PROJECT_STYLE_TOOLS,
     *SCRIPT_EDITING_TOOLS,
     *EPISODE_PLANNING_TOOLS,
     *WORKFLOW_COMPLETION_TOOLS,
