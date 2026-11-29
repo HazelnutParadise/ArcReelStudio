@@ -47,9 +47,13 @@ def format_aspect_ratio_desc(aspect_ratio: str) -> str:
     return f"{aspect_ratio} 构图"
 
 
+#: 项目概述槽位的键。``time_setting`` 是故事发生的季节与时段，画面里的季节元素（虫鸣、衣着、植被）按它取材。
+OVERVIEW_SLOT_FIELDS = ("synopsis", "genre", "theme", "world_setting", "time_setting")
+
+
 def overview_slot(project_overview: dict) -> dict[str, object]:
     """项目概述投影为键齐全的槽位值，缺键传 None，模版按空渲染。"""
-    return {key: project_overview.get(key) for key in ("synopsis", "genre", "theme", "world_setting")}
+    return {key: project_overview.get(key) for key in OVERVIEW_SLOT_FIELDS}
 
 
 def _stripped_text(value: object) -> str | None:

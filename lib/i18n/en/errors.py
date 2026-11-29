@@ -646,6 +646,8 @@ MESSAGES = {
         "The scene text of {unit_id} mentions @[{name}], which is not a registered asset or is not listed in "
         "that entry's reference fields: it is not numbered as a reference image and is sent as a plain name"
     ),
+    "storyboard_warn_camera_motion_conflict": 'The camera motion of {unit_id} is {camera_motion}, but its action text says "{phrase}": camera movement belongs only in camera_motion, make them agree',
+    "storyboard_warn_on_screen_text_unsourced": 'The on-screen text "{text}" in {unit_id} does not appear verbatim in that entry\'s source text or spoken lines: on-screen text must copy the source word for word',
     # Episode meta
     "episode_not_found": "Episode (id={episode}) not found or has no script file yet",
     "storyboard_batch_script_invalid": "The formal script of episode {episode} cannot be used for batch storyboard generation: its structure does not match the project generation mode, or it is not bound to this episode",

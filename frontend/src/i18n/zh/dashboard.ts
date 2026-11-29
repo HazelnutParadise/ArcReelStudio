@@ -340,6 +340,8 @@ export default {
   'overview_placeholder_genre': '如：科幻、悬疑',
   'overview_placeholder_theme': '如：文明与生存',
   'overview_placeholder_world_setting': '时代、地点与规则',
+  'overview_field_time_setting': '故事时间',
+  'overview_placeholder_time_setting': '如：二月下旬，冬末入夜',
   'overview_reading_source': '正在读取原文…',
   'overview_generate': '从原文生成',
   'overview_regenerate': '从原文重新生成',

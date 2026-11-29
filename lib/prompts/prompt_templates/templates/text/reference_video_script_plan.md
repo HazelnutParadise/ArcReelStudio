@@ -10,7 +10,7 @@ i18n:
     slots:
       source_kind: "原文類型；只有劇情演繹會用 screenplay"
       target_language: "輸出語言"
-      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting}；缺值時傳 null"
+      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting, time_setting}；缺值時傳 null"
       assets: "已登記資產，物件 {characters, scenes, props}，每項是 [{name, aliases, appearance}] 清單（角括號已中和；衍生寫成「本體/衍生」）"
       character_names: "角色候選引用名稱清單（含 本體/衍生）"
       scene_names: "場景候選引用名稱清單"
@@ -34,7 +34,7 @@ i18n:
     slots:
       source_kind: "Source type; only drama uses screenplay"
       target_language: "Output language"
-      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting}; null when missing"
+      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting, time_setting}; null when missing"
       assets: "Registered assets, object {characters, scenes, props}, each a [{name, aliases, appearance}] list (angle brackets neutralized; variants written as “base/variant”)"
       character_names: "Candidate character reference names (including base/variant)"
       scene_names: "Candidate scene reference names"
@@ -58,7 +58,7 @@ i18n:
     slots:
       source_kind: "Тип источника; screenplay бывает только у драмы"
       target_language: "Язык вывода"
-      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting}; null при отсутствии"
+      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting, time_setting}; null при отсутствии"
       assets: "Зарегистрированные материалы, объект {characters, scenes, props}, каждый — список [{name, aliases, appearance}] (угловые скобки нейтрализованы; варианты пишутся как «основной/вариант»)"
       character_names: "Список имён персонажей-кандидатов для ссылок (включая основной/вариант)"
       scene_names: "Список названий сцен-кандидатов для ссылок"
@@ -82,7 +82,7 @@ i18n:
     slots:
       source_kind: "Loại nguồn; chỉ phim truyện mới dùng screenplay"
       target_language: "Ngôn ngữ đầu ra"
-      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting}; null khi thiếu"
+      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting, time_setting}; null khi thiếu"
       assets: "Tài sản đã đăng ký, đối tượng {characters, scenes, props}, mỗi mục là danh sách [{name, aliases, appearance}] (dấu ngoặc nhọn đã được vô hiệu hóa; biến thể viết là “gốc/biến thể”)"
       character_names: "Danh sách tên nhân vật đề xuất để tham chiếu (gồm gốc/biến thể)"
       scene_names: "Danh sách tên cảnh đề xuất để tham chiếu"
@@ -112,7 +112,7 @@ output_schema: lib.script.script_models:ReferenceScriptPlanFlatDraft
 slots:
   source_kind: 源文类型；只有剧情演绎会取 screenplay
   target_language: 输出语言
-  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting}；缺值传 null
+  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting, time_setting}；缺值传 null
   assets: 已登记资产，对象 {characters, scenes, props}，每项是 [{name, aliases, appearance}] 列表（尖括号已中和；衍生写作「本体/衍生」）
   character_names: 角色候选引用名列表（含 本体/衍生）
   scene_names: 场景候选引用名列表

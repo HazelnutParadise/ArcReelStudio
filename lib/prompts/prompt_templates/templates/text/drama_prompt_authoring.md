@@ -9,7 +9,7 @@ i18n:
     description: "為劇情演繹已定稿的分鏡補上畫面與影片提示詞（image_prompt / video_prompt）。"
     slots:
       target_language: "輸出語言（自然語言字串值使用的語言）"
-      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting}；缺值時傳 null"
+      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting, time_setting}；缺值時傳 null"
       style: "專案風格值"
       style_description: "專案風格描述"
       aspect_ratio: "畫面比例（例如 16:9）"
@@ -23,7 +23,7 @@ i18n:
     description: "Fills in the image and video prompts (image_prompt / video_prompt) for finalized drama shots."
     slots:
       target_language: "Output language (the language of natural-language string values)"
-      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting}; null when missing"
+      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting, time_setting}; null when missing"
       style: "Project style value"
       style_description: "Project style description"
       aspect_ratio: "Aspect ratio (e.g. 16:9)"
@@ -37,7 +37,7 @@ i18n:
     description: "Дописывает промпты изображения и видео (image_prompt / video_prompt) для утверждённых кадров драмы."
     slots:
       target_language: "Язык вывода (язык строковых значений на естественном языке)"
-      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting}; null при отсутствии"
+      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting, time_setting}; null при отсутствии"
       style: "Значение стиля проекта"
       style_description: "Описание стиля проекта"
       aspect_ratio: "Соотношение сторон (например, 16:9)"
@@ -51,7 +51,7 @@ i18n:
     description: "Bổ sung prompt hình ảnh và video (image_prompt / video_prompt) cho các phân cảnh phim truyện đã chốt."
     slots:
       target_language: "Ngôn ngữ đầu ra (ngôn ngữ của các giá trị chuỗi ngôn ngữ tự nhiên)"
-      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting}; null khi thiếu"
+      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting, time_setting}; null khi thiếu"
       style: "Giá trị phong cách dự án"
       style_description: "Mô tả phong cách dự án"
       aspect_ratio: "Tỷ lệ khung hình (ví dụ 16:9)"
@@ -72,7 +72,7 @@ applies_to:
 output_schema: lib.script.script_models:DramaVisualScript
 slots:
   target_language: 输出语言（自然语言字符串值所用语言）
-  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting}；缺值传 null
+  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting, time_setting}；缺值传 null
   style: 项目风格值
   style_description: 项目风格描述
   aspect_ratio: 画面比例（如 16:9）
@@ -124,6 +124,8 @@ protected: false
 
 - **video_prompt.action**：{{ partial("shared/action_writing_guide") }}
 - **video_prompt.ambiance_audio**：{{ partial("shared/ambiance_audio_writing_guide") }}
+
+{{ partial("shared/visual_fidelity_rules", structured=True) }}
 
 # 创作目标
 

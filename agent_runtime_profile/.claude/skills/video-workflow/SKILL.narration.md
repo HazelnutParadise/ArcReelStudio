@@ -27,7 +27,7 @@ description: 将小说转换为短视频的端到端工作流编排器。当用�
 1. 提示用户在 Web 端先创建项目，**创建时指定 content_mode（narration / drama）与 generation_mode（storyboard / reference_video）**；两者创建后均不可变更，Agent 无对应写入权限。session 启动后 cwd 已绑定到对应项目根
 2. 使用 Read 工具读取 `project.json`，确认 `title`、`content_mode`、`generation_mode` 字段（本 session 当前 content_mode 为 `narration`，创建后不可变更）
 3. 请用户在 Web 端上传小说文本（完整原文），或经 `mcp__arcreel__upload_source` 写入（全文放不进一次工具参数时，先用 Write 写到项目内 `uploads/` 下的 .txt / .md 文件，再以 `content_path` 指向它上传）；直接放进 `source/` 而未登记的文件不是源文。登记后告诉用户在 Web 端「分集」页查看完整原文
-4. **上传后自动生成项目概述**（synopsis、genre、theme、world_setting）
+4. **上传后自动生成项目概述**（synopsis、genre、theme、world_setting、time_setting 故事时间）
 
 项目带创作构想（`project.json` 的 `ideation`，多半由工作台交接带入）而还没有原文时：以构想为起点和用户确认方向，故事设定由用户在概览按「从构想生成」得到。分集规划仍要原文：请用户上传；或经用户同意，按构想写出完整原文后经 `mcp__arcreel__upload_source` 登记
 

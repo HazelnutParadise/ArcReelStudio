@@ -9,7 +9,7 @@ i18n:
     description: "為廣告分鏡腳本裡還沒寫的分鏡補上畫面與影片提示詞（image_prompt / video_prompt）。"
     slots:
       target_language: "輸出語言"
-      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting}；缺值時傳 null"
+      project_overview: "專案概述，鍵齊全的物件 {synopsis, genre, theme, world_setting, time_setting}；缺值時傳 null"
       style: "專案風格"
       style_description: "專案風格描述"
       aspect_ratio: "畫面比例"
@@ -27,7 +27,7 @@ i18n:
     description: "Fills in the image and video prompts (image_prompt / video_prompt) for shots still to be written in an ad's storyboard script."
     slots:
       target_language: "Output language"
-      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting}; null when missing"
+      project_overview: "Project overview, an object with all keys {synopsis, genre, theme, world_setting, time_setting}; null when missing"
       style: "Project style"
       style_description: "Project style description"
       aspect_ratio: "Aspect ratio"
@@ -45,7 +45,7 @@ i18n:
     description: "Дописывает промпты изображения и видео (image_prompt / video_prompt) для ещё не написанных кадров в рекламной раскадровке."
     slots:
       target_language: "Язык вывода"
-      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting}; null при отсутствии"
+      project_overview: "Обзор проекта, объект со всеми ключами {synopsis, genre, theme, world_setting, time_setting}; null при отсутствии"
       style: "Стиль проекта"
       style_description: "Описание стиля проекта"
       aspect_ratio: "Соотношение сторон"
@@ -63,7 +63,7 @@ i18n:
     description: "Bổ sung prompt hình ảnh và video (image_prompt / video_prompt) cho các phân cảnh chưa viết trong kịch bản phân cảnh quảng cáo."
     slots:
       target_language: "Ngôn ngữ đầu ra"
-      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting}; null khi thiếu"
+      project_overview: "Tổng quan dự án, đối tượng đủ khóa {synopsis, genre, theme, world_setting, time_setting}; null khi thiếu"
       style: "Phong cách dự án"
       style_description: "Mô tả phong cách dự án"
       aspect_ratio: "Tỷ lệ khung hình"
@@ -88,7 +88,7 @@ applies_to:
 output_schema: lib.script.script_models:AdVisualScript
 slots:
   target_language: 输出语言
-  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting}；缺值传 null
+  project_overview: 项目概述，键齐全的对象 {synopsis, genre, theme, world_setting, time_setting}；缺值传 null
   style: 项目风格
   style_description: 项目风格描述
   aspect_ratio: 画面比例
@@ -150,6 +150,8 @@ protected: false
 - **video_prompt.camera_motion**：按画面内容自行选择。
 - **video_prompt.ambiance_audio**：{{ partial("shared/ambiance_audio_writing_guide") }}
 - **video_prompt.dialogue**：仅当分镜内有出镜人物开口说话时填写（口播旁白已在脚本里，不要重复进 dialogue）；speaker 必须是该分镜的出场角色。
+
+{{ partial("shared/visual_fidelity_rules", structured=True) }}
 
 # 创作目标
 

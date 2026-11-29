@@ -57,7 +57,7 @@ describe("EpisodePage 广告项目的「故事设定」视图", () => {
     expect(within(setting).queryByRole("button", { name: /从原文/ })).not.toBeInTheDocument();
   });
 
-  it("有未保存修改时切到别的视图先询问，保存提交四个字段", async () => {
+  it("有未保存修改时切到别的视图先询问，保存提交全部字段", async () => {
     const update = vi.spyOn(API, "updateOverview").mockResolvedValue({ success: true } as never);
     render(page());
     const setting = screen.getByRole("region", { name: "故事设定" });
@@ -74,6 +74,7 @@ describe("EpisodePage 广告项目的「故事设定」视图", () => {
         genre: "饮品广告",
         theme: "解暑",
         world_setting: "海边小店",
+        time_setting: "",
       }),
     );
   });
