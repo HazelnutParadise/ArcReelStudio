@@ -47,8 +47,12 @@ def test_skips_files_that_are_already_in_place(tmp_path: Path) -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise AssertionError(f"unexpected request {request.url}")
 
+    progress: list[int] = []
     with httpx2.Client(transport=httpx2.MockTransport(handler)) as client:
-        download_pinned(files, tmp_path, client=client, on_progress=lambda _done: None)
+        download_pinned(files, tmp_path, client=client, on_progress=progress.append)
+
+    assert progress == []
+    assert (tmp_path / "a.bin").read_bytes() == b"a" * 10
 
 
 def test_checksum_mismatch_leaves_no_file_behind(tmp_path: Path) -> None:

@@ -13,7 +13,6 @@ import httpx2
 import numpy as np
 import pytest
 
-from lib.speech_input import model_files
 from lib.speech_input import service as service_module
 from lib.speech_input.model_files import PinnedFile
 from lib.speech_input.service import (
@@ -67,7 +66,6 @@ def small_files(monkeypatch: pytest.MonkeyPatch) -> None:
     """把模型与 CUDA 文件换成几十字节的替身，下载走 MockTransport。"""
     monkeypatch.setattr(service_module, "MODEL_FILES", tuple(_pinned(n, b) for n, b in BODIES.items()))
     monkeypatch.setattr(service_module, "cuda_files_for_host", lambda: (_pinned("cuda.bin", CUDA_BODY),))
-    monkeypatch.setattr(model_files, "_CHUNK_BYTES", 8)
 
 
 def _client_factory(gate: asyncio.Event | None = None, loop: asyncio.AbstractEventLoop | None = None):
@@ -219,46 +217,59 @@ def test_decode_audio_rejects_data_that_is_not_audio() -> None:
         decode_audio(b"definitely not audio")
 
 
-def test_gpu_inference_failure_falls_back_to_cpu_for_good(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    transcriber = Transcriber(tmp_path)
-    loads: list[str] = []
+class _Segment:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+class FakeModel:
+    """按设备决定转写成败的模型替身。"""
+
+    def __init__(self, device: str, fail_on: set[str], runs: list[str]) -> None:
+        self.device = device
+        self._fail_on = fail_on
+        self._runs = runs
+
+    def transcribe(
+        self,
+        audio: np.ndarray,
+        *,
+        language: str,
+        beam_size: int,
+        vad_filter: bool,
+        condition_on_previous_text: bool,
+    ) -> tuple[list[_Segment], None]:
+        self._runs.append(self.device)
+        if self.device in self._fail_on:
+            raise RuntimeError(f"unsupported op on {self.device}")
+        return [_Segment(" ok ")], None
+
+
+def _transcriber(tmp_path: Path, *, fail_on: set[str]) -> tuple[Transcriber, list[str], list[str]]:
+    opened: list[str] = []
     runs: list[str] = []
 
-    def fake_load(plan: DevicePlan):
-        loads.append(plan.device)
-        transcriber._loaded_device = plan.device
-        transcriber._plan = plan
-        return plan.device
+    def open_model(_model_dir: str, device: str, _compute_type: str) -> FakeModel:
+        opened.append(device)
+        return FakeModel(device, fail_on, runs)
 
-    def fake_run(model, _samples):
-        runs.append(model)
-        if model != "cpu":
-            raise RuntimeError("unsupported op on mps")
-        return "ok"
+    return Transcriber(tmp_path, open_model=open_model), opened, runs
 
-    monkeypatch.setattr(transcriber, "_load", fake_load)
-    monkeypatch.setattr(Transcriber, "_run", staticmethod(fake_run))
+
+def test_gpu_inference_failure_falls_back_to_cpu_for_good(tmp_path: Path) -> None:
+    transcriber, opened, runs = _transcriber(tmp_path, fail_on={"mps"})
     mps = DevicePlan("mps", "float16")
     samples = np.zeros(16000, dtype=np.float32)
 
     assert transcriber.transcribe(samples, mps) == "ok"
     assert transcriber.transcribe(samples, mps) == "ok"
-    assert loads == ["mps", "cpu"]
+    assert opened == ["mps", "cpu"]
     assert runs == ["mps", "cpu", "cpu"]
     assert transcriber.loaded_device == "cpu"
 
 
-def test_cpu_inference_failure_is_raised(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    transcriber = Transcriber(tmp_path)
-
-    def fake_load(plan: DevicePlan):
-        transcriber._loaded_device = "cpu"
-        return "cpu"
-
-    def fake_run(_model, _samples):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr(transcriber, "_load", fake_load)
-    monkeypatch.setattr(Transcriber, "_run", staticmethod(fake_run))
-    with pytest.raises(RuntimeError, match="boom"):
+def test_cpu_inference_failure_is_raised(tmp_path: Path) -> None:
+    transcriber, opened, _runs = _transcriber(tmp_path, fail_on={"cpu"})
+    with pytest.raises(RuntimeError, match="unsupported op on cpu"):
         transcriber.transcribe(np.zeros(10, dtype=np.float32), CPU_PLAN)
+    assert opened == ["cpu"]
