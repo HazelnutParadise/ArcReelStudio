@@ -80,6 +80,7 @@ from lib.episode.episode_target_volume import EpisodeTargetVolume, resolve_episo
 from lib.episode.source_kinds import DEFAULT_SOURCE_KIND, whole_source_file_kind
 from lib.infra.async_thread import run_sync_transaction
 from lib.infra.path_safety import PathTraversalError, safe_join
+from lib.infra.source_structure import episode_headings, has_story_text, skip_filler
 from lib.infra.text_metrics import count_reading_units, reading_unit_noun
 from lib.infra.text_utils import strip_json_code_fences
 from lib.project.project_manager import ProjectManager
@@ -413,17 +414,61 @@ def _resolve_boundaries(
             )
             ordering_valid = False
             continue
+        # 锚点之后的空白与分隔线（如集与集之间的 ---）归前一集，下一集从下一行正文起；
+        # 非末窗里一路空到窗口末尾时不贴齐，窗口之后可能还有同一段分隔
+        snapped = skip_filler(window, end, len(window))
+        if snapped < len(window) or snap_whitespace_tail:
+            end = snapped
         ends.append(end)
         pos = end
     if reasons:
         raise _DraftRejected(reasons)
-    if snap_whitespace_tail and ends[-1] < len(window) and not window[ends[-1] :].strip():
-        ends[-1] = len(window)
     return ends
 
 
+@dataclass(frozen=True)
+class HeadingEpisodeDraft:
+    """按作者写明的集标题切出的一集：标题取自集标题行，不经模型，没有钩子与分集大纲。"""
+
+    title: str
+    hook: str = ""
+
+
+def _split_at_episode_headings(window: _Window) -> tuple[list[HeadingEpisodeDraft], list[int]] | None:
+    """源文件写明了集标题（至少两个「第N集」/「Episode N」标题行）时，把待规划的原文在集标题处切开。
+
+    每个集标题行开头一刀：一集 = 本集标题行到下一个集标题行之前的全部文字（集间的分隔线归前一集）。
+    从文件开头规划时，第一个集标题之前的文字（剧名、作者等）并进第一集；从文件中间接续时，第一个集标题
+    之前还有正文就单独成一集，标题沿用它所属的上一个集标题。待规划的原文里没有集标题、或文件里集标题
+    不足两个时返回 None，交给模型规划。返回的结尾偏移相对 ``window.start``。
+    """
+    headings = episode_headings(window.text)
+    if len(headings) < 2:
+        return None
+    inside = [h for h in headings if window.start <= h.offset < window.limit]
+    if not inside:
+        return None
+    cuts = [h for h in inside if h.offset > window.start]
+    drafts: list[HeadingEpisodeDraft] = []
+    ends: list[int] = []
+    lead = window.text[window.start : inside[0].offset]
+    if inside[0].offset > window.start:
+        if window.start == 0 or not has_story_text(lead):
+            cuts = cuts[1:]  # 前言或空白并进第一集
+        else:
+            previous = [h for h in headings if h.offset < window.start]
+            drafts.append(HeadingEpisodeDraft(title=previous[-1].title if previous else inside[0].title))
+            ends.append(inside[0].offset - window.start)
+            cuts = cuts[1:]
+    starts_at = [inside[0], *cuts]
+    for heading, nxt in zip(starts_at, [*cuts, None], strict=True):
+        drafts.append(HeadingEpisodeDraft(title=heading.title))
+        ends.append((window.limit if nxt is None else nxt.offset) - window.start)
+    return drafts, ends
+
+
 def _ledger_entry_from_draft(
-    draft_ep: NarrationEpisodeDraft,
+    draft_ep: NarrationEpisodeDraft | HeadingEpisodeDraft,
     *,
     num: int,
     source_rel: str,
@@ -438,7 +483,7 @@ def _ledger_entry_from_draft(
         "script_file": episode_script_relpath(num),
         SOURCE_ORIGIN_FIELD: SourceOrigin.WHOLE_SOURCE.value,
         "source_range": {"source_file": source_rel, "start": start, "end": end},
-        "hook": draft_ep.hook,
+        **({"hook": draft_ep.hook} if draft_ep.hook else {}),
         "ledger_status": status,
     }
     if isinstance(draft_ep, DramaEpisodeDraft):
@@ -450,12 +495,12 @@ def _ledger_entry_from_draft(
 
 
 def _candidate_entry_from_draft(
-    draft_ep: NarrationEpisodeDraft, *, source_rel: str, start: int, end: int
+    draft_ep: NarrationEpisodeDraft | HeadingEpisodeDraft, *, source_rel: str, start: int, end: int
 ) -> dict[str, Any]:
     """把单集草稿物化为候选集：与账本条目同样的标题、钩子、原文范围与分集大纲，集 ID 留到采纳时分配。"""
     entry: dict[str, Any] = {
         "title": draft_ep.title,
-        "hook": draft_ep.hook,
+        **({"hook": draft_ep.hook} if draft_ep.hook else {}),
         "source_range": {"source_file": source_rel, "start": start, "end": end},
     }
     if isinstance(draft_ep, DramaEpisodeDraft):
@@ -583,7 +628,7 @@ class EpisodePlanner:
             raise EpisodePlanningError(f"规划起点越界：{source_rel} 长度 {len(text)}，起点 {start}；请检查账本")
         # 规划在当前文件里的终点：规划空段时是空段结尾，否则是文件末尾
         limit = len(text) if gap is None else gap[1]
-        while not text[start:limit].strip():
+        while not has_story_text(text[start:limit]):
             next_rel = None if gap is not None else _next_source_rel(source_order, source_rel)
             if next_rel is None:
                 project = await self._backfill_source_fingerprints_if_missing(
@@ -632,7 +677,6 @@ class EpisodePlanner:
             on_more_to_plan=on_more_to_plan,
         )
         language = _language_of(project)
-        window_is_final = window.is_final(self.window_chars)
 
         summaries: list[EpisodePlanSummary] = []
         committed: dict[str, Any] = {"stale": []}
@@ -711,10 +755,8 @@ class EpisodePlanner:
             self._write_new_episode_files(p, text_cache, new_ids=frozenset(new_ids))
             sync_source_snapshots(self.project_path, p, text_cache)
             committed["cursor"] = {"source_file": source_rel, "offset": start + ends[-1]}
-            committed["exhausted"] = (
-                window_is_final
-                and not text[start + ends[-1] : limit].strip()
-                and (gap is not None or _next_source_rel(source_order, source_rel) is None)
+            committed["exhausted"] = not has_story_text(text[start + ends[-1] : limit]) and (
+                gap is not None or _next_source_rel(source_order, source_rel) is None
             )
 
         def protected_paths() -> tuple[Path, ...]:
@@ -770,7 +812,7 @@ class EpisodePlanner:
         if source_rel not in source_order:
             raise EpisodePlanningError(f"完整原文里没有这个可读的文件：{source_rel}")
         text = sources[source_order.index(source_rel)].text
-        while not text[start:].strip():
+        while not has_story_text(text[start:]):
             next_rel = _next_source_rel(source_order, source_rel)
             if next_rel is None:
                 total = await self._commit_candidate(
@@ -827,7 +869,7 @@ class EpisodePlanner:
                 )
             )
             prev = abs_end
-        exhausted = window.is_final(self.window_chars) and not text[prev:].strip() and window.reaches_end
+        exhausted = not has_story_text(text[prev:]) and window.reaches_end
         total = await self._commit_candidate(
             candidate_id, cursor, entries=entries, complete=exhausted, fingerprints=fingerprints
         )
@@ -869,11 +911,13 @@ class EpisodePlanner:
         planned_count: int,
         later_units: int,
         on_more_to_plan: Callable[[], Awaitable[None]] | None,
-    ) -> tuple[list[NarrationEpisodeDraft], list[int]]:
+    ) -> tuple[list[NarrationEpisodeDraft] | list[HeadingEpisodeDraft], list[int]]:
         """取窗口、请求模型并校验，返回本批的集草稿与各集在窗口内的结尾偏移。
 
         窗口内找不到剧情弧完整的切分点时抛 :class:`NoCutPointError`。``on_more_to_plan`` 的调用时机见 :meth:`plan`。
         """
+        if instructions is None and (by_headings := _split_at_episode_headings(window)) is not None:
+            return by_headings
         if self.generator is None:
             raise RuntimeError("TextGenerator 未初始化，请使用 EpisodePlanner.create() 工厂方法")
         content_mode = "drama" if project.get("content_mode") == "drama" else "narration"
@@ -926,7 +970,7 @@ class EpisodePlanner:
         )
         if not drafts:
             raise NoCutPointError(source_file=window.source_rel, offset=window.start)
-        if on_more_to_plan is not None and window_reaches_end and window_text[ends[-1] :].strip():
+        if on_more_to_plan is not None and window_reaches_end and has_story_text(window_text[ends[-1] :]):
             await on_more_to_plan()
         return drafts, ends
 

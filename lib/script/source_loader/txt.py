@@ -11,6 +11,8 @@ from pathlib import Path
 
 import charset_normalizer
 
+from lib.infra.source_structure import chapter_count
+
 from .base import ExtractedText
 from .errors import SourceDecodeError
 
@@ -65,4 +67,4 @@ class TxtExtractor:
             text, enc = decode_txt(raw)
         except SourceDecodeError as exc:
             raise SourceDecodeError(filename=path.name, tried_encodings=exc.tried_encodings) from exc
-        return ExtractedText(text=text, used_encoding=enc, chapter_count=0)
+        return ExtractedText(text=text, used_encoding=enc, chapter_count=chapter_count(text))

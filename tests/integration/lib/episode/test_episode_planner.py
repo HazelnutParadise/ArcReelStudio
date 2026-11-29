@@ -1953,3 +1953,87 @@ class TestPlanGap:
         assert more == [True]
         assert result.source_exhausted is False
         assert [e["episode"] for e in _load_project(project_dir)["episodes"]] == [1, 10, 9, 3]
+
+
+#: 作者已按「## 第N集」分好集的成品剧本，集与集之间用 --- 分隔，结尾也留着一条分隔线。
+_SCREENPLAY = (
+    "# 归途\n\n"
+    "## 第1集 重逢\n林舟推门进来，看见了多年未见的妹妹。\n\n---\n\n"
+    "## 第2集 离别\n妹妹提着行李走向车站，没有回头。\n\n---\n\n"
+    "## 第3集 归来\n三年后的冬天，车站又见到了那个身影。\n\n---\n"
+)
+
+
+def _heading_offset(title: str) -> int:
+    return _SCREENPLAY.index(f"## {title}")
+
+
+class TestEpisodeHeadings:
+    async def test_explicit_episode_headings_split_without_the_model(self, tmp_path: Path) -> None:
+        project_dir = _write_project(tmp_path, source_text=_SCREENPLAY, source_kinds=("screenplay",))
+        fake = _FakeTextGenerator([])
+        planner = EpisodePlanner(project_dir, generator=fake)
+
+        result = await planner.plan()
+
+        assert fake.requests == []
+        eps = _load_project(project_dir)["episodes"]
+        assert [e["title"] for e in eps] == ["第1集 重逢", "第2集 离别", "第3集 归来"]
+        assert [(e["source_range"]["start"], e["source_range"]["end"]) for e in eps] == [
+            (0, _heading_offset("第2集")),
+            (_heading_offset("第2集"), _heading_offset("第3集")),
+            (_heading_offset("第3集"), len(_SCREENPLAY)),
+        ]
+        assert "hook" not in eps[0]
+        assert result.source_exhausted is True
+        ep2 = (project_dir / "source" / "episode_2.txt").read_text(encoding="utf-8")
+        assert ep2.startswith("## 第2集 离别")
+
+    async def test_headings_continue_from_ledger_start(self, tmp_path: Path) -> None:
+        h2 = _heading_offset("第2集")
+        first = {
+            "episode": 1,
+            "title": "第1集 重逢",
+            "script_file": "scripts/episode_1.json",
+            "source_origin": "whole_source",
+            "source_range": {"source_file": "source/novel.txt", "start": 0, "end": h2},
+            "ledger_status": "planned",
+        }
+        project_dir = _write_project(tmp_path, source_text=_SCREENPLAY, source_kinds=("screenplay",), episodes=[first])
+        planner = EpisodePlanner(project_dir, generator=_FakeTextGenerator([]))
+
+        result = await planner.plan()
+
+        assert [s.title for s in result.episodes] == ["第2集 离别", "第3集 归来"]
+        assert result.source_exhausted is True
+
+    async def test_instructions_send_heading_sources_to_the_model(self, tmp_path: Path) -> None:
+        project_dir = _write_project(tmp_path, source_text=_SCREENPLAY, source_kinds=("screenplay",))
+        fake = _FakeTextGenerator([_plan_response([{"title": "合并", "hook": "钩", "end_anchor": "没有回头。"}])])
+        planner = EpisodePlanner(project_dir, generator=fake)
+
+        await planner.plan(instructions="前两集合并成一集")
+
+        assert len(fake.requests) == 1
+
+    async def test_separator_belongs_to_previous_episode_and_tail_separator_exhausts(self, tmp_path: Path) -> None:
+        project_dir = _write_project(tmp_path, source_text=_SCREENPLAY, source_kinds=("screenplay",))
+        fake = _FakeTextGenerator(
+            [
+                _plan_response(
+                    [
+                        {"title": "一", "hook": "一", "end_anchor": "多年未见的妹妹。"},
+                        {"title": "二", "hook": "二", "end_anchor": "没有回头。"},
+                        {"title": "三", "hook": "三", "end_anchor": "那个身影。"},
+                    ]
+                )
+            ]
+        )
+        planner = EpisodePlanner(project_dir, generator=fake)
+
+        result = await planner.plan(instructions="一集对应一个集标题")
+
+        eps = _load_project(project_dir)["episodes"]
+        assert eps[1]["source_range"]["start"] == _heading_offset("第2集")
+        assert eps[2]["source_range"]["end"] == len(_SCREENPLAY)
+        assert result.source_exhausted is True

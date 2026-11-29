@@ -443,6 +443,13 @@ def test_write_drafts_still_allowed(policy: AgentAccessPolicy) -> None:
         assert allowed, f"{relative} 应允许"
 
 
+def test_write_agent_uploads_allowed(policy: AgentAccessPolicy) -> None:
+    """upload_source 的 content_path 读 uploads/ 下 Agent 自己写的源文件，Write 必须能写进去。"""
+    cwd = _cwd(policy)
+    allowed, _ = policy.check_path_access(str(cwd / "uploads" / "screenplay.md"), "Write", cwd, user_id=_USER_ID)
+    assert allowed
+
+
 @pytest.mark.parametrize(
     "relative",
     [
