@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vite-plus/test";
 import type { ProjectSummary } from "@/types";
 import { ProjectCard } from "./ProjectCard";
@@ -50,6 +50,21 @@ describe("ProjectCard description", () => {
     );
     expect(await screen.findByText("千万", { selector: "[data-streamdown=strong]" })).toBeInTheDocument();
     expect(screen.queryByText(/\*\*|^#/)).not.toBeInTheDocument();
+  });
+
+  it("keeps links, code and tables in the card text as plain text inside the card link", async () => {
+    render(
+      <ProjectCard
+        project={{
+          ...project(null),
+          description: "参考 [设定集](https://example.com/notes) 与 [专案](/app/projects/other)\n\n```\ncode\n```",
+        }}
+        readOnly
+      />,
+    );
+    const card = screen.getByRole("link", { name: /演示项目/ });
+    expect(await within(card).findByText(/设定集/)).toBeInTheDocument();
+    expect(card.querySelectorAll("a, button, [tabindex]")).toHaveLength(0);
   });
 
   it("prefers a description someone wrote for the card", () => {

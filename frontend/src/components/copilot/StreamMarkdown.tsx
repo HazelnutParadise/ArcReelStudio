@@ -196,13 +196,21 @@ function useKeepCodeBlockFocus(root: HTMLElement | null): void {
   }, [root]);
 }
 
+/**
+ * 摘要模式去掉的元素：链接、代码、表格、图片会带来按钮、可聚焦区与复制工具条，
+ * 放进本身就是链接的容器（如项目卡）里会形成嵌套的可交互元素。去掉后保留其中的文字。
+ */
+const SUMMARY_DISALLOWED = ["a", APP_LINK_TAG, "pre", "code", "table", "img"];
+
 interface StreamMarkdownProps {
   content: string;
   /** compact 用于工序行展开区（子时间线、子智能体结论），与工序行同为小字号。 */
   size?: "default" | "compact";
+  /** 只排版文字（标题、粗体、列表），不产生任何可交互元素；用于放在链接里的摘要。 */
+  summary?: boolean;
 }
 
-export function StreamMarkdown({ content, size = "default" }: StreamMarkdownProps) {
+export function StreamMarkdown({ content, size = "default", summary = false }: StreamMarkdownProps) {
   const { t, i18n } = useTranslation("dashboard");
   const [streamdown, setStreamdown] = useState<LoadedStreamdown | null>(null);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
@@ -279,6 +287,7 @@ export function StreamMarkdown({ content, size = "default" }: StreamMarkdownProp
         allowedTags={ALLOWED_TAGS}
         components={COMPONENTS}
         translations={translations}
+        {...(summary ? { disallowedElements: SUMMARY_DISALLOWED, unwrapDisallowed: true } : {})}
       >
         {String(content || "")}
       </streamdown.Component>

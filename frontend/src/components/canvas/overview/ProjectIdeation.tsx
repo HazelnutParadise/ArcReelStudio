@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Check, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -58,10 +58,24 @@ export function ProjectIdeation({
     [projectName, readOnly],
   );
   const unit = useEditUnit({ source, save, collab });
-  // 平时显示排好版的构想；点「编辑」才换成文本框改 Markdown 原文。
-  // 构想还是空的、或有未保存的修改时，一直停在文本框。
-  const [editingRequested, setEditingRequested] = useState(false);
-  const editing = !readOnly && (editingRequested || unit.dirty || unit.value.trim() === "");
+  // 平时显示排好版的构想；点「编辑」才换成文本框改 Markdown 原文，点「完成」才回到排版。
+  // 进入编辑后不会因为内容变化自己退出（协作房间里的单元永远不算 dirty，不能靠它判断）。
+  // 一打开就是空构想时直接给文本框；有未保存的修改时也停在文本框。
+  const [editingChosen, setEditingChosen] = useState(() => source.trim() === "");
+  const editing = !readOnly && (editingChosen || unit.dirty);
+  // 切换后按钮会被替换掉：焦点移到文本框，或从文本框回到「编辑」，键盘用户不会掉到页首。
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const focusAfterToggle = useRef(false);
+  useEffect(() => {
+    if (!focusAfterToggle.current) return;
+    focusAfterToggle.current = false;
+    (editing ? textareaRef.current : editButtonRef.current)?.focus();
+  }, [editing]);
+  const toggleEditing = (next: boolean) => {
+    focusAfterToggle.current = true;
+    setEditingChosen(next);
+  };
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-3">
@@ -70,17 +84,18 @@ export function ProjectIdeation({
           <h2 id={headingId} className="flex-1 text-sm font-medium text-subtle-foreground">
             {t("overview_ideation_title")}
           </h2>
-          {readOnly || unit.dirty || unit.value.trim() === "" ? null : editing ? (
-            <Button variant="ghost" size="sm" onClick={() => setEditingRequested(false)}>
+          {readOnly || unit.dirty ? null : editing ? (
+            <Button variant="ghost" size="sm" onClick={() => toggleEditing(false)}>
               <Check aria-hidden data-icon="inline-start" />
               {t("overview_ideation_done")}
             </Button>
           ) : (
             <Button
+              ref={editButtonRef}
               variant="ghost"
               size="sm"
               aria-label={t("overview_ideation_edit_label")}
-              onClick={() => setEditingRequested(true)}
+              onClick={() => toggleEditing(true)}
             >
               <Pencil aria-hidden data-icon="inline-start" />
               {t("overview_ideation_edit")}
@@ -106,6 +121,7 @@ export function ProjectIdeation({
           <CollabField live={unit.live} path="ideation">
             <Textarea
               {...liveFieldProps(unit.live, "ideation")}
+              ref={textareaRef}
               aria-labelledby={headingId}
               aria-describedby={hintId}
               variant="plain"

@@ -65,7 +65,7 @@ export function ProjectCard({ project, seriesName, readOnly, actions }: ProjectC
           {cardText && (
             // 卡片只留两行：标题、段落、列表压回正文字号且不留段距，排版（粗体、列表符号）照常显示
             <div className="markdown-emphasis markdown-summary line-clamp-2 min-w-0 text-xs break-words text-muted-foreground">
-              <StreamMarkdown content={cardText} size="compact" />
+              <StreamMarkdown content={cardText} size="compact" summary />
             </div>
           )}
           <div className="flex items-center gap-2 text-xs">

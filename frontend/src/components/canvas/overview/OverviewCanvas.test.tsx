@@ -277,7 +277,25 @@ describe("OverviewCanvas", () => {
     expect(screen.queryByRole("textbox", { name: "创作构想" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "编辑创作构想" }));
-    expect(screen.getByRole("textbox", { name: "创作构想" })).toHaveValue("## 故事核心\n\n阿公留下一张**千万**发票");
+    const idea = screen.getByRole("textbox", { name: "创作构想" });
+    expect(idea).toHaveValue("## 故事核心\n\n阿公留下一张**千万**发票");
+    // 换成文本框后焦点跟过去；点「完成」回到排版，焦点回到「编辑」
+    expect(idea).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "完成" }));
+    expect(screen.getByRole("button", { name: "编辑创作构想" })).toHaveFocus();
+  });
+
+  it("keeps writing a first idea in the text box after the text appears and after saving", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(API, "updateProject").mockResolvedValue({ success: true, project: {} as never });
+    renderOverview({ projectData: makeProjectData({ ideation: "" }) });
+
+    const idea = screen.getByRole("textbox", { name: "创作构想" });
+    await user.type(idea, "阿公留下一张发票");
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument());
+
+    expect(screen.getByRole("textbox", { name: "创作构想" })).toBeInTheDocument();
   });
 
   it("opens a project that only has a story idea on the overview and offers to generate from it", async () => {
