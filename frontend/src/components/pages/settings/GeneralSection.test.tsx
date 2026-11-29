@@ -11,10 +11,24 @@ import { GeneralSection } from "./GeneralSection";
 
 type SystemConfig = Awaited<ReturnType<typeof API.getSystemConfig>>;
 
-function systemConfig(gpuEncodingEnabled: boolean, gpuEncoder: string | null): SystemConfig {
+function systemConfig(
+  gpuEncodingEnabled: boolean,
+  gpuEncoder: string | null,
+  speech: { enabled?: boolean; gpuEnabled?: boolean; gpuAvailable?: boolean } = {},
+): SystemConfig {
   return {
-    settings: { gpu_encoding_enabled: gpuEncodingEnabled },
-    options: { video_backends: [], image_backends: [], text_backends: [], gpu_encoder: gpuEncoder },
+    settings: {
+      gpu_encoding_enabled: gpuEncodingEnabled,
+      speech_input_enabled: speech.enabled ?? true,
+      speech_input_gpu_enabled: speech.gpuEnabled ?? true,
+    },
+    options: {
+      video_backends: [],
+      image_backends: [],
+      text_backends: [],
+      gpu_encoder: gpuEncoder,
+      speech_input_gpu_available: speech.gpuAvailable ?? false,
+    },
   } as unknown as SystemConfig;
 }
 
@@ -117,5 +131,46 @@ describe("GeneralSection", () => {
 
     await waitFor(() => expect(toggle).toBeChecked());
     expect(useAppStore.getState().toast?.text).toContain("无法保存 GPU 编码设置");
+  });
+
+  it("可以关闭语音输入，关闭后不再显示 GPU 选项", async () => {
+    const update = vi.spyOn(API, "updateSystemConfig").mockResolvedValue(systemConfig(true, null, { enabled: false }));
+    const user = userEvent.setup();
+    render(<GeneralSection />);
+
+    const toggle = await screen.findByRole("switch", { name: "语音输入" });
+    expect(toggle).toBeChecked();
+    expect(screen.getByRole("switch", { name: "语音输入使用 GPU" })).toBeInTheDocument();
+
+    await user.click(toggle);
+
+    expect(update).toHaveBeenCalledWith({ speech_input_enabled: false });
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(screen.queryByRole("switch", { name: "语音输入使用 GPU" })).not.toBeInTheDocument();
+  });
+
+  it("检测到 GPU 时可以让语音输入改用 CPU", async () => {
+    vi.spyOn(API, "getSystemConfig").mockResolvedValue(systemConfig(true, null, { gpuAvailable: true }));
+    const update = vi
+      .spyOn(API, "updateSystemConfig")
+      .mockResolvedValue(systemConfig(true, null, { gpuAvailable: true, gpuEnabled: false }));
+    const user = userEvent.setup();
+    render(<GeneralSection />);
+
+    const toggle = await screen.findByRole("switch", { name: "语音输入使用 GPU" });
+    expect(toggle).toBeChecked();
+    await user.click(toggle);
+
+    expect(update).toHaveBeenCalledWith({ speech_input_gpu_enabled: false });
+    await waitFor(() => expect(toggle).not.toBeChecked());
+  });
+
+  it("没有可用的 GPU 时语音输入的 GPU 开关不可操作", async () => {
+    render(<GeneralSection />);
+
+    const toggle = await screen.findByRole("switch", { name: "语音输入使用 GPU" });
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/语音用 CPU 转写/)).toBeInTheDocument();
   });
 });

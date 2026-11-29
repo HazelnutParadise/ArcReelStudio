@@ -109,6 +109,15 @@ export default {
   'settings_gpu_encoding_desc_unavailable':
     'Không phát hiện GPU NVIDIA khả dụng. Video thành phẩm được mã hóa bằng CPU.',
   'settings_gpu_encoding_save_failed': 'Không thể lưu cài đặt mã hóa GPU: {{message}}',
+  'settings_speech_input': 'Nhập bằng giọng nói',
+  'settings_speech_input_desc':
+    'Thêm nút micrô vào khung trò chuyện với Agent. Giọng nói được chuyển thành chữ ngay trên máy chủ này bằng Breeze-ASR-25; mô hình (khoảng 3 GB) được tải về ở lần dùng đầu tiên.',
+  'settings_speech_input_gpu': 'Dùng GPU cho nhập bằng giọng nói',
+  'settings_speech_input_gpu_desc_available':
+    'Đã phát hiện GPU dùng được nên giọng nói được chuyển thành chữ trên GPU (với GPU NVIDIA sẽ tải thêm khoảng 1 GB thư viện CUDA cùng mô hình). Tắt để luôn dùng CPU.',
+  'settings_speech_input_gpu_desc_unavailable':
+    'Không phát hiện GPU dùng được (NVIDIA hoặc Apple Silicon). Giọng nói được chuyển thành chữ trên CPU.',
+  'settings_speech_input_save_failed': 'Không lưu được cài đặt nhập bằng giọng nói: {{message}}',
   'settings_account': 'Tài khoản và thành viên',
   'account_desc':
     'Xem tài khoản của bạn và đổi mật khẩu. Quản trị viên còn có thể thêm thành viên, đổi vai trò, vô hiệu hóa tài khoản và chọn những dự án, loạt phim mà thành viên thường được dùng.',
@@ -754,6 +763,25 @@ export default {
   'max_images_hint_one': 'Tối đa {{count}} ảnh',
   'max_images_hint_other': 'Tối đa {{count}} ảnh',
   'attach_image': 'Đính kèm ảnh',
+  'speech_start_recording': 'Nhập bằng giọng nói',
+  'speech_stop_recording': 'Dừng ghi âm và chuyển thành chữ',
+  'speech_cancel_recording': 'Hủy',
+  'speech_recording_hint': 'Đang ghi âm… nhấn nút lần nữa để chuyển thành chữ',
+  'speech_transcribing': 'Đang chuyển thành chữ…',
+  'speech_model_downloading': 'Đang tải mô hình giọng nói {{percent}}%. Chỉ cần tải một lần',
+  'speech_model_ready': 'Mô hình giọng nói đã sẵn sàng. Nhấn micrô để bắt đầu ghi âm',
+  'speech_model_download_failed': 'Không tải được mô hình giọng nói: {{message}}',
+  'speech_model_download_interrupted': 'Việc tải mô hình giọng nói bị gián đoạn. Nhấn micrô để tải tiếp',
+  'speech_transcribe_failed': 'Không chuyển được bản ghi thành chữ: {{message}}',
+  'speech_no_speech': 'Không nghe thấy giọng nói. Hãy thử lại',
+  'speech_mic_permission_denied':
+    'Quyền dùng micrô đang bị chặn. Hãy cho phép trong cài đặt trang web của trình duyệt rồi thử lại',
+  'speech_mic_not_found': 'Không tìm thấy micrô',
+  'speech_mic_busy': 'Micrô đang được ứng dụng khác sử dụng',
+  'speech_mic_failed': 'Không khởi động được micrô',
+  'speech_mic_unsupported': 'Trình duyệt này không hỗ trợ ghi âm',
+  'speech_mic_insecure':
+    'Trình duyệt chỉ cho dùng micrô qua HTTPS hoặc localhost. Hãy mở ArcReel bằng HTTPS để dùng nhập bằng giọng nói',
   'stop_session': 'Dừng trả lời',
   'send_message': 'Gửi tin nhắn',
   'send_message_pending': 'Đang gửi',

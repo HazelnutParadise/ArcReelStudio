@@ -112,6 +112,15 @@ export default {
     'Обнаружен GPU NVIDIA. Финальные видео кодируются на GPU. Отключите, чтобы кодировать на CPU.',
   'settings_gpu_encoding_desc_unavailable': 'Доступный GPU NVIDIA не обнаружен. Финальные видео кодируются на CPU.',
   'settings_gpu_encoding_save_failed': 'Не удалось сохранить настройку кодирования на GPU: {{message}}',
+  'settings_speech_input': 'Голосовой ввод',
+  'settings_speech_input_desc':
+    'Добавляет кнопку микрофона в чат с Агентом. Речь распознаётся на этом сервере моделью Breeze-ASR-25; модель (около 3 ГБ) загружается при первом использовании.',
+  'settings_speech_input_gpu': 'GPU для голосового ввода',
+  'settings_speech_input_gpu_desc_available':
+    'Обнаружен подходящий GPU, поэтому речь распознаётся на GPU (для GPU NVIDIA вместе с моделью загружается около 1 ГБ библиотек CUDA). Выключите, чтобы всегда использовать CPU.',
+  'settings_speech_input_gpu_desc_unavailable':
+    'Подходящий GPU (NVIDIA или Apple Silicon) не обнаружен. Речь распознаётся на CPU.',
+  'settings_speech_input_save_failed': 'Не удалось сохранить настройку голосового ввода: {{message}}',
   'settings_account': 'Учётные записи и участники',
   'account_desc':
     'Просмотр своей учётной записи и смена пароля. Администраторы также могут добавлять участников, менять роли, отключать учётные записи и выбирать, какие проекты и серии доступны обычным участникам.',
@@ -802,6 +811,25 @@ export default {
   'max_images_hint_many': 'Не больше {{count}} изображений',
   'max_images_hint_other': 'Не больше {{count}} изображений',
   'attach_image': 'Прикрепить изображение',
+  'speech_start_recording': 'Голосовой ввод',
+  'speech_stop_recording': 'Остановить запись и распознать',
+  'speech_cancel_recording': 'Отмена',
+  'speech_recording_hint': 'Идёт запись… нажмите кнопку ещё раз, чтобы распознать',
+  'speech_transcribing': 'Распознавание…',
+  'speech_model_downloading': 'Загрузка речевой модели {{percent}}%. Это нужно только один раз',
+  'speech_model_ready': 'Речевая модель готова. Нажмите на микрофон, чтобы начать запись',
+  'speech_model_download_failed': 'Не удалось загрузить речевую модель: {{message}}',
+  'speech_model_download_interrupted': 'Загрузка речевой модели прервалась. Нажмите на микрофон, чтобы продолжить',
+  'speech_transcribe_failed': 'Не удалось распознать запись: {{message}}',
+  'speech_no_speech': 'Речь не обнаружена. Попробуйте ещё раз',
+  'speech_mic_permission_denied':
+    'Доступ к микрофону заблокирован. Разрешите его в настройках сайта в браузере и повторите попытку',
+  'speech_mic_not_found': 'Микрофон не найден',
+  'speech_mic_busy': 'Микрофон занят другим приложением',
+  'speech_mic_failed': 'Не удалось включить микрофон',
+  'speech_mic_unsupported': 'Этот браузер не поддерживает запись',
+  'speech_mic_insecure':
+    'Браузер разрешает микрофон только по HTTPS или на localhost. Откройте ArcReel через HTTPS, чтобы пользоваться голосовым вводом',
   'stop_session': 'Остановить ответ',
   'send_message': 'Отправить сообщение',
   'send_message_pending': 'Отправка',

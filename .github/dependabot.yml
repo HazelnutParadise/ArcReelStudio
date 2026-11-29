@@ -84,6 +84,8 @@ updates:
           - "numpy"
           - "pyjianyingdraft"
           - "imageio-ffmpeg"
+          - "faster-whisper"
+          - "ctranslate2"
         update-types:
           - "minor"
           - "patch"

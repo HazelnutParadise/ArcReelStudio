@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { ArrowUp, Loader2, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Loader2, Mic, Paperclip, Square, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "cn";
 import {
@@ -21,6 +21,7 @@ import {
   useImageAttachments,
   type AttachedImage,
 } from "@/hooks/useImageAttachments";
+import { useSpeechInput } from "@/hooks/useSpeechInput";
 import { useAssistantStore } from "@/stores/assistant-store";
 import type { ContentBlock, QueuedMessageWithdrawal } from "@/types";
 import { voidCall } from "@/utils/async";
@@ -64,6 +65,13 @@ function findSlashToken(value: string, cursor: number): { pos: number; filter: s
   const filter = before.slice(pos + 1);
   if (!atBoundary || /\s/.test(filter)) return null;
   return { pos, filter };
+}
+
+/** 把转写结果接在已有文字之后：中文与全角字符之后直接相接，其余情况隔一个空格。 */
+function appendTranscript(current: string, transcript: string): string {
+  const head = current.trimEnd();
+  if (!head) return transcript;
+  return /[\u3000-\u9fff\uff00-\uffef]$/.test(head) ? `${head}${transcript}` : `${head} ${transcript}`;
 }
 
 /** 发送受理后去掉已发出的文字。发送途中编辑退回的内容追加在它后面，保留下来。 */
@@ -123,6 +131,13 @@ export function AgentComposer({
     removeImages,
     invalidatePendingTranscodes,
   } = useImageAttachments();
+  const speech = useSpeechInput(
+    useCallback((transcript: string) => {
+      setText((current) => appendTranscript(current, transcript));
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    }, []),
+  );
+  const speechBusy = speech.phase !== "idle";
   const hasQueuedMessages = useAssistantStore((s) => s.queuedMessages.length > 0);
   const attachDisabled = disabled || isReading || images.length >= MAX_ATTACHED_IMAGES;
   const hasContent = text.trim().length > 0 || images.length > 0;
@@ -285,6 +300,30 @@ export function AgentComposer({
             {tooManyImages ? t("composer_too_many_images_hint", { count: MAX_ATTACHED_IMAGES }) : attachError}
           </p>
         )}
+        {speech.error && (
+          <p role="alert" className="mb-2 text-xs text-destructive">
+            {speech.error}
+          </p>
+        )}
+        {(speech.notice || (speechBusy && speech.phase !== "starting")) && !speech.error && (
+          <p role="status" className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+            {speech.phase === "recording" && (
+              <span aria-hidden className="size-2 shrink-0 animate-pulse rounded-full bg-destructive" />
+            )}
+            {speech.phase === "downloading"
+              ? t("speech_model_downloading", { percent: speech.downloadPercent })
+              : speech.phase === "recording"
+                ? t("speech_recording_hint")
+                : speech.phase === "transcribing"
+                  ? t("speech_transcribing")
+                  : speech.notice}
+            {speech.phase === "recording" && (
+              <button type="button" className="underline underline-offset-2" onClick={speech.cancel}>
+                {t("speech_cancel_recording")}
+              </button>
+            )}
+          </p>
+        )}
         {/* 拖入图片时整个输入框高亮；高亮画在外层，不改输入框原语的样式 */}
         <div
           className={cn("rounded-lg transition-shadow duration-fast", isDragOver && "ring-2 ring-primary")}
@@ -359,6 +398,24 @@ export function AgentComposer({
               >
                 <Paperclip aria-hidden />
               </InputGroupButton>
+              {speech.available && (
+                <InputGroupButton
+                  size="icon-sm"
+                  variant={speech.phase === "recording" ? "destructive" : undefined}
+                  onClick={speech.toggle}
+                  disabled={disabled || (speech.phase !== "idle" && speech.phase !== "recording")}
+                  aria-pressed={speech.phase === "recording"}
+                  aria-label={t(speech.phase === "recording" ? "speech_stop_recording" : "speech_start_recording")}
+                >
+                  {speech.phase !== "idle" && speech.phase !== "recording" ? (
+                    <Loader2 aria-hidden className="animate-spin" />
+                  ) : speech.phase === "recording" ? (
+                    <Square aria-hidden />
+                  ) : (
+                    <Mic aria-hidden />
+                  )}
+                </InputGroupButton>
+              )}
               {sending ? (
                 <Button size="icon-sm" className="ml-auto" disabled aria-label={t("send_message_pending")}>
                   <Loader2 aria-hidden className="animate-spin" />

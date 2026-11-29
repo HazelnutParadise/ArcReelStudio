@@ -301,6 +301,15 @@ Do not load `docker-compose.gpu.yml` on hosts without an NVIDIA GPU: Docker refu
 
 The GPU only encodes final-cut video; mixing, muxing, and other media processing still run on the CPU. If GPU encoding fails midway, that final cut is re-rendered on the CPU automatically. Only NVIDIA GPUs are supported.
 
+### 3.3 Voice input {#speech-input}
+
+The microphone button in the Agent chat box sends the recording to the server, which transcribes it locally without any cloud API. The model is MediaTek's [Breeze-ASR-25](https://huggingface.co/MediaTek-Research/Breeze-ASR-25) (Apache-2.0, tuned for Taiwanese Mandarin and Mandarin-English code-switching), run through faster-whisper in [CTranslate2 format](https://huggingface.co/SoybeanMilk/faster-whisper-Breeze-ASR-25).
+
+- **Download**: the image does not include the model. The first time someone presses the microphone, the server checks disk space and downloads about 3.1 GB in the background to `projects/models/` in the data location, and the chat box shows the progress. The data volume keeps the model, so recreating the container does not download it again.
+- **GPU**: when the container can use an NVIDIA GPU (with `docker-compose.gpu.yml` from the previous section loaded), transcription runs on the GPU, and about 1 GB of CUDA libraries (cuBLAS, cuDNN) downloads on first use. Running directly on an Apple Silicon Mac uses MPS. Without a GPU, or if the GPU fails to load, transcription falls back to the CPU automatically; CPU transcription is slow: on an Apple M-series CPU a 6-second clip takes about 15 seconds, and the first model load takes a few minutes.
+- **Settings**: Settings › General can turn voice input off or make transcription always use the CPU.
+- **Limits**: only signed-in members can use it; the embedded Agent cannot call it. A single recording is limited to about 3 minutes and 10 MB. Browsers only allow the microphone over HTTPS or on localhost, so remote deployments must be opened over HTTPS to record.
+
 The server does not validate the request `Host` header; the endpoint boundary rests on the API Key enforced on every request. Host ownership belongs to the deployment: restrict `server_name` (Nginx) or the equivalent rule on your reverse proxy so only requests for the expected domain reach ArcReel.
 
 Browser MCP clients need no configuration either while `CORS_ORIGINS` stays at its permissive default; once you narrow it to an allowlist, add the client Origin to it as well. That single allowlist governs both the application API and the MCP endpoint; there is no second MCP-specific list.

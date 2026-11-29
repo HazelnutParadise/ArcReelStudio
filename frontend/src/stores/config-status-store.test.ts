@@ -15,6 +15,8 @@ function makeConfigResponse(overrides?: Partial<GetSystemConfigResponse["setting
       video_generate_audio: true,
       video_poll_timeout_seconds: 3600,
       gpu_encoding_enabled: true,
+      speech_input_enabled: true,
+      speech_input_gpu_enabled: true,
       anthropic_api_key: { is_set: false, masked: null },
       anthropic_model: "",
       anthropic_default_haiku_model: "",

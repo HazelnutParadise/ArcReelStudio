@@ -1074,4 +1074,10 @@ MESSAGES = {
     "video_start_image_missing": "The start frame image file does not exist: {path}",
     "video_end_image_missing": "The end frame image file does not exist: {path}",
     "provider_content_moderated": "{vendor} content moderation rejected this image generation",
+    "speech_input_disabled": "Voice input is turned off in Settings › General",
+    "speech_model_disk_full": "Not enough disk space to download the speech model: about {needed} GB is needed, {free} GB is free",
+    "speech_model_not_ready": "The speech model is not ready yet. Try again after the download finishes",
+    "speech_audio_too_large": "The recording is larger than {limit} MB. Record a shorter clip and try again",
+    "speech_audio_invalid": "This recording could not be read. Please record it again",
+    "speech_transcribe_failed": "Transcription failed. Please try again later",
 }

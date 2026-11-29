@@ -50,6 +50,7 @@ import type {
   PromptTemplatePartial,
   ModelCandidatesResponse,
   OnboardingStatus,
+  SpeechInputStatus,
   SystemConfigPatch,
   ApiKeyInfo,
   CreateMemberRequest,
@@ -520,6 +521,30 @@ class API {
 
   static async markOnboardingSeen(): Promise<OnboardingStatus> {
     return this.request("/onboarding/seen", { method: "POST" });
+  }
+
+  // ==================== 语音输入 ====================
+
+  static async getSpeechInputStatus(options: { signal?: AbortSignal } = {}): Promise<SpeechInputStatus> {
+    return this.request("/speech-input/status", { signal: options.signal });
+  }
+
+  /** 开始下载语音模型；已下载或正在下载时直接返回现状。 */
+  static async prepareSpeechInput(): Promise<SpeechInputStatus> {
+    return this.request("/speech-input/prepare", { method: "POST" });
+  }
+
+  /** 把一段录音转写成文字。 */
+  static async transcribeSpeech(audio: Blob, options: { signal?: AbortSignal } = {}): Promise<{ text: string }> {
+    const form = new FormData();
+    form.append("audio", audio, "recording");
+    // 空 headers 覆盖默认的 JSON Content-Type，让浏览器带上 multipart 边界
+    return this.request("/speech-input/transcriptions", {
+      method: "POST",
+      headers: {},
+      body: form,
+      signal: options.signal,
+    });
   }
 
   static async downloadDiagnostics(): Promise<{ blob: Blob; filename: string }> {

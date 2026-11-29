@@ -988,4 +988,10 @@ MESSAGES = {
     "video_start_image_missing": "起始帧图片文件不存在：{path}",
     "video_end_image_missing": "结束帧图片文件不存在：{path}",
     "provider_content_moderated": "{vendor} 的内容审核拒绝了这次图片生成",
+    "speech_input_disabled": "语音输入已在「设置 › 通用」中关闭",
+    "speech_model_disk_full": "磁盘空间不足，无法下载语音模型：需要约 {needed} GB，目前剩余 {free} GB",
+    "speech_model_not_ready": "语音模型还没有准备好，请等下载完成后再试",
+    "speech_audio_too_large": "录音超过 {limit} MB，请录短一点再试",
+    "speech_audio_invalid": "无法读取这段录音，请重新录制",
+    "speech_transcribe_failed": "语音转写失败，请稍后再试",
 }

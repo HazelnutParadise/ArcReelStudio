@@ -54,6 +54,8 @@ dependencies = [
     "anthropic>=2.6.0",
     "tos>=2.9.3",
     "pycrdt>=0.14.13",
+    "faster-whisper>=1.2.1",
+    "ctranslate2>=4.9.1",
 ]
 
 [dependency-groups]

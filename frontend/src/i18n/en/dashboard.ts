@@ -107,6 +107,15 @@ export default {
     'NVIDIA GPU detected. Final cuts are encoded on the GPU. Turn this off to encode on the CPU.',
   'settings_gpu_encoding_desc_unavailable': 'No usable NVIDIA GPU detected. Final cuts are encoded on the CPU.',
   'settings_gpu_encoding_save_failed': "Couldn't save the GPU encoding setting: {{message}}",
+  'settings_speech_input': 'Voice input',
+  'settings_speech_input_desc':
+    'Adds a microphone button to the Agent chat box. Speech is transcribed on this server with Breeze-ASR-25; the model (about 3 GB) downloads the first time someone uses it.',
+  'settings_speech_input_gpu': 'GPU for voice input',
+  'settings_speech_input_gpu_desc_available':
+    'A usable GPU was detected, so voice input is transcribed on the GPU (an NVIDIA GPU also downloads about 1 GB of CUDA libraries with the model). Turn off to always use the CPU.',
+  'settings_speech_input_gpu_desc_unavailable':
+    'No usable GPU (NVIDIA or Apple Silicon) detected. Voice input is transcribed on the CPU.',
+  'settings_speech_input_save_failed': "Couldn't save the voice input setting: {{message}}",
   'settings_account': 'Accounts & members',
   'account_desc':
     'View your account and change your password. Administrators can also add members, change roles, disable accounts, and choose which projects and series regular members can use.',
@@ -758,6 +767,25 @@ export default {
   'max_images_hint_one': 'Maximum {{count}} image',
   'max_images_hint_other': 'Maximum {{count}} images',
   'attach_image': 'Attach image',
+  'speech_start_recording': 'Voice input',
+  'speech_stop_recording': 'Stop recording and transcribe',
+  'speech_cancel_recording': 'Cancel',
+  'speech_recording_hint': 'Recording… press the button again to transcribe',
+  'speech_transcribing': 'Transcribing…',
+  'speech_model_downloading': 'Downloading the speech model {{percent}}%. This only happens once',
+  'speech_model_ready': 'The speech model is ready. Press the microphone to start recording',
+  'speech_model_download_failed': "Couldn't download the speech model: {{message}}",
+  'speech_model_download_interrupted':
+    'The speech model download stopped before finishing. Press the microphone to continue downloading',
+  'speech_transcribe_failed': "Couldn't transcribe the recording: {{message}}",
+  'speech_no_speech': 'No speech was heard. Try again',
+  'speech_mic_permission_denied': "Microphone access is blocked. Allow it in the browser's site settings and try again",
+  'speech_mic_not_found': 'No microphone was found',
+  'speech_mic_busy': 'The microphone is in use by another app',
+  'speech_mic_failed': "Couldn't start the microphone",
+  'speech_mic_unsupported': "This browser doesn't support recording",
+  'speech_mic_insecure':
+    'The browser only allows the microphone over HTTPS or localhost. Open ArcReel through HTTPS to use voice input',
   'stop_session': 'Stop reply',
   'send_message': 'Send Message',
   'send_message_pending': 'Sending',

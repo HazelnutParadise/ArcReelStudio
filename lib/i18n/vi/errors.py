@@ -1050,4 +1050,10 @@ MESSAGES = {
     "video_start_image_missing": "Tệp ảnh khung đầu không tồn tại: {path}",
     "video_end_image_missing": "Tệp ảnh khung cuối không tồn tại: {path}",
     "provider_content_moderated": "Kiểm duyệt nội dung của {vendor} đã từ chối lần tạo ảnh này",
+    "speech_input_disabled": "Nhập bằng giọng nói đã bị tắt trong Cài đặt › Chung",
+    "speech_model_disk_full": "Không đủ dung lượng ổ đĩa để tải mô hình giọng nói: cần khoảng {needed} GB, còn trống {free} GB",
+    "speech_model_not_ready": "Mô hình giọng nói chưa sẵn sàng. Hãy thử lại sau khi tải xong",
+    "speech_audio_too_large": "Bản ghi lớn hơn {limit} MB. Hãy ghi đoạn ngắn hơn rồi thử lại",
+    "speech_audio_invalid": "Không đọc được bản ghi này. Vui lòng ghi lại",
+    "speech_transcribe_failed": "Không chuyển được giọng nói thành chữ. Vui lòng thử lại sau",
 }
