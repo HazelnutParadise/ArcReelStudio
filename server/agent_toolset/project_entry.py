@@ -55,7 +55,8 @@ UPLOAD_SOURCE = ToolDeclaration(
         "忽略这个参数。on_conflict=replace 覆盖已登记的完整原文文件时，保留它在清单里的位置，按新旧文本的对齐重映射"
         "原文范围触及它的切出集；波及切出集时先不写入，返回 confirmation_required=true、按类分组的受影响集清单 impact "
         "与 revision，把清单如实告知用户，确认后带上同一 revision 重新调用。要移除或退下的集还有排队或执行中的任务时"
-        "拒绝。source/ 只经本工具与 edit_source_text 写入。写入项目文件。"
+        "拒绝。source/ 只经本工具与 edit_source_text 写入。用户在 Web 端左侧栏的「分集」页看完整原文与各集原文，"
+        "指引用户查看时说这个页面名。写入项目文件。"
     ),
     request_model=UploadSourceRequest,
     migration=BLOCKED,
