@@ -48,7 +48,13 @@ from lib.script.draft_quarantine import (
     write_quarantine,
 )
 from lib.script.draft_violation import DraftViolation, schema_violations
-from lib.script.plan_new_assets import NEW_ASSETS_FIELD, dedupe_new_assets, planning_project, with_new_assets
+from lib.script.plan_new_assets import (
+    NEW_ASSETS_FIELD,
+    complete_referenced_new_assets,
+    dedupe_new_assets,
+    planning_project,
+    with_new_assets,
+)
 from lib.script.planning_draft_trash import discard_quarantine
 from lib.script.script_generator import ScriptGenerator
 from lib.script.script_models import (
@@ -731,7 +737,10 @@ async def revalidate_drama_script_plan_draft(
             scene.pop("needs_replan", None)
         else:
             scene["needs_replan"] = True
-    content = with_new_assets(content, content[NEW_ASSETS_FIELD])
+    completed, _listed = complete_referenced_new_assets(
+        project, raw_scenes, route="drama", raw_items=content[NEW_ASSETS_FIELD]
+    )
+    content = with_new_assets(content, completed)
     violations = collect_drama_violations(raw_scenes, project=project, new_assets=content.get(NEW_ASSETS_FIELD))
     return SingleScriptPlanDraftRevalidation(violations, content, schema_failed=False, basis=script_plan_basis)
 
@@ -810,6 +819,7 @@ async def _promote_drama_script_plan(
         script_plan_path.relative_to(project_path),
         raw_scenes if isinstance(raw_scenes, list) else [],
         action="晋升",
+        new_assets=content.get(NEW_ASSETS_FIELD),
     )
 
 
@@ -906,7 +916,10 @@ async def revalidate_narration_script_plan_draft(
             schema_failed=True,
             basis=script_plan_basis,
         )
-    content = with_new_assets(content, content[NEW_ASSETS_FIELD])
+    completed, _listed = complete_referenced_new_assets(
+        project, content["segments"], route="narration", raw_items=content[NEW_ASSETS_FIELD]
+    )
+    content = with_new_assets(content, completed)
 
     violations = collect_narration_violations(
         content["segments"],
@@ -1017,6 +1030,7 @@ async def _promote_narration_script_plan(
         script_plan_path.relative_to(project_path),
         raw_segments if isinstance(raw_segments, list) else [],
         action="晋升",
+        new_assets=revalidation.content.get(NEW_ASSETS_FIELD),
     )
 
 

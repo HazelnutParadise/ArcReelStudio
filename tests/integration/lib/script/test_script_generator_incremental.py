@@ -804,7 +804,8 @@ class TestScriptPlanMaterialization:
             )
 
         first = await confirm()
-        assert first.entry_ids == tuple(format_item_id(1, variant.items_key, n) for n in (3, 4))
+        # 规划占的号从没落进正式剧本，首次确认照样从 1 编起
+        assert first.entry_ids == tuple(format_item_id(1, variant.items_key, n) for n in (1, 2))
         current = pm.load_script(project_dir.name, "episode_1.json")
         current[variant.items_key] = []
         pm.save_script(project_dir.name, current, "episode_1.json")
@@ -814,7 +815,8 @@ class TestScriptPlanMaterialization:
             project_trash.purge(project_dir, record.id)
 
         second = await confirm()
-        assert second.entry_ids == tuple(format_item_id(1, variant.items_key, n) for n in (5, 6))
+        # 回收站清空后历史记录没了，落号记录仍让再次确认避开落过的号
+        assert second.entry_ids == tuple(format_item_id(1, variant.items_key, n) for n in (3, 4))
         assert set(first.entry_ids).isdisjoint(second.entry_ids)
         await variant.generator(project_dir, [variant.visual_factory(*second.entry_ids)]).generate(1)
         project = pm.load_project(project_dir.name)

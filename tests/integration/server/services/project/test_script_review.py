@@ -524,6 +524,36 @@ class TestConfirmMaterializesScript:
         ]
         assert script["scenes"][0]["utterances"] == plan["scenes"][0]["utterances"]
 
+    async def test_fresh_episode_numbers_from_one_after_plan_drafts_reserved_numbers(
+        self, tmp_path, video_request_facts
+    ):
+        """脚本规划的草稿与重跑先占了号，但这些号从没落进正式剧本：首次确认的分镜仍从 1 编起。"""
+        pm = _make_project(tmp_path, "drama")
+        pm.reserve_item_ids("demo", 1, "scenes", 17)
+        plan = _admitted_drama_script_plan()
+        second = json.loads(json.dumps(plan["scenes"][0], ensure_ascii=False))
+        second["scene_id"] = "E1S19"
+        plan["scenes"][0]["scene_id"] = "E1S18"
+        plan["scenes"].append(second)
+        _write_script_plan(pm, "drama", plan)
+
+        await _service(pm).confirm("demo", 1)
+
+        assert [scene["scene_id"] for scene in _formal_script(pm)["scenes"]] == ["E1S01", "E1S02"]
+
+    async def test_reconfirm_numbers_after_every_previously_landed_entry(self, tmp_path, video_request_facts):
+        """正式剧本落过的编号不再复用：再次确认整份替换时，新条目取落过的最大号之后。"""
+        pm = _make_project(tmp_path, "drama")
+        _write_script_plan(pm, "drama", _admitted_drama_script_plan())
+        svc = _service(pm)
+        await svc.confirm("demo", 1)
+        pm.reserve_item_ids("demo", 1, "scenes", 5)
+
+        overwrite = (await svc.get_state("demo", 1))["script_overwrite"]
+        await svc.confirm("demo", 1, overwrite_revision=overwrite["revision"])
+
+        assert [scene["scene_id"] for scene in _formal_script(pm)["scenes"]] == ["E1S02"]
+
     async def test_narration_confirm_writes_every_plan_entry_pending_authoring(self, tmp_path, video_request_facts):
         pm = _make_project(tmp_path, "narration")
         _write_script_plan(pm, "narration", _narration_script_plan())
@@ -1651,6 +1681,33 @@ class TestReferenceVideoPromptAuthoringEnforcement:
 
         dry_run = await run_declared_tool(GENERATE_EPISODE_SCRIPT, ctx, {"episode_id": 1, "dry_run": True})
         assert dry_run.problem is None, dry_run
+
+
+class TestConfirmToolReceipt:
+    async def test_confirm_tool_lists_the_assets_it_registered(self, tmp_path, video_request_facts):
+        """确认回执列出本次按 new_assets 实际登记的资产，Agent 不必再查一次规划核对。"""
+        pm = _make_project(tmp_path, "drama")
+        plan = _admitted_drama_script_plan()
+        plan["scenes"][0]["characters_in_scene"] = ["阿离", "老者"]
+        plan["scenes"][0]["props"] = ["铜铃"]
+        plan["new_assets"] = [
+            {"type": "character", "name": "老者", "decision": "register", "reason": "首次出场", "description": "白发"},
+            {"type": "prop", "name": "铜铃", "decision": "register", "reason": "首次出现", "description": "旧铃"},
+        ]
+        _write_script_plan(pm, "drama", plan)
+        ctx = ToolHarness(
+            project_name="demo",
+            data_root=tmp_path / "projects",
+            pm=pm,
+            config_resolver=cast(ConfigResolver, FakeConfigResolver()),
+        )
+
+        result = await run_declared_tool(CONFIRM_SCRIPT_REVIEW, ctx, {"episode_id": 1})
+
+        assert result.problem is None, result
+        assert isinstance(result.value, TextGenerationResult)
+        assert result.value.new_assets == [{"type": "character", "name": "老者"}, {"type": "prop", "name": "铜铃"}]
+        assert "老者" in result.value.message
 
 
 # ---------------------------------------------------------------------------

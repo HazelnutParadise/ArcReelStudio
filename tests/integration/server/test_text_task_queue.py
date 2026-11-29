@@ -324,7 +324,7 @@ async def test_web_draft_repair_queues_a_text_task_that_adopts_the_repaired_draf
     file_db_factory, monkeypatch: pytest.MonkeyPatch, spelling: str
 ) -> None:
     """AI 修复以排队文本任务提交，占用本份草稿的槽；worker 修完照常重判，违约清零即采用。"""
-    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["王五"])])
+    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["张三叔"])])
     if spelling == "bare":
         revision = revision.removeprefix("sha256-v1:")
     queue = GenerationQueue(session_factory=file_db_factory, project_manager=projects)
@@ -385,7 +385,7 @@ async def test_web_draft_repair_queues_a_text_task_that_adopts_the_repaired_draf
 async def test_failed_queued_draft_repair_fails_the_task_with_a_localizable_reason(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["王五"])])
+    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["张三叔"])])
     use_text_generator(monkeypatch, FakeTextGenerator("not json").create)
     payload = {"episode_id": 1, "doc_type": "narration_script_plan", "base_revision": revision, "instructions": None}
     task = {"task_id": "task-repair", "project_name": "demo", "task_type": "text_draft_repair", "payload": payload}
@@ -412,7 +412,7 @@ async def test_failed_queued_draft_repair_fails_the_task_with_a_localizable_reas
 async def test_draft_repair_failing_before_the_write_back_does_not_claim_the_draft_was_saved(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["王五"])])
+    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["张三叔"])])
 
     def unreadable_source(*_args, **_kwargs):
         raise PermissionError("source/novel.txt")
@@ -437,7 +437,7 @@ async def test_truncated_draft_repair_fails_with_the_way_out_and_keeps_the_draft
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """AI 修复的回复被截断：任务以分集规划同一个问题码失败，带出路参数，草稿不变。"""
-    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["王五"])])
+    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["张三叔"])])
     model = FakeTextGenerator(
         TextOutputTruncatedError(
             provider="openai", model="my-llm", output_tokens=8192, provider_id="custom-3", custom_model=True
@@ -468,7 +468,7 @@ async def test_draft_repair_with_a_retired_model_fails_with_a_reselectable_probl
     monkeypatch: pytest.MonkeyPatch, stage: str
 ) -> None:
     """AI 修复时引用的模型已不在供应商清单：任务以稳定码失败并带「去配置供应商」，不归为 draft_repair_failed，草稿不变。"""
-    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["王五"])])
+    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["张三叔"])])
     retired = ModelNotInCatalogError(provider_id="gemini-aistudio", model_id="retired-model", media_type="text")
 
     async def raise_retired(*_args, **_kwargs):
@@ -545,7 +545,7 @@ async def test_draft_repair_blocked_by_a_formal_unit_fails_with_the_unit_positio
 
 async def test_draft_repair_blocked_by_the_video_model_fails_with_the_real_problem(set_video_request_facts) -> None:
     """AI 修复重判被视频模型配置挡下：任务失败带真实问题码与「去配置供应商」，草稿不变。"""
-    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["王五"])])
+    projects, revision = _narration_project_with_draft([_narration_segment(characters_in_segment=["张三叔"])])
     set_video_request_facts(
         VideoRequestFactsFailure("video_capability_missing_i2v", (("provider", "custom-2"), ("model", "I2V_H3")))
     )
@@ -1150,7 +1150,7 @@ async def test_cancel_during_started_episode_plan_commit_leaves_member_running_t
             "storyboard",
             QUARANTINE_KIND_NARRATION_SCRIPT_PLAN,
             '{"episode":1,"segments":[{"segment_id":"E1S01","novel_text":"张三走向村口。",'
-            '"duration_seconds":4,"segment_break":false,"characters_in_segment":["未登记角色"],'
+            '"duration_seconds":4,"segment_break":false,"characters_in_segment":["路人/甲"],'
             '"scenes":[],"props":[]}]}',
         ),
     ],
