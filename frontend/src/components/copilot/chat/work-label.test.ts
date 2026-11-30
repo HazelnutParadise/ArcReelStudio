@@ -82,6 +82,18 @@ describe("toolLabel", () => {
     ).toMatchObject({ name: "准备工具", summary: "生成脚本规划、读取剪辑时间线" });
     expect(label("ToolSearch", { query: "storyboard image" })).toMatchObject({ name: "准备工具", summary: "" });
   });
+
+  it("names the tools a multi-step run calls, in the order they run", () => {
+    expect(
+      label("mcp__arcreel__run_steps", {
+        steps: [
+          { tool: "patch_episode_script", arguments: { script: "episode_1.json" } },
+          { tool: "generate_storyboards", arguments: { script: "episode_1.json" } },
+        ],
+      }),
+    ).toMatchObject({ name: "按顺序执行多步", summary: "编辑剧本、生成分镜图" });
+    expect(label("mcp__arcreel__run_steps", {})).toMatchObject({ name: "按顺序执行多步", summary: "" });
+  });
 });
 
 describe("segmentWorkBlocks", () => {

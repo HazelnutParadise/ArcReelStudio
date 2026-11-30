@@ -100,6 +100,8 @@ export interface SummaryFormat {
   items: (value: unknown) => string;
   /** 一组名称，超过三个只列前三个。 */
   list: (value: unknown) => string;
+  /** 一组 ArcReel 工具 id → 按原顺序列出它们的显示名。 */
+  tools: (value: unknown) => string;
   assetType: (value: unknown) => string;
   quote: (value: unknown) => string;
   arrow: (from: unknown, to: unknown) => string;
@@ -153,6 +155,10 @@ export function createSummaryFormat(t: TFunction, episodes: EpisodeRefs, scripts
       return list(labels);
     },
     list,
+    tools: (value) =>
+      list(
+        strings(value).map((id) => t(`dashboard:tool_name_${id}`, { defaultValue: t("dashboard:work_tool_fallback") })),
+      ),
     assetType: (value) => {
       const type = str(value);
       return type ? t(`dashboard:task_type_${type}`, { defaultValue: type }) : "";

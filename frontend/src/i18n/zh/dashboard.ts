@@ -2807,6 +2807,7 @@ export default {
   'tool_name_patch_episode_meta': '编辑分集标题',
   'tool_name_patch_project': '编辑项目资产',
   'tool_name_set_style_image': '设置风格参考图',
+  'tool_name_run_steps': '按顺序执行多步',
   'tool_name_rename_asset': '重命名资产',
   'tool_name_merge_asset': '合并资产',
   'tool_name_retry_project_migration': '重试数据升级',

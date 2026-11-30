@@ -20,12 +20,13 @@ from server.agent_toolset.project_trash import PROJECT_TRASH_TOOLS
 from server.agent_toolset.repair_channel import REPAIR_CHANNEL_TOOLS
 from server.agent_toolset.script_authoring import SCRIPT_AUTHORING_TOOLS
 from server.agent_toolset.script_editing import SCRIPT_EDITING_TOOLS
+from server.agent_toolset.step_runs import run_steps_declaration, run_workspace_steps_declaration
 from server.agent_toolset.video_review import VIDEO_REVIEW_TOOLS
 from server.agent_toolset.video_versions import VIDEO_VERSION_TOOLS
 from server.agent_toolset.workflow_completion import WORKFLOW_COMPLETION_TOOLS
-from server.agent_toolset.workspace import WORKSPACE_TOOLS
+from server.agent_toolset.workspace import CONFIRMED_WORKSPACE_TOOL_NAMES, WORKSPACE_TOOLS
 
-AGENT_TOOLSET: tuple[AgentToolDeclaration, ...] = (
+_PROJECT_TOOLS: tuple[AgentToolDeclaration, ...] = (
     *PROJECT_ENTRY_TOOLS,
     *ORIENTATION_TOOLS,
     *GENERATION_BATCH_TOOLS,
@@ -48,8 +49,16 @@ AGENT_TOOLSET: tuple[AgentToolDeclaration, ...] = (
     *PROJECT_TRASH_TOOLS,
 )
 
+# run_steps 的步骤取自同一会话的其余工具，因此排在最后、由它们派生。
+AGENT_TOOLSET: tuple[AgentToolDeclaration, ...] = (*_PROJECT_TOOLS, run_steps_declaration(_PROJECT_TOOLS))
+
 # 工作台会话（不绑定项目）的工具：只有不作用于既有项目的声明，读写不到项目内容（docs/adr/0137）。
-WORKSPACE_TOOLSET: tuple[UnscopedToolDeclaration, ...] = (LIST_PROJECTS, CREATE_PROJECT, *WORKSPACE_TOOLS)
+_WORKSPACE_TOOLS: tuple[UnscopedToolDeclaration, ...] = (LIST_PROJECTS, CREATE_PROJECT, *WORKSPACE_TOOLS)
+WORKSPACE_TOOLSET: tuple[UnscopedToolDeclaration, ...] = (
+    *_WORKSPACE_TOOLS,
+    # 执行前要用户在确认卡片上答复的工具不进批次：一张卡片对应一次单独的调用。
+    run_workspace_steps_declaration(_WORKSPACE_TOOLS, excluded=CONFIRMED_WORKSPACE_TOOL_NAMES),
+)
 
 # 工具 id 是短名（SDK 注册时另加 ``mcp__arcreel__`` 前缀）。前端显示名在 ``frontend/src/i18n/{zh,en,vi}/dashboard.ts``
 # 的 ``tool_name_<id>`` 键下，工序行的摘要格式登记在 ``frontend/src/components/copilot/chat/arcreel-tool-summaries.ts``；
