@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.4.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.3.0...v0.4.0) (2026-11-30)
+
+
+### ✨ 新功能
+
+* **agent:** add local voice input to the Agent composers ([#67](https://github.com/HazelnutParadise/ArcReelStudio/issues/67)) ([6d1d3f0](https://github.com/HazelnutParadise/ArcReelStudio/commit/6d1d3f05bba03eec6a0502f5d21f43830f93e7c1))
+* **agent:** clearer tool receipts for confirm, promotion, prompt edits and workflow plan ([4484eda](https://github.com/HazelnutParadise/ArcReelStudio/commit/4484edaad33e80c0ddc5aea663cd593bc28be66c))
+* **agent:** clearer tool receipts for confirm, promotion, prompt edits and workflow plan ([10e1e4e](https://github.com/HazelnutParadise/ArcReelStudio/commit/10e1e4ed0e1ad22b7c601bc68a08a2c09444f0d6))
+* **agent:** let the Agent run a chain of tools in one call, with later steps using earlier results ([#74](https://github.com/HazelnutParadise/ArcReelStudio/issues/74)) ([f870cc9](https://github.com/HazelnutParadise/ArcReelStudio/commit/f870cc9b23559fe3f287691f59369dc70d94a9dc))
+* **agent:** let the project Agent set style, style reference image and project card ([ecdc165](https://github.com/HazelnutParadise/ArcReelStudio/commit/ecdc165fa7ed92abcf2ebb7141ba7a6879e75205))
+* **agent:** let the project Agent set style, style reference image and project card ([cd99e1f](https://github.com/HazelnutParadise/ArcReelStudio/commit/cd99e1fcc020b53dd8340169692ef0029da9d064))
+* **episodes:** split at explicit episode headings and upload sources from uploads/ ([5049bc6](https://github.com/HazelnutParadise/ArcReelStudio/commit/5049bc6cfd7d60294d4eaa4c1e31e4a518474150))
+* **episodes:** split screenplays at their episode headings, keep separators with the previous episode, upload long sources from uploads/ ([5e1b8b0](https://github.com/HazelnutParadise/ArcReelStudio/commit/5e1b8b08d4c8db81013a50a5edf81d4bcd9845c9))
+* **lobby:** edit a project's card description from the card menu ([e1c9d89](https://github.com/HazelnutParadise/ArcReelStudio/commit/e1c9d89dc67074dfcb8f2e5f52ee7c7fc66da8f2))
+* **lobby:** edit a project's card description from the card menu ([d4056a7](https://github.com/HazelnutParadise/ArcReelStudio/commit/d4056a788e49d2388b0f9ef687d041043291d0a7))
+* **overview:** render Markdown in the story idea, read-only story text and project cards ([672dd9a](https://github.com/HazelnutParadise/ArcReelStudio/commit/672dd9a391582ca088332fe1db8c7a78e88df104))
+* **overview:** render Markdown in the story idea, read-only story text and project cards ([4fb2e35](https://github.com/HazelnutParadise/ArcReelStudio/commit/4fb2e35b3f1652bb15b3a878b2814a9c226b153b))
+* **prompts:** story time, visual fidelity rules and authored-prompt consistency checks ([251d39b](https://github.com/HazelnutParadise/ArcReelStudio/commit/251d39b27fd3a840dfddf20cfb0243302b876e34))
+* **prompts:** story time, visual fidelity rules and prompt consistency checks ([9dd146f](https://github.com/HazelnutParadise/ArcReelStudio/commit/9dd146f3d9cd88dd3611198f7e50fe5356483ba3))
+
+
+### 🐛 錯誤修正
+
+* **agent:** point users to the 分集 page to read the full source ([cf276ef](https://github.com/HazelnutParadise/ArcReelStudio/commit/cf276ef01803eba663156b3383efaa41a5241c53))
+* **agent:** point users to the 分集 page to read the full source ([1d10fa3](https://github.com/HazelnutParadise/ArcReelStudio/commit/1d10fa3d185dc0e6bf5048197cf25c8376900711))
+* **agent:** register set_style_image with both hosts and the chat UI, skip the style hint when the project is unreadable ([b9ac8ec](https://github.com/HazelnutParadise/ArcReelStudio/commit/b9ac8ecff364f8747b19790685a0923b6384133e))
+* **i18n:** say 故事大綱 instead of 梗概 in the Traditional Chinese interface ([aedb320](https://github.com/HazelnutParadise/ArcReelStudio/commit/aedb3207987524a5ff68dd2790d59b9af7910829))
+* **i18n:** say 故事大綱 instead of 梗概 in the Traditional Chinese interface ([248f80f](https://github.com/HazelnutParadise/ArcReelStudio/commit/248f80f755c14d47b7731e59038588ad83ec5549))
+* **overview:** hide Done while the story idea is still empty and wait for the card title in the Markdown card scenario ([3325a27](https://github.com/HazelnutParadise/ArcReelStudio/commit/3325a27898cc4cc69cb05db4a9e85885ea6ffbfb))
+* **overview:** keep editing the story idea until Done and keep card Markdown non-interactive ([2e173d0](https://github.com/HazelnutParadise/ArcReelStudio/commit/2e173d01356b0658665c1cb2148ad7f9add4c0c2))
+* **workspace:** hand a clean story idea over instead of the last chat reply ([ae35b13](https://github.com/HazelnutParadise/ArcReelStudio/commit/ae35b134888d407cb9ccbb6e0d98ee058883c5fb))
+* **workspace:** hand a clean story idea over instead of the last chat reply ([37fc043](https://github.com/HazelnutParadise/ArcReelStudio/commit/37fc0436bb7a025c1e626f367dac90623688665d))
+
 ## [0.3.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.2.0...v0.3.0) (2026-11-29)
 
 ### 🌟 版本亮點
