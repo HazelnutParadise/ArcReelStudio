@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pydantic import BaseModel, ConfigDict
@@ -363,24 +363,23 @@ async def test_a_step_that_raises_is_reported_with_the_steps_already_done(servic
     assert steps[1]["result"] == {"problem": {"code": "step_crashed", "detail": "磁盘写满"}}
 
 
-async def test_a_host_that_does_not_wait_for_generation_only_accepts_it_as_the_last_step(services: Services) -> None:
-    """外部 Agent 的生成类工具提交后立即返回，结果还没产生，后面的步骤拿不到它。"""
+@pytest.mark.parametrize("source", ["embedded", "mcp"])
+async def test_a_generation_tool_is_only_accepted_as_the_last_step(
+    services: Services, source: Literal["embedded", "mcp"]
+) -> None:
+    """生成的图、视频要先审看：一批里不能生成之后接着做别的，也不能连着生成。"""
     recorder = _Recorder()
     tools = [recorder.scoped("generate", long_task=True), recorder.scoped("after")]
-    remote = CallerContext(user_id="u1", source="mcp")
+    caller = CallerContext(user_id="u1", source=source)
 
-    refused = await _run(tools, [{"tool": "generate"}, {"tool": "after"}], services, caller=remote)
-    assert recorder.calls == []
-    assert refused["problem"]["code"] == "invalid_request"
+    for steps in ([{"tool": "generate"}, {"tool": "after"}], [{"tool": "generate"}, {"tool": "generate"}]):
+        refused = await _run(tools, steps, services, caller=caller)
+        assert recorder.calls == []
+        assert refused["problem"]["code"] == "invalid_request"
 
-    accepted = await _run(tools, [{"tool": "after"}, {"tool": "generate"}], services, caller=remote)
+    accepted = await _run(tools, [{"tool": "after"}, {"tool": "generate"}], services, caller=caller)
     assert [name for name, _ in recorder.calls] == ["after", "generate"]
     assert accepted["step_run"]["stopped"] is None
-
-    recorder.calls.clear()
-    embedded = await _run(tools, [{"tool": "generate"}, {"tool": "after"}], services)
-    assert [name for name, _ in recorder.calls] == ["generate", "after"]
-    assert embedded["step_run"]["stopped"] is None
 
 
 async def test_the_summary_lists_every_step_with_its_own_summary(services: Services) -> None:

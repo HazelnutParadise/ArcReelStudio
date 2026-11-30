@@ -192,7 +192,6 @@ def _precheck(
     steps: Sequence[StepRequest],
     declared: Mapping[str, AgentToolDeclaration],
     unavailable: frozenset[str],
-    caller: CallerContext,
 ) -> list[str]:
     errors: list[str] = []
     roots = [_result_root(declared.get(step.tool)) for step in steps]
@@ -204,15 +203,9 @@ def _precheck(
             errors.append(f"{location}.tool: {step.tool} 不能作为步骤，请单独调用")
         elif (declaration := declared.get(step.tool)) is None:
             errors.append(f"{location}.tool: 没有名为 {step.tool} 的工具")
-        elif (
-            isinstance(declaration, ToolDeclaration)
-            and declaration.long_task
-            and caller.source != "embedded"
-            and index != len(steps) - 1
-        ):
+        elif isinstance(declaration, ToolDeclaration) and declaration.long_task and index != len(steps) - 1:
             errors.append(
-                f"{location}.tool: {step.tool} 提交后立即返回、不等结果，只能放在最后一步；"
-                "它的结果用 get_generation_batch 查询"
+                f"{location}.tool: {step.tool} 是生成类工具，只能放在最后一步：生成的结果要先审看，再决定后面的操作"
             )
         if index != len(steps) - 1 and any(step.arguments.get(key) not in (None, False) for key in _PREVIEW_KEYS):
             errors.append(
@@ -232,11 +225,10 @@ async def _execute(
     request: RunStepsRequest,
     declared: Mapping[str, AgentToolDeclaration],
     unavailable: frozenset[str],
-    caller: CallerContext,
     invoke: _Invoke,
 ) -> ToolOutcome[dict[str, Any]]:
     steps = request.steps
-    if errors := _precheck(steps, declared, unavailable, caller):
+    if errors := _precheck(steps, declared, unavailable):
         return ToolOutcome(problem=ToolProblem("invalid_request", "; ".join(errors), params={"errors": errors}))
 
     reports: list[dict[str, Any]] = []
@@ -322,8 +314,8 @@ def _description(steppable: frozenset[str]) -> str:
         "params.steps 列出每一步的状态（done / failed / skipped）与结果，已完成的步骤不会撤销，不要整批重试，"
         "只处理失败的那一步及其后的步骤。某一步的结果在等用户确认时同样停止，stopped 指出是哪一步，"
         "把它的结果如实告知用户，确认后再继续；以 problem 表达的确认要求（如 script_overwrite_required）按失败处理。"
-        "预检调用（preview、dry_run 或 list_only 为 true）只能放在最后一步；名字以 confirm 开头的参数是在转达用户的确认，"
-        "不能引用前面步骤的结果。步骤写法有误（工具不存在、引用指向自己或更晚的步骤、违反上面两条）时整批不执行，"
+        "生成类工具与预检调用（preview、dry_run 或 list_only 为 true）只能放在最后一步，它们的结果要先看过；名字以 confirm 开头的参数是在转达用户的确认，"
+        "不能引用前面步骤的结果。步骤写法有误（工具不存在、引用指向自己或更晚的步骤、违反上面几条）时整批不执行，"
         "返回 invalid_request problem。" + allowed
     )
 
@@ -345,7 +337,7 @@ def run_steps_declaration(
                 return await invoke_unscoped_declaration(declaration, arguments, caller, services)
             return await invoke_declaration(declaration, arguments, scope, caller, services)
 
-        return await _execute(request.value, declared, unavailable, caller, invoke)
+        return await _execute(request.value, declared, unavailable, invoke)
 
     return ToolDeclaration(
         name=RUN_STEPS_NAME,
@@ -373,7 +365,7 @@ def run_workspace_steps_declaration(
             assert isinstance(declaration, UnscopedToolDeclaration)  # 入口只收无 scope 声明
             return await invoke_unscoped_declaration(declaration, arguments, caller, services)
 
-        return await _execute(request.value, declared, unavailable, caller, invoke)
+        return await _execute(request.value, declared, unavailable, invoke)
 
     return UnscopedToolDeclaration(
         name=RUN_STEPS_NAME,

@@ -84,7 +84,7 @@ _PROJECT_STEP_TOOLS = frozenset(
         "create_timeline",
         "edit_timeline",
         "rename_timeline",
-        # 生成与改图：准入待确认时批次停在这一步
+        # 生成与改图：只能是最后一步，生成的结果要先审看
         "generate_assets",
         "generate_storyboards",
         "generate_videos",
