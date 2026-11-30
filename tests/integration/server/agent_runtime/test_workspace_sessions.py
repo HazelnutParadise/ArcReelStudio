@@ -35,13 +35,19 @@ from server.agent_runtime.session_scope import WORKSPACE_SCOPE
 from server.agent_runtime.session_store import SessionMetaStore
 from server.agent_runtime.session_tool_endpoint import SessionTools, session_tool_registry
 from server.agent_toolset.declaration import ToolDeclaration
+from server.agent_toolset.step_runs import RUN_STEPS_NAME
 from server.agent_toolset.toolset import AGENT_TOOLSET, WORKSPACE_TOOLSET
 from server.services.project_access import current_agent_driver, set_agent_driver
 from server.tool_runtime import ConfirmationRequest
 from tests.fakes import FakeSDKClient, command_lifecycle_frame, result_frame, system_frame, use_sdk_client
 
 WORKSPACE_TOOL_NAMES = sorted(declaration.name for declaration in WORKSPACE_TOOLSET)
-PROJECT_TOOL_NAMES = {declaration.name for declaration in AGENT_TOOLSET if isinstance(declaration, ToolDeclaration)}
+# run_steps 在两个工具集里各有一条同名声明：工作台的那条只能调用工作台工具，不算项目工具。
+PROJECT_TOOL_NAMES = {
+    declaration.name
+    for declaration in AGENT_TOOLSET
+    if isinstance(declaration, ToolDeclaration) and declaration.name != RUN_STEPS_NAME
+}
 
 
 @pytest.fixture

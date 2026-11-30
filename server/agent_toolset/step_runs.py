@@ -35,6 +35,10 @@ MAX_STEPS = 10
 _REFERENCE_KEY = "$from"
 _REFERENCE_PATH_KEY = "path"
 _CONFIRMATION_FLAG = "confirmation_required"
+#: 预检开关：带着它的调用只出预览或报价，结果要先看过才能决定下一步。
+_PREVIEW_KEYS = ("preview", "dry_run")
+#: 转达用户确认的参数都以它开头（confirm_consumed、confirmed_request_durations 等）。
+_CONFIRMATION_ARGUMENT_PREFIX = "confirm"
 
 type _Invoke = Callable[[AgentToolDeclaration, Mapping[str, Any]], Awaitable[ToolOutcome[Any]]]
 
@@ -64,8 +68,15 @@ def _is_reference(value: Any) -> bool:
     return isinstance(value, dict) and _REFERENCE_KEY in value
 
 
-def _reference_errors(value: Any, step_index: int, location: str) -> list[str]:
-    """参数里每个引用的写法问题；引用只能指向更早的步骤。"""
+def _result_root(declaration: AgentToolDeclaration | None) -> str | None:
+    """这个工具成功结果的唯一顶层键；结果由 ``projection`` 给出时顶层键不固定，返回 None。"""
+    if declaration is None or (isinstance(declaration, ToolDeclaration) and declaration.projection is not None):
+        return None
+    return declaration.domain_key
+
+
+def _reference_errors(value: Any, step_index: int, location: str, roots: Sequence[str | None]) -> list[str]:
+    """参数里每个引用的写法问题；引用只能指向更早的步骤，路径从那一步结果的顶层键写起。"""
     if _is_reference(value):
         source = value[_REFERENCE_KEY]
         path = value.get(_REFERENCE_PATH_KEY, "")
@@ -78,16 +89,20 @@ def _reference_errors(value: Any, step_index: int, location: str) -> list[str]:
             errors.append(f"{location}: $from={source} 须指向更早的步骤（0～{step_index - 1}）")
         if not isinstance(path, str):
             errors.append(f"{location}: path 须是字符串")
+        elif not errors and path and (root := roots[source]) is not None and path.split(".")[0] != root:
+            errors.append(f"{location}: steps[{source}] 的结果只有顶层键 {root}，path 须从它写起")
         return errors
     if isinstance(value, dict):
         return [
-            error for key, item in value.items() for error in _reference_errors(item, step_index, f"{location}.{key}")
+            error
+            for key, item in value.items()
+            for error in _reference_errors(item, step_index, f"{location}.{key}", roots)
         ]
     if isinstance(value, list):
         return [
             error
             for position, item in enumerate(value)
-            for error in _reference_errors(item, step_index, f"{location}.{position}")
+            for error in _reference_errors(item, step_index, f"{location}.{position}", roots)
         ]
     return []
 
@@ -107,6 +122,9 @@ def _follow(result: Any, source: int, path: str) -> Any:
             current = current[int(segment)]
         else:
             raise _UnresolvedReference(f"steps[{source}] 的结果里没有 {'.'.join(walked)}")
+    if current is None:
+        # 空值在许多工具里等同省略参数（如省略目标 ID 即处理全部缺失项），不能悄悄顶替一个点名的值。
+        raise _UnresolvedReference(f"steps[{source}] 结果里的 {path or '整份结果'} 是空值")
     return current
 
 
@@ -121,16 +139,28 @@ def _resolve(value: Any, results: Sequence[dict[str, Any]]) -> Any:
     return value
 
 
-def _awaits_user_confirmation(value: Any) -> bool:
-    """结果是否在等用户确认：工具自己返回 ``confirmation_required=true``，或生成准入裁决为待确认。"""
+def _awaits_user_confirmation(structured: Mapping[str, Any]) -> bool:
+    """这一步的结果是否在等用户确认。
+
+    只看结果的顶层与顶层各键的值：工具自己返回 ``confirmation_required=true``，或生成准入裁决
+    （``batch_admission.decision``）为待确认。更深处出现的同名字段是在转述别处的状态（如工作流计划里
+    视频步骤的准入），不是这一步在等确认。
+    """
+    candidates = [structured, *(item for item in structured.values() if isinstance(item, dict))]
+    return any(
+        item.get(_CONFIRMATION_FLAG) is True
+        or item.get("decision") == BatchAdmissionDecision.CONFIRMATION_REQUIRED.value
+        for item in candidates
+    )
+
+
+def _contains_reference(value: Any) -> bool:
+    if _is_reference(value):
+        return True
     if isinstance(value, dict):
-        if value.get(_CONFIRMATION_FLAG) is True:
-            return True
-        if value.get("decision") == BatchAdmissionDecision.CONFIRMATION_REQUIRED.value:
-            return True
-        return any(_awaits_user_confirmation(item) for item in value.values())
+        return any(_contains_reference(item) for item in value.values())
     if isinstance(value, list):
-        return any(_awaits_user_confirmation(item) for item in value)
+        return any(_contains_reference(item) for item in value)
     return False
 
 
@@ -165,6 +195,7 @@ def _precheck(
     caller: CallerContext,
 ) -> list[str]:
     errors: list[str] = []
+    roots = [_result_root(declared.get(step.tool)) for step in steps]
     for index, step in enumerate(steps):
         location = f"steps.{index}"
         if step.tool == RUN_STEPS_NAME:
@@ -183,7 +214,17 @@ def _precheck(
                 f"{location}.tool: {step.tool} 提交后立即返回、不等结果，只能放在最后一步；"
                 "它的结果用 get_generation_batch 查询"
             )
-        errors.extend(_reference_errors(step.arguments, index, f"{location}.arguments"))
+        if index != len(steps) - 1 and any(step.arguments.get(key) not in (None, False) for key in _PREVIEW_KEYS):
+            errors.append(
+                f"{location}.arguments: 预检（preview / dry_run）的结果要先看过再决定下一步，只能放在最后一步"
+            )
+        for key, value in step.arguments.items():
+            if key.startswith(_CONFIRMATION_ARGUMENT_PREFIX) and _contains_reference(value):
+                errors.append(
+                    f"{location}.arguments.{key}: 转达用户确认的参数不能引用前面步骤的结果，"
+                    "须在用户确认之后另行调用时填写"
+                )
+        errors.extend(_reference_errors(step.arguments, index, f"{location}.arguments", roots))
     return errors
 
 
@@ -270,11 +311,14 @@ def _description(unavailable: frozenset[str]) -> str:
         'steps 里每一步写 tool 与 arguments；参数的任意位置可以写成 {"$from": <步骤序号>, "path": "<字段路径>"}，'
         "执行到这一步时换成那一步结果里的值：序号从 0 开始、只能指向更早的步骤，路径按 . 分段、数组用下标，"
         "从那个工具结果 JSON 的顶层键写起，省略 path 取整份结果。"
-        "引用取到空数组而那个参数不接受空数组时，这一步以 invalid_request 失败，表示没有要处理的对象。"
+        "引用取到空数组而那个参数不接受空数组时，这一步以 invalid_request 失败，表示没有要处理的对象；"
+        "取到空值（null）或路径不存在时，这一步以 step_reference_unresolved 失败。"
         "每一步与单独调用时的校验、权限与结果相同。某一步失败时停止并返回 step_failed problem，"
         "params.steps 列出每一步的状态（done / failed / skipped）与结果，已完成的步骤不会撤销，不要整批重试，"
         "只处理失败的那一步及其后的步骤。某一步的结果在等用户确认时同样停止，stopped 指出是哪一步，"
-        "把它的结果如实告知用户，确认后再继续。步骤写法有误（工具不存在、引用指向自己或更晚的步骤）时整批不执行，"
+        "把它的结果如实告知用户，确认后再继续；以 problem 表达的确认要求（如 script_overwrite_required）按失败处理。"
+        "预检调用（preview 或 dry_run 为 true）只能放在最后一步；名字以 confirm 开头的参数是在转达用户的确认，"
+        "不能引用前面步骤的结果。步骤写法有误（工具不存在、引用指向自己或更晚的步骤、违反上面两条）时整批不执行，"
         "返回 invalid_request problem。" + barred
     )
 

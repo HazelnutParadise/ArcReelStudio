@@ -49,15 +49,27 @@ _PROJECT_TOOLS: tuple[AgentToolDeclaration, ...] = (
     *PROJECT_TRASH_TOOLS,
 )
 
+# 对话界面按工具名给这些调用专属的呈现，放进 run_steps 后界面认不出来，因此不能作为步骤：
+# 剧本与脚本规划的生成一开始就提示耗时较长（frontend/src/hooks/useScriptGenerationNotice.ts）。
+_PROJECT_TOOLS_SHOWN_BY_NAME = frozenset({"generate_episode_script", "generate_script_plan"})
+# 建立项目、改名片与改系列的结果显示改前改后与进入项目的入口
+# （frontend/src/components/copilot/chat/WorkspaceToolResult.tsx）。
+_WORKSPACE_TOOLS_SHOWN_BY_NAME = frozenset({"create_project", "update_project_card", "update_series"})
+
 # run_steps 的步骤取自同一会话的其余工具，因此排在最后、由它们派生。
-AGENT_TOOLSET: tuple[AgentToolDeclaration, ...] = (*_PROJECT_TOOLS, run_steps_declaration(_PROJECT_TOOLS))
+AGENT_TOOLSET: tuple[AgentToolDeclaration, ...] = (
+    *_PROJECT_TOOLS,
+    run_steps_declaration(_PROJECT_TOOLS, excluded=_PROJECT_TOOLS_SHOWN_BY_NAME),
+)
 
 # 工作台会话（不绑定项目）的工具：只有不作用于既有项目的声明，读写不到项目内容（docs/adr/0137）。
 _WORKSPACE_TOOLS: tuple[UnscopedToolDeclaration, ...] = (LIST_PROJECTS, CREATE_PROJECT, *WORKSPACE_TOOLS)
 WORKSPACE_TOOLSET: tuple[UnscopedToolDeclaration, ...] = (
     *_WORKSPACE_TOOLS,
     # 执行前要用户在确认卡片上答复的工具不进批次：一张卡片对应一次单独的调用。
-    run_workspace_steps_declaration(_WORKSPACE_TOOLS, excluded=CONFIRMED_WORKSPACE_TOOL_NAMES),
+    run_workspace_steps_declaration(
+        _WORKSPACE_TOOLS, excluded=CONFIRMED_WORKSPACE_TOOL_NAMES | _WORKSPACE_TOOLS_SHOWN_BY_NAME
+    ),
 )
 
 # 工具 id 是短名（SDK 注册时另加 ``mcp__arcreel__`` 前缀）。前端显示名在 ``frontend/src/i18n/{zh,en,vi}/dashboard.ts``

@@ -33,6 +33,7 @@ from server.agent_toolset.step_runs import (
     run_steps_declaration,
     run_workspace_steps_declaration,
 )
+from server.agent_toolset.toolset import AGENT_TOOLSET, WORKSPACE_TOOLSET
 from server.services.project.workflow_planner import WorkflowPlanner
 from server.tool_runtime import CallerContext, ProjectScope, Services, ToolOutcome, ToolProblem
 
@@ -216,7 +217,7 @@ async def test_invalid_arguments_of_a_step_fail_that_step_as_invalid_request(ser
     "confirmation",
     [
         {"confirmation_required": True, "impact": ["第 2 集"]},
-        {"generation": {"admission": {"decision": "confirmation_required"}}},
+        {"decision": "confirmation_required", "confirmation": {"tiers": []}},
     ],
     ids=["flag", "admission-decision"],
 )
@@ -469,3 +470,188 @@ async def test_the_workspace_run_refuses_writes_when_the_sender_is_unknown(servi
     assert outcome.problem.params is not None
     failed = outcome.problem.params["steps"][1]
     assert failed["result"]["problem"]["code"] == "sender_unknown"
+
+
+@pytest.mark.parametrize(
+    "tool",
+    [
+        "patch_project",
+        "delete_project",
+        "delete_series",
+        "remove_project_from_series",
+        "create_project",
+        "update_project_card",
+        "update_series",
+    ],
+)
+async def test_the_shipped_workspace_run_reaches_neither_project_tools_nor_confirmed_tools(
+    services: Services, tool: str
+) -> None:
+    [workspace_run] = [declaration for declaration in WORKSPACE_TOOLSET if declaration.name == RUN_STEPS_NAME]
+
+    outcome = await invoke_unscoped_declaration(workspace_run, {"steps": [{"tool": tool}]}, _EMBEDDED, services)
+
+    assert outcome.problem is not None
+    assert outcome.problem.code == "invalid_request"
+
+
+@pytest.mark.parametrize(
+    "tool",
+    ["inspect_images", "inspect_video_units", "generate_episode_script", "generate_script_plan", RUN_STEPS_NAME],
+)
+async def test_the_shipped_project_run_refuses_image_tools_and_itself(services: Services, tool: str) -> None:
+    [project_run] = [declaration for declaration in AGENT_TOOLSET if declaration.name == RUN_STEPS_NAME]
+    assert isinstance(project_run, ToolDeclaration)
+
+    outcome = await invoke_declaration(project_run, {"steps": [{"tool": tool}]}, _scope(services), _EMBEDDED, services)
+
+    assert outcome.problem is not None
+    assert outcome.problem.code == "invalid_request"
+
+
+async def test_a_confirmation_reported_deeper_in_a_result_does_not_stop_the_run(services: Services) -> None:
+    """工作流计划转述视频步骤的准入裁决：读计划的这一步没有在等用户确认。"""
+    plan = {"steps": [{"id": "video", "admission": {"decision": "confirmation_required"}}]}
+    recorder = _Recorder({"plan": ToolOutcome(value=plan)})
+
+    result = await _run(
+        [recorder.scoped("plan"), recorder.scoped("after")], [{"tool": "plan"}, {"tool": "after"}], services
+    )
+
+    assert [name for name, _ in recorder.calls] == ["plan", "after"]
+    assert result["step_run"]["stopped"] is None
+
+
+async def test_a_batch_admission_that_awaits_confirmation_stops_the_run(services: Services) -> None:
+    """生成类工具的结果把准入裁决平铺在顶层的 ``batch_admission`` 下。"""
+    recorder = _Recorder()
+
+    async def refused(_request, _scope, _caller, _services) -> ToolOutcome[Any]:
+        return ToolOutcome(value={"generation_result": {}, "batch_admission": {"decision": "confirmation_required"}})
+
+    generate = ToolDeclaration(
+        name="generate",
+        description="生成",
+        request_model=_Args,
+        migration=_EXEMPT,
+        domain_key="generation_result",
+        handler=refused,
+        projection=lambda value: value,
+    )
+
+    result = await _run([generate, recorder.scoped("after")], [{"tool": "generate"}, {"tool": "after"}], services)
+
+    assert recorder.calls == []
+    assert result["step_run"]["stopped"] == {"at": 0, "reason": "confirmation_required"}
+
+
+class _PreviewArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    preview: bool = False
+    dry_run: bool = False
+    confirmed_request_durations: dict[str, int] | None = None
+    confirm_consumed: bool = False
+
+
+def _previewing(recorder: _Recorder, name: str) -> ToolDeclaration[_PreviewArgs, Any]:
+    async def handler(request, _scope, _caller, _services) -> ToolOutcome[Any]:
+        recorder.calls.append((name, request.value))
+        return ToolOutcome(value={"confirmed_request_durations": {"E1S01": 10}})
+
+    return ToolDeclaration(
+        name=name,
+        description="可以预检的工具",
+        request_model=_PreviewArgs,
+        migration=_EXEMPT,
+        domain_key="quote",
+        handler=handler,
+    )
+
+
+@pytest.mark.parametrize(
+    "steps",
+    [
+        [{"tool": "quote", "arguments": {"preview": True}}, {"tool": "quote"}],
+        [{"tool": "quote", "arguments": {"dry_run": True}}, {"tool": "quote"}],
+        [
+            {"tool": "quote"},
+            {
+                "tool": "quote",
+                "arguments": {"confirmed_request_durations": {"$from": 0, "path": "quote.confirmed_request_durations"}},
+            },
+        ],
+        [{"tool": "quote"}, {"tool": "quote", "arguments": {"confirm_consumed": {"$from": 0, "path": "quote"}}}],
+    ],
+    ids=["preview-not-last", "dry-run-not-last", "confirmation-from-an-earlier-step", "confirm-flag-by-reference"],
+)
+async def test_a_run_cannot_stand_in_for_the_users_confirmation(
+    services: Services, steps: list[dict[str, Any]]
+) -> None:
+    """报价与预览要先给用户看：一批里不能既预检又接着提交，也不能把前一步的结果当作用户的确认。"""
+    recorder = _Recorder()
+
+    result = await _run([_previewing(recorder, "quote")], steps, services)
+
+    assert recorder.calls == []
+    assert result["problem"]["code"] == "invalid_request"
+
+
+async def test_a_preview_is_accepted_as_the_last_step(services: Services) -> None:
+    recorder = _Recorder()
+
+    result = await _run(
+        [_previewing(recorder, "quote")],
+        [{"tool": "quote"}, {"tool": "quote", "arguments": {"preview": True}}],
+        services,
+    )
+
+    assert len(recorder.calls) == 2
+    assert result["step_run"]["stopped"] is None
+
+
+async def test_a_reference_to_a_null_value_fails_the_step_instead_of_passing_null(services: Services) -> None:
+    """空值在生成类工具里等同省略目标，会把点名的一批变成全部缺失项。"""
+    recorder = _Recorder({"first": ToolOutcome(value={"picked": None})})
+    tools = [recorder.scoped("first"), recorder.scoped("second")]
+
+    result = await _run(
+        tools,
+        [{"tool": "first"}, {"tool": "second", "arguments": {"nested": {"$from": 0, "path": "first_result.picked"}}}],
+        services,
+    )
+
+    assert [name for name, _ in recorder.calls] == ["first"]
+    assert result["problem"]["params"]["steps"][1]["result"]["problem"]["code"] == "step_reference_unresolved"
+
+
+async def test_a_path_that_does_not_start_at_the_results_top_key_is_refused_before_any_step_runs(
+    services: Services,
+) -> None:
+    recorder = _Recorder()
+    tools = [recorder.scoped("first"), recorder.scoped("second")]
+
+    result = await _run(
+        tools,
+        [{"tool": "first"}, {"tool": "second", "arguments": {"note": {"$from": 0, "path": "ok"}}}],
+        services,
+    )
+
+    assert recorder.calls == []
+    assert result["problem"]["code"] == "invalid_request"
+    assert "first_result" in result["problem"]["detail"]
+
+
+async def test_a_path_into_a_result_with_its_own_projection_is_only_checked_when_the_step_runs(
+    services: Services,
+) -> None:
+    recorder = _Recorder({"shaped": ToolOutcome(value={"batch": {"id": "b1"}})})
+    tools = [recorder.scoped("shaped", projection=lambda value: value), recorder.scoped("second")]
+
+    await _run(
+        tools,
+        [{"tool": "shaped"}, {"tool": "second", "arguments": {"note": {"$from": 0, "path": "batch.id"}}}],
+        services,
+    )
+
+    assert recorder.calls[1][1].note == "b1"
