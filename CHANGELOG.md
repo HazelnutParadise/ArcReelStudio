@@ -2,6 +2,44 @@
 
 ## [0.4.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.3.0...v0.4.0) (2026-11-30)
 
+### 🌟 版本亮點
+
+* **語音輸入：** 專案 Agent 和工作台 Agent 的輸入框多了麥克風按鈕。錄音在你自己的伺服器上用聯發科 Breeze-ASR-25 轉成文字，放進輸入框讓你確認後再送出。有顯示卡時自動使用，在「設定 → 一般」可以關掉語音輸入或不用顯示卡。(#67)
+* **Agent 能自己設定風格與專案資料：** 專案 Agent 可以選風格模版、把專案裡的某張圖設為風格參考圖、修改專案標題與簡介，不用再請你去設定頁。風格還沒設定時，製作計畫會在資產圖那一步提醒。(#73)
+* **劇本照集標題直接分集：** 成品劇本有「第N集」「Episode N」這類標題時，分集會直接照標題切，不再交給模型判斷。集與集之間的分隔線歸前一集，長篇原文也可以先存成檔案再上傳。(#71)
+* **故事時間與更貼近原文的提示詞：** 故事設定多了「故事時間」（季節、月份、時段），寫提示詞時會照著用，不會在二月的故事裡出現蟬鳴。畫面上的文字照抄原文，鏡頭運動和動作描述互相矛盾時會提醒。(#72)
+* **Agent 的回報更清楚：** 確認內容後會列出實際登記的資產；劇本規劃漏列的新資產會自動補上，分鏡編號從 1 開始；還沒出圖就修改提示詞時不再提示要重新生成；製作計畫預設只回報下一步、卡住的原因和異常。(#70)
+* **Agent 一次串起多個步驟：** 後一步要用前一步結果、中間不需要你確認的操作，Agent 可以在一次呼叫裡做完，回應更快，也更省用量。(#74)
+* **Markdown 排版：** 創作構想、唯讀的故事設定與創作靈感、專案卡片都會顯示排好版的標題、粗體與清單；編輯創作構想時才看到原始語法。(#66)
+* **專案卡片可以編輯描述：** 卡片選單的「編輯」可以修改名稱與描述，描述清空後卡片改顯示故事大綱。(#64)
+* **交接帶進乾淨的構想：** 從工作台 Agent 進入專案時，帶進來的是整理好的構想，不再混進對話裡的提問。(#69)
+
+### ⬆️ 升級注意事項
+
+* 第一次按麥克風時，伺服器會下載約 3.1 GB 的語音模型到資料資料夾的 `models/`，請預留磁碟空間。Docker 部署時模型存在資料卷裡，重建容器不用重新下載。
+* 既有專案的「故事時間」是空的。可以在故事設定裡直接填，或從原文重新生成故事設定。填了之後，用到它的劇本會標成需要更新。
+* 已經有資產圖的專案，讓 Agent 換風格時，舊的圖不會自動重畫；Agent 會告訴你有幾張圖是用舊風格做的，要重畫哪些由你決定。
+
+---
+
+### 🌟 Highlights
+
+* **Voice input:** the project Agent and the workspace Agent get a microphone button. Your recording is transcribed on your own server with MediaTek's Breeze-ASR-25 and put into the message box for you to check before sending. It uses a graphics card when there is one; Settings → General can turn voice input or GPU use off. (#67)
+* **The Agent sets the style and project details:** the project Agent can pick a style template, use an image in the project as the style reference, and edit the project title and description, without sending you to the settings page. While no style is set, the production plan says so at the asset images step. (#73)
+* **Screenplays split at their episode headings:** when a finished screenplay has headings such as 「第N集」 or "Episode N", episodes are cut at those headings without asking the model. A separator between episodes stays with the earlier episode, and long sources can be saved as a file first and then uploaded. (#71)
+* **Story time and prompts closer to the source:** the story setting gains a story time (season, month, time of day) that prompt writing follows, so a February story gets no summer cicadas. On-screen text is copied from the source, and contradictions between camera movement and action are flagged. (#72)
+* **Clearer Agent receipts:** confirming content lists the assets actually registered; new assets a script plan forgot to list are added automatically and shots start at 1; editing a prompt before any image exists no longer asks for regeneration; the production plan reports only the next step, what blocks it and anything unusual by default. (#70)
+* **Several steps in one go:** when a step needs the result of the previous one and nothing in between needs your confirmation, the Agent can do them in one call, which is faster and uses less. (#74)
+* **Markdown formatting:** the story idea, the read-only story setting and creative brief, and project cards show formatted headings, bold text and lists; the raw syntax appears only while editing the story idea. (#66)
+* **Edit a card's description:** Edit in the card menu changes the name and the description; with the description cleared, the card shows the story synopsis. (#64)
+* **A clean idea at handoff:** entering a project from the workspace Agent brings in a tidied-up idea instead of the chat's questions. (#69)
+
+### ⬆️ Upgrade notes
+
+* The first time you press the microphone, the server downloads a voice model of about 3.1 GB into `models/` in the data folder, so leave disk space for it. In Docker it lives in the data volume and survives rebuilding the container.
+* Story time is empty in existing projects. Fill it in the story setting, or regenerate the story setting from the source. Once it is set, scripts that use it are marked as needing an update.
+* In projects that already have asset images, changing the style through the Agent does not redraw them; the Agent tells you how many images use the old style, and you choose which to redraw.
+
 
 ### ✨ 新功能
 
