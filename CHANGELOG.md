@@ -1,5 +1,76 @@
 # Changelog
 
+## [0.4.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.3.0...v0.4.0) (2026-11-30)
+
+### 🌟 版本亮點
+
+* **語音輸入：** 專案 Agent 和工作台 Agent 的輸入框多了麥克風按鈕。錄音在你自己的伺服器上用聯發科 Breeze-ASR-25 轉成文字，放進輸入框讓你確認後再送出。有顯示卡時自動使用，在「設定 → 一般」可以關掉語音輸入或不用顯示卡。(#67)
+* **Agent 能自己設定風格與專案資料：** 專案 Agent 可以選風格模版、把專案裡的某張圖設為風格參考圖、修改專案標題與簡介，不用再請你去設定頁。風格還沒設定時，製作計畫會在資產圖那一步提醒。(#73)
+* **劇本照集標題直接分集：** 成品劇本有「第N集」「Episode N」這類標題時，分集會直接照標題切，不再交給模型判斷。集與集之間的分隔線歸前一集，長篇原文也可以先存成檔案再上傳。(#71)
+* **故事時間與更貼近原文的提示詞：** 故事設定多了「故事時間」（季節、月份、時段），寫提示詞時會照著用，不會在二月的故事裡出現蟬鳴。畫面上的文字照抄原文，鏡頭運動和動作描述互相矛盾時會提醒。(#72)
+* **Agent 的回報更清楚：** 確認內容後會列出實際登記的資產；劇本規劃漏列的新資產會自動補上，分鏡編號從 1 開始；還沒出圖就修改提示詞時不再提示要重新生成；製作計畫預設只回報下一步、卡住的原因和異常。(#70)
+* **Agent 一次串起多個步驟：** 後一步要用前一步結果、中間不需要你確認的操作，Agent 可以在一次呼叫裡做完，回應更快，也更省用量。(#74)
+* **Markdown 排版：** 創作構想、唯讀的故事設定與創作靈感、專案卡片都會顯示排好版的標題、粗體與清單；編輯創作構想時才看到原始語法。(#66)
+* **專案卡片可以編輯描述：** 卡片選單的「編輯」可以修改名稱與描述，描述清空後卡片改顯示故事大綱。(#64)
+* **交接帶進乾淨的構想：** 從工作台 Agent 進入專案時，帶進來的是整理好的構想，不再混進對話裡的提問。(#69)
+
+### ⬆️ 升級注意事項
+
+* 第一次按麥克風時，伺服器會下載約 3.1 GB 的語音模型到資料資料夾的 `models/`，請預留磁碟空間。Docker 部署時模型存在資料卷裡，重建容器不用重新下載。
+* 既有專案的「故事時間」是空的。可以在故事設定裡直接填，或從原文重新生成故事設定。填了之後，用到它的劇本會標成需要更新。
+* 已經有資產圖的專案，讓 Agent 換風格時，舊的圖不會自動重畫；Agent 會告訴你有幾張圖是用舊風格做的，要重畫哪些由你決定。
+
+---
+
+### 🌟 Highlights
+
+* **Voice input:** the project Agent and the workspace Agent get a microphone button. Your recording is transcribed on your own server with MediaTek's Breeze-ASR-25 and put into the message box for you to check before sending. It uses a graphics card when there is one; Settings → General can turn voice input or GPU use off. (#67)
+* **The Agent sets the style and project details:** the project Agent can pick a style template, use an image in the project as the style reference, and edit the project title and description, without sending you to the settings page. While no style is set, the production plan says so at the asset images step. (#73)
+* **Screenplays split at their episode headings:** when a finished screenplay has headings such as 「第N集」 or "Episode N", episodes are cut at those headings without asking the model. A separator between episodes stays with the earlier episode, and long sources can be saved as a file first and then uploaded. (#71)
+* **Story time and prompts closer to the source:** the story setting gains a story time (season, month, time of day) that prompt writing follows, so a February story gets no summer cicadas. On-screen text is copied from the source, and contradictions between camera movement and action are flagged. (#72)
+* **Clearer Agent receipts:** confirming content lists the assets actually registered; new assets a script plan forgot to list are added automatically and shots start at 1; editing a prompt before any image exists no longer asks for regeneration; the production plan reports only the next step, what blocks it and anything unusual by default. (#70)
+* **Several steps in one go:** when a step needs the result of the previous one and nothing in between needs your confirmation, the Agent can do them in one call, which is faster and uses less. (#74)
+* **Markdown formatting:** the story idea, the read-only story setting and creative brief, and project cards show formatted headings, bold text and lists; the raw syntax appears only while editing the story idea. (#66)
+* **Edit a card's description:** Edit in the card menu changes the name and the description; with the description cleared, the card shows the story synopsis. (#64)
+* **A clean idea at handoff:** entering a project from the workspace Agent brings in a tidied-up idea instead of the chat's questions. (#69)
+
+### ⬆️ Upgrade notes
+
+* The first time you press the microphone, the server downloads a voice model of about 3.1 GB into `models/` in the data folder, so leave disk space for it. In Docker it lives in the data volume and survives rebuilding the container.
+* Story time is empty in existing projects. Fill it in the story setting, or regenerate the story setting from the source. Once it is set, scripts that use it are marked as needing an update.
+* In projects that already have asset images, changing the style through the Agent does not redraw them; the Agent tells you how many images use the old style, and you choose which to redraw.
+
+
+### ✨ 新功能
+
+* **agent:** add local voice input to the Agent composers ([#67](https://github.com/HazelnutParadise/ArcReelStudio/issues/67)) ([6d1d3f0](https://github.com/HazelnutParadise/ArcReelStudio/commit/6d1d3f05bba03eec6a0502f5d21f43830f93e7c1))
+* **agent:** clearer tool receipts for confirm, promotion, prompt edits and workflow plan ([4484eda](https://github.com/HazelnutParadise/ArcReelStudio/commit/4484edaad33e80c0ddc5aea663cd593bc28be66c))
+* **agent:** clearer tool receipts for confirm, promotion, prompt edits and workflow plan ([10e1e4e](https://github.com/HazelnutParadise/ArcReelStudio/commit/10e1e4ed0e1ad22b7c601bc68a08a2c09444f0d6))
+* **agent:** let the Agent run a chain of tools in one call, with later steps using earlier results ([#74](https://github.com/HazelnutParadise/ArcReelStudio/issues/74)) ([f870cc9](https://github.com/HazelnutParadise/ArcReelStudio/commit/f870cc9b23559fe3f287691f59369dc70d94a9dc))
+* **agent:** let the project Agent set style, style reference image and project card ([ecdc165](https://github.com/HazelnutParadise/ArcReelStudio/commit/ecdc165fa7ed92abcf2ebb7141ba7a6879e75205))
+* **agent:** let the project Agent set style, style reference image and project card ([cd99e1f](https://github.com/HazelnutParadise/ArcReelStudio/commit/cd99e1fcc020b53dd8340169692ef0029da9d064))
+* **episodes:** split at explicit episode headings and upload sources from uploads/ ([5049bc6](https://github.com/HazelnutParadise/ArcReelStudio/commit/5049bc6cfd7d60294d4eaa4c1e31e4a518474150))
+* **episodes:** split screenplays at their episode headings, keep separators with the previous episode, upload long sources from uploads/ ([5e1b8b0](https://github.com/HazelnutParadise/ArcReelStudio/commit/5e1b8b08d4c8db81013a50a5edf81d4bcd9845c9))
+* **lobby:** edit a project's card description from the card menu ([e1c9d89](https://github.com/HazelnutParadise/ArcReelStudio/commit/e1c9d89dc67074dfcb8f2e5f52ee7c7fc66da8f2))
+* **lobby:** edit a project's card description from the card menu ([d4056a7](https://github.com/HazelnutParadise/ArcReelStudio/commit/d4056a788e49d2388b0f9ef687d041043291d0a7))
+* **overview:** render Markdown in the story idea, read-only story text and project cards ([672dd9a](https://github.com/HazelnutParadise/ArcReelStudio/commit/672dd9a391582ca088332fe1db8c7a78e88df104))
+* **overview:** render Markdown in the story idea, read-only story text and project cards ([4fb2e35](https://github.com/HazelnutParadise/ArcReelStudio/commit/4fb2e35b3f1652bb15b3a878b2814a9c226b153b))
+* **prompts:** story time, visual fidelity rules and authored-prompt consistency checks ([251d39b](https://github.com/HazelnutParadise/ArcReelStudio/commit/251d39b27fd3a840dfddf20cfb0243302b876e34))
+* **prompts:** story time, visual fidelity rules and prompt consistency checks ([9dd146f](https://github.com/HazelnutParadise/ArcReelStudio/commit/9dd146f3d9cd88dd3611198f7e50fe5356483ba3))
+
+
+### 🐛 錯誤修正
+
+* **agent:** point users to the 分集 page to read the full source ([cf276ef](https://github.com/HazelnutParadise/ArcReelStudio/commit/cf276ef01803eba663156b3383efaa41a5241c53))
+* **agent:** point users to the 分集 page to read the full source ([1d10fa3](https://github.com/HazelnutParadise/ArcReelStudio/commit/1d10fa3d185dc0e6bf5048197cf25c8376900711))
+* **agent:** register set_style_image with both hosts and the chat UI, skip the style hint when the project is unreadable ([b9ac8ec](https://github.com/HazelnutParadise/ArcReelStudio/commit/b9ac8ecff364f8747b19790685a0923b6384133e))
+* **i18n:** say 故事大綱 instead of 梗概 in the Traditional Chinese interface ([aedb320](https://github.com/HazelnutParadise/ArcReelStudio/commit/aedb3207987524a5ff68dd2790d59b9af7910829))
+* **i18n:** say 故事大綱 instead of 梗概 in the Traditional Chinese interface ([248f80f](https://github.com/HazelnutParadise/ArcReelStudio/commit/248f80f755c14d47b7731e59038588ad83ec5549))
+* **overview:** hide Done while the story idea is still empty and wait for the card title in the Markdown card scenario ([3325a27](https://github.com/HazelnutParadise/ArcReelStudio/commit/3325a27898cc4cc69cb05db4a9e85885ea6ffbfb))
+* **overview:** keep editing the story idea until Done and keep card Markdown non-interactive ([2e173d0](https://github.com/HazelnutParadise/ArcReelStudio/commit/2e173d01356b0658665c1cb2148ad7f9add4c0c2))
+* **workspace:** hand a clean story idea over instead of the last chat reply ([ae35b13](https://github.com/HazelnutParadise/ArcReelStudio/commit/ae35b134888d407cb9ccbb6e0d98ee058883c5fb))
+* **workspace:** hand a clean story idea over instead of the last chat reply ([37fc043](https://github.com/HazelnutParadise/ArcReelStudio/commit/37fc0436bb7a025c1e626f367dac90623688665d))
+
 ## [0.3.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.2.0...v0.3.0) (2026-11-29)
 
 ### 🌟 版本亮點
