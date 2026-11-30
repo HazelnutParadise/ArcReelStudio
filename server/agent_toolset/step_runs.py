@@ -1,6 +1,6 @@
 """``run_steps``：一次调用按顺序执行多个已声明的工具，后一步可以引用前一步的结果。
 
-每一步都经声明入口（:func:`invoke_declaration` / :func:`invoke_unscoped_declaration`）调用，请求校验、项目权限与迁移阻断
+步骤只能是工具集里登记为可作步骤的工具（见 :mod:`server.agent_toolset.toolset`）。每一步都经声明入口（:func:`invoke_declaration` / :func:`invoke_unscoped_declaration`）调用，请求校验、项目权限与迁移阻断
 和单独调用时相同，``run_steps`` 不增加任何权限。步骤之间没有事务：某一步失败时停止，已完成的步骤不撤销。
 
 引用写作 ``{"$from": <步骤序号>, "path": "<字段路径>"}``，放在参数里任意位置；执行到该步时换成序号所指步骤
@@ -36,7 +36,7 @@ _REFERENCE_KEY = "$from"
 _REFERENCE_PATH_KEY = "path"
 _CONFIRMATION_FLAG = "confirmation_required"
 #: 预检开关：带着它的调用只出预览或报价，结果要先看过才能决定下一步。
-_PREVIEW_KEYS = ("preview", "dry_run")
+_PREVIEW_KEYS = ("preview", "dry_run", "list_only")
 #: 转达用户确认的参数都以它开头（confirm_consumed、confirmed_request_durations 等）。
 _CONFIRMATION_ARGUMENT_PREFIX = "confirm"
 
@@ -216,7 +216,7 @@ def _precheck(
             )
         if index != len(steps) - 1 and any(step.arguments.get(key) not in (None, False) for key in _PREVIEW_KEYS):
             errors.append(
-                f"{location}.arguments: 预检（preview / dry_run）的结果要先看过再决定下一步，只能放在最后一步"
+                f"{location}.arguments: 预检（preview / dry_run / list_only）的结果要先看过再决定下一步，只能放在最后一步"
             )
         for key, value in step.arguments.items():
             if key.startswith(_CONFIRMATION_ARGUMENT_PREFIX) and _contains_reference(value):
@@ -290,21 +290,26 @@ async def _execute(
     return ToolOutcome(value={"steps": reports, "stopped": stopped})
 
 
-def _partition(
-    declarations: Sequence[AgentToolDeclaration], excluded: frozenset[str]
+def _steppable_declarations(
+    declarations: Sequence[AgentToolDeclaration], steppable: frozenset[str]
 ) -> tuple[dict[str, AgentToolDeclaration], frozenset[str]]:
-    """可作为步骤的声明，以及不能作为步骤的工具名：点名排除的，加上结果带图片的。"""
-    unavailable = excluded | {
-        declaration.name
-        for declaration in declarations
-        if isinstance(declaration, ToolDeclaration) and declaration.images is not None
-    }
-    declared = {declaration.name: declaration for declaration in declarations if declaration.name not in unavailable}
-    return declared, frozenset(unavailable)
+    """登记为可作步骤的声明，以及同一工具集里其余工具的名字。"""
+    by_name = {declaration.name: declaration for declaration in declarations}
+    if unknown := sorted(steppable - set(by_name)):
+        raise ValueError(f"登记为可作步骤的工具不在工具集里：{', '.join(unknown)}")
+    with_images = sorted(
+        name
+        for name in steppable
+        if isinstance(declaration := by_name[name], ToolDeclaration) and declaration.images is not None
+    )
+    if with_images:
+        raise ValueError(f"结果带图片的工具不能登记为步骤：{', '.join(with_images)}")
+    declared = {name: by_name[name] for name in by_name if name in steppable}
+    return declared, frozenset(set(by_name) - steppable)
 
 
-def _description(unavailable: frozenset[str]) -> str:
-    barred = f"不能作为步骤的工具：{'、'.join(sorted(unavailable))}，它们须单独调用。" if unavailable else ""
+def _description(steppable: frozenset[str]) -> str:
+    allowed = f"可以作为步骤的工具：{'、'.join(sorted(steppable))}；其余工具须单独调用。"
     return (
         "一次调用按顺序执行多个工具，用于后一步要用到前一步结果、中间不需要判断的连续操作，"
         "例如改完剧本后紧接着重新生成受影响的分镜图。互不相关的调用不必经它，在同一轮直接并列发出。"
@@ -317,9 +322,9 @@ def _description(unavailable: frozenset[str]) -> str:
         "params.steps 列出每一步的状态（done / failed / skipped）与结果，已完成的步骤不会撤销，不要整批重试，"
         "只处理失败的那一步及其后的步骤。某一步的结果在等用户确认时同样停止，stopped 指出是哪一步，"
         "把它的结果如实告知用户，确认后再继续；以 problem 表达的确认要求（如 script_overwrite_required）按失败处理。"
-        "预检调用（preview 或 dry_run 为 true）只能放在最后一步；名字以 confirm 开头的参数是在转达用户的确认，"
+        "预检调用（preview、dry_run 或 list_only 为 true）只能放在最后一步；名字以 confirm 开头的参数是在转达用户的确认，"
         "不能引用前面步骤的结果。步骤写法有误（工具不存在、引用指向自己或更晚的步骤、违反上面两条）时整批不执行，"
-        "返回 invalid_request problem。" + barred
+        "返回 invalid_request problem。" + allowed
     )
 
 
@@ -327,10 +332,10 @@ _STEP_CHECKS = "各步骤按自己的声明执行迁移阻断"
 
 
 def run_steps_declaration(
-    declarations: Sequence[AgentToolDeclaration], *, excluded: frozenset[str] = frozenset()
+    declarations: Sequence[AgentToolDeclaration], *, steppable: frozenset[str]
 ) -> ToolDeclaration[RunStepsRequest, dict[str, Any]]:
-    """项目会话与外部 Agent 的 ``run_steps``：步骤可以是 ``declarations`` 里除 ``excluded`` 与带图片结果之外的工具。"""
-    declared, unavailable = _partition(declarations, excluded)
+    """项目会话与外部 Agent 的 ``run_steps``：步骤只能是 ``declarations`` 里登记进 ``steppable`` 的工具。"""
+    declared, unavailable = _steppable_declarations(declarations, steppable)
 
     async def handler(
         request: ToolRequest[RunStepsRequest], scope: ProjectScope, caller: CallerContext, services: Services
@@ -344,7 +349,7 @@ def run_steps_declaration(
 
     return ToolDeclaration(
         name=RUN_STEPS_NAME,
-        description=_description(unavailable),
+        description=_description(steppable),
         request_model=RunStepsRequest,
         migration=Exempt(_STEP_CHECKS),
         domain_key="step_run",
@@ -356,10 +361,10 @@ def run_steps_declaration(
 
 
 def run_workspace_steps_declaration(
-    declarations: Sequence[UnscopedToolDeclaration[Any, Any]], *, excluded: frozenset[str] = frozenset()
+    declarations: Sequence[UnscopedToolDeclaration[Any, Any]], *, steppable: frozenset[str]
 ) -> UnscopedToolDeclaration[RunStepsRequest, dict[str, Any]]:
     """工作台会话的 ``run_steps``：步骤只能是不作用于会话项目的工具。"""
-    declared, unavailable = _partition(declarations, excluded)
+    declared, unavailable = _steppable_declarations(declarations, steppable)
 
     async def handler(
         request: ToolRequest[RunStepsRequest], caller: CallerContext, services: Services
@@ -372,7 +377,7 @@ def run_workspace_steps_declaration(
 
     return UnscopedToolDeclaration(
         name=RUN_STEPS_NAME,
-        description=_description(unavailable),
+        description=_description(steppable),
         request_model=RunStepsRequest,
         domain_key="step_run",
         handler=handler,

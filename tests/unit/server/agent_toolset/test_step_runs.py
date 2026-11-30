@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -101,16 +102,20 @@ def _scope(services: Services) -> ProjectScope:
 _EMBEDDED = CallerContext(user_id="u1", source="embedded")
 
 
+def _all(declarations: Sequence[AgentToolDeclaration]) -> frozenset[str]:
+    return frozenset(declaration.name for declaration in declarations)
+
+
 async def _run(
     declarations: list[AgentToolDeclaration],
     steps: list[dict[str, Any]],
     services: Services,
     *,
     caller: CallerContext = _EMBEDDED,
-    excluded: frozenset[str] = frozenset(),
+    steppable: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """调用项目会话的 ``run_steps``，返回交给 Agent 的结构化结果。"""
-    tool = run_steps_declaration(declarations, excluded=excluded)
+    tool = run_steps_declaration(declarations, steppable=_all(declarations) if steppable is None else steppable)
     outcome = await invoke_declaration(tool, {"steps": steps}, _scope(services), caller, services)
     return encode_outcome(tool, outcome).structured
 
@@ -272,7 +277,7 @@ async def test_a_reference_to_a_missing_field_fails_the_referencing_step(service
         "unknown-tool",
         "nested-run",
         "returns-images",
-        "excluded",
+        "not-registered",
         "refers-to-itself",
         "refers-forward",
         "negative-index",
@@ -293,7 +298,7 @@ async def test_a_run_that_cannot_be_carried_out_is_refused_before_any_step_runs(
         recorder.scoped("barred"),
     ]
 
-    result = await _run(tools, steps, services, excluded=frozenset({"barred"}))
+    result = await _run(tools, steps, services, steppable=frozenset({"first"}))
 
     assert recorder.calls == []
     assert result["problem"]["code"] == "invalid_request"
@@ -323,7 +328,7 @@ async def test_each_step_is_checked_against_the_callers_permission(services: Ser
     recorder = _Recorder()
     tools = [recorder.scoped("read", migration=READ_CHECK), recorder.scoped("write")]
     viewer = CallerContext(user_id="u1", source="embedded", access=single_project_access("demo", "view"))
-    tool = run_steps_declaration(tools)
+    tool = run_steps_declaration(tools, steppable=_all(tools))
 
     outcome = await invoke_declaration(
         tool, {"steps": [{"tool": "read"}, {"tool": "write"}]}, _scope(services), viewer, services
@@ -381,7 +386,7 @@ async def test_a_host_that_does_not_wait_for_generation_only_accepts_it_as_the_l
 async def test_the_summary_lists_every_step_with_its_own_summary(services: Services) -> None:
     recorder = _Recorder({"second": ToolOutcome(problem=ToolProblem("script_not_found", "剧本不存在"))})
     tools = [recorder.scoped("first", summary=lambda _value: "✅ 已保存"), recorder.scoped("second")]
-    tool = run_steps_declaration(tools)
+    tool = run_steps_declaration(tools, steppable=_all(tools))
 
     done = await invoke_declaration(tool, {"steps": [{"tool": "first"}]}, _scope(services), _EMBEDDED, services)
     failed = await invoke_declaration(
@@ -394,21 +399,23 @@ async def test_the_summary_lists_every_step_with_its_own_summary(services: Servi
     assert "script_not_found" in failed.problem.detail
 
 
-async def test_the_description_names_the_tools_that_cannot_be_used_as_steps(services: Services) -> None:
+async def test_the_description_names_the_tools_that_can_be_used_as_steps(services: Services) -> None:
     del services
     recorder = _Recorder()
-    tool = run_steps_declaration(
-        [
-            recorder.scoped("first"),
-            recorder.scoped("looks", images=lambda _value: []),
-            recorder.scoped("barred"),
-        ],
-        excluded=frozenset({"barred"}),
-    )
+    tool = run_steps_declaration([recorder.scoped("first"), recorder.scoped("barred")], steppable=frozenset({"first"}))
 
-    assert "looks" in tool.description
-    assert "barred" in tool.description
-    assert "first" not in tool.description
+    assert "first" in tool.description
+    assert "barred" not in tool.description
+
+
+def test_registering_a_tool_that_returns_images_or_does_not_exist_is_refused() -> None:
+    recorder = _Recorder()
+    tools = [recorder.scoped("first"), recorder.scoped("looks", images=lambda _value: [])]
+
+    with pytest.raises(ValueError, match="looks"):
+        run_steps_declaration(tools, steppable=frozenset({"first", "looks"}))
+    with pytest.raises(ValueError, match="absent"):
+        run_steps_declaration(tools, steppable=frozenset({"first", "absent"}))
 
 
 async def test_a_project_run_can_call_tools_that_do_not_act_on_the_session_project(services: Services) -> None:
@@ -424,7 +431,7 @@ async def test_a_project_run_can_call_tools_that_do_not_act_on_the_session_proje
 async def test_the_workspace_run_chains_tools_that_have_no_project(services: Services) -> None:
     recorder = _Recorder({"create_series": ToolOutcome(value={"id": "s1"})})
     tools = [recorder.unscoped("create_series"), recorder.unscoped("add_project")]
-    tool = run_workspace_steps_declaration(tools)
+    tool = run_workspace_steps_declaration(tools, steppable=_all(tools))
 
     outcome = await invoke_unscoped_declaration(
         tool,
@@ -444,7 +451,9 @@ async def test_the_workspace_run_chains_tools_that_have_no_project(services: Ser
 
 async def test_the_workspace_run_reports_a_failed_step_as_a_problem(services: Services) -> None:
     recorder = _Recorder({"first": ToolOutcome(problem=ToolProblem("series_not_found", "系列不存在"))})
-    tool = run_workspace_steps_declaration([recorder.unscoped("first"), recorder.unscoped("second")])
+    tool = run_workspace_steps_declaration(
+        [recorder.unscoped("first"), recorder.unscoped("second")], steppable=frozenset({"first", "second"})
+    )
 
     outcome = await invoke_unscoped_declaration(
         tool, {"steps": [{"tool": "first"}, {"tool": "second"}]}, _EMBEDDED, services
@@ -458,7 +467,10 @@ async def test_the_workspace_run_reports_a_failed_step_as_a_problem(services: Se
 
 async def test_the_workspace_run_refuses_writes_when_the_sender_is_unknown(services: Services) -> None:
     recorder = _Recorder()
-    tool = run_workspace_steps_declaration([recorder.unscoped("list_all", read_only=True), recorder.unscoped("write")])
+    tool = run_workspace_steps_declaration(
+        [recorder.unscoped("list_all", read_only=True), recorder.unscoped("write")],
+        steppable=frozenset({"list_all", "write"}),
+    )
     unknown = CallerContext(user_id="u1", source="embedded", sender_unknown=True)
 
     outcome = await invoke_unscoped_declaration(
@@ -497,9 +509,20 @@ async def test_the_shipped_workspace_run_reaches_neither_project_tools_nor_confi
 
 @pytest.mark.parametrize(
     "tool",
-    ["inspect_images", "inspect_video_units", "generate_episode_script", "generate_script_plan", RUN_STEPS_NAME],
+    [
+        "inspect_images",
+        "inspect_video_units",
+        "generate_episode_script",
+        "generate_script_plan",
+        "confirm_script_review",
+        "generate_grid",
+        "split_grids",
+        "restore_trash_record",
+        "upload_to_provider_asset_library",
+        RUN_STEPS_NAME,
+    ],
 )
-async def test_the_shipped_project_run_refuses_image_tools_and_itself(services: Services, tool: str) -> None:
+async def test_the_shipped_project_run_refuses_tools_not_registered_as_steps(services: Services, tool: str) -> None:
     [project_run] = [declaration for declaration in AGENT_TOOLSET if declaration.name == RUN_STEPS_NAME]
     assert isinstance(project_run, ToolDeclaration)
 
