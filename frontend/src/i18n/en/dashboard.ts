@@ -2947,6 +2947,7 @@ export default {
   'tool_name_patch_episode_meta': 'Edit episode title',
   'tool_name_patch_project': 'Edit project assets',
   'tool_name_set_style_image': 'Set style reference image',
+  'tool_name_run_steps': 'Run steps in order',
   'tool_name_rename_asset': 'Rename asset',
   'tool_name_merge_asset': 'Merge assets',
   'tool_name_retry_project_migration': 'Retry data upgrade',

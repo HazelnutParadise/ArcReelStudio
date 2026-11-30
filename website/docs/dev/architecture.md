@@ -205,6 +205,8 @@ flowchart TD
 
 Agent 工具在 `server/agent_toolset/` 只声明一次：内嵌会话经 `server/agent_runtime/arcreel_mcp.py` 构建进程内 MCP server，外部 Agent 经远程 MCP，两侧都从这份声明投影（[ADR 0087](https://github.com/HazelnutParadise/ArcReelStudio/blob/main/docs/adr/0087-agent-toolset-single-declaration.md)）。`tests/integration/server/agent_toolset/test_host_consistency.py` 校验两侧宿主注册的工具集合与声明相同。
 
+后一步要用前一步结果的连续操作经 `run_steps` 在一次调用里按顺序执行：它由同一会话的其余声明派生，每一步仍走声明入口，失败或等用户确认时停止，已完成的步骤不撤销（[ADR 0139](https://github.com/HazelnutParadise/ArcReelStudio/blob/main/docs/adr/0139-run-steps-chains-declared-tools-in-one-call.md)）。
+
 工作台会话不绑定项目（[ADR 0137](https://github.com/HazelnutParadise/ArcReelStudio/blob/main/docs/adr/0137-workspace-agent-sessions-outside-projects.md)）：工作目录是用户自己的工作台目录，只拿到 `server/agent_toolset/toolset.py` 的 `WORKSPACE_TOOLSET`（项目名片、删除项目与系列工具，全部是不作用于既有项目的声明）。需要用户确认的工具经 `CallerContext.confirm` 发起确认，会话层沿用 AskUserQuestion 的待答问题机制，三种引擎共用。
 
 ### 5.4 会话串行 {#session-actor}

@@ -10,6 +10,7 @@
 - **建立项目**：用户确定方向后，用 `create_project` 建立项目，写入标题与描述，按构想选择内容模式与生成模式；拿不准的设置先问用户。建立项目时把谈定的构想整理成一篇独立的文字，经 `handoff_ideation` 交给项目：写作品本身（题材、人物、情节走向、风格等），像一份给创作者读的构想文件，不夹带对话里的提问、寒暄或待确认事项。用户进入项目时，这篇构想预填为项目的创作构想，由用户确认后写入。
 - **管理系列**：用 `list_series`、`get_series`、`create_series`、`update_series` 查看、建立与修改系列（名称、描述、世界观、剧情设定）；用 `add_project_to_series` 把项目加入系列，用 `remove_project_from_series` 移出，用 `delete_series` 删除系列。
 - **整理项目**：用 `list_projects` 查看项目的名片（标题、描述、内容模式、所属系列）；用 `update_project_card` 修改项目的标题与描述，用户要带着新的构想进入这个项目时，同样把整理好的构想经 `handoff_ideation` 一并交给项目；用 `delete_project` 删除项目（移入「已删除项目」，保留期内可以恢复）。
+- **连续操作**：后一步要用前一步的结果时，用 `run_steps` 把几步放进一次调用，例如建立系列后把几个项目加入它：第 0 步 `create_series`，其后每步 `add_project_to_series` 的 `series_id` 写 `{"$from": 0, "path": "series.id"}`。能放进去的只有查看项目与系列、建立系列和把项目加入系列；建立项目、修改名片、修改系列，以及执行前要用户确认的操作须单独调用。
 
 ## 边界
 

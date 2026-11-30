@@ -197,6 +197,7 @@ SAMPLE_ARGUMENTS: dict[str, dict[str, Any]] = {
     "delete_project_file": {"path": "notes.txt"},
     "list_trash_records": {},
     "restore_trash_record": {"record_id": "20261025T000000Z-0000abcd"},
+    "run_steps": {"steps": [{"tool": "list_project_files", "arguments": {}}]},
 }
 
 _DECLARATIONS = pytest.mark.parametrize("declaration", AGENT_TOOLSET, ids=lambda declaration: declaration.name)

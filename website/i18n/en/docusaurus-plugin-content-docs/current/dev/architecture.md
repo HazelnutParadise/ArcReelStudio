@@ -203,6 +203,8 @@ These operations should not be repeatedly delegated to a language model for free
 
 Agent tools are declared once, in `server/agent_toolset/`: embedded sessions build an in-process MCP server through `server/agent_runtime/arcreel_mcp.py`, external Agents use the remote MCP, and both project from the same declarations ([ADR 0087](https://github.com/HazelnutParadise/ArcReelStudio/blob/main/docs/adr/0087-agent-toolset-single-declaration.md)). `tests/integration/server/agent_toolset/test_host_consistency.py` checks that both hosts register exactly the declared tool set.
 
+Consecutive operations where a later step needs an earlier step's result go through `run_steps`, which runs them in order in one call: it is derived from the other declarations of the same session, every step still goes through the declaration entry point, and it stops when a step fails or waits for the user to confirm, without undoing the steps already done ([ADR 0139](https://github.com/HazelnutParadise/ArcReelStudio/blob/main/docs/adr/0139-run-steps-chains-declared-tools-in-one-call.md)).
+
 ### 5.4 Session Serialization {#session-actor}
 
 Each session's `ClaudeSDKClient` is owned exclusively by that session's dedicated `SessionActor` task. Query, interrupt, withdrawing queued messages, and disconnect are all delivered through a command queue and executed serially inside the actor. New session operations also go through the command queue instead of holding the client directly ([ADR 0028](https://github.com/HazelnutParadise/ArcReelStudio/blob/main/docs/adr/0028-session-actor-single-task-serialization.md)).
