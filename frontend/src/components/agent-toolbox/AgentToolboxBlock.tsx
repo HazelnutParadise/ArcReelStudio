@@ -40,7 +40,9 @@ export function AgentToolboxBlock({ scope }: { scope: AgentMemoryScope }) {
   // 当前显示的是哪个工具箱：清空请求在途时切换了项目，返回结果不能套到新项目上
   const scopeKey = `${level}:${projectName}`;
   const scopeKeyRef = useRef(scopeKey);
-  scopeKeyRef.current = scopeKey;
+  useEffect(() => {
+    scopeKeyRef.current = scopeKey;
+  }, [scopeKey]);
 
   // react-doctor-disable-next-line react-doctor/no-set-state-after-await-in-effect -- await 后的写入都先检查 controller.signal.aborted，cleanup 中 abort 作废上一轮
   useEffect(() => {
