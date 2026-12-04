@@ -636,7 +636,7 @@ def test_sandbox_denies_read_of_existing_sensitive_files_outside_data_root(tmp_p
     assert all(".env.production" not in p for p in deny_read)
 
 
-def test_sandbox_denies_read_of_every_data_root_entry_but_projects(policy: AgentAccessPolicy) -> None:
+def test_sandbox_denies_read_of_every_data_root_entry(policy: AgentAccessPolicy) -> None:
     """Bash 不经读 hook：数据根里项目目录以外的顶层条目——含隐藏条目与布局未登记的条目——
     都在 denyRead 里；项目目录不在，Bash 照常读写当前项目。"""
     root = policy.data_root
@@ -663,7 +663,7 @@ def test_sandbox_denies_read_of_every_data_root_entry_but_projects(policy: Agent
         assert str(root / name) in deny_read
     for system_dir in DataRootLayout(root).system_dirs:
         assert str(system_dir) in deny_read
-    assert not any(_cwd(policy).is_relative_to(path) for path in deny_read)
+    assert str(_projects_dir(policy)) in deny_read
 
 
 def test_sandbox_denies_system_dirs_created_after_session_start(policy: AgentAccessPolicy) -> None:
@@ -954,3 +954,64 @@ def test_sdk_tool_results_are_read_from_the_apps_config_dir_not_the_host_home(tm
     )
     expected = DataRootLayout((tmp_path / "data").resolve()).claude_agent_config_dir / "projects"
     assert policy.effective_claude_projects_dir == expected
+
+
+# ============================================================
+# Agent 工具箱（Spec #75）：工具箱内可写程序文件，Bash 只读得到当前会话目录
+# ============================================================
+
+
+def _toolbox(cwd: Path) -> Path:
+    from lib.agent.agent_toolbox import agent_toolbox_dir
+
+    return agent_toolbox_dir(cwd)
+
+
+@pytest.mark.parametrize("tool", ["Write", "Edit"])
+@pytest.mark.parametrize("name", ["tools/draw.py", "tools/run.sh", "tools/pkg/index.js", "pyproject.toml"])
+def test_code_files_allowed_inside_toolbox(policy: AgentAccessPolicy, tool: str, name: str) -> None:
+    cwd = _cwd(policy)
+    allowed, reason = policy.check_path_access(str(_toolbox(cwd) / name), tool, cwd, user_id=_USER_ID)
+    assert allowed, reason
+
+
+def test_code_files_still_denied_next_to_toolbox(policy: AgentAccessPolicy) -> None:
+    """工具箱例外只覆盖工具箱子树：``.arcreel/`` 其余位置与项目根照样拒程序文件。"""
+    cwd = _cwd(policy)
+    for target in (cwd / ".arcreel" / "tool.py", cwd / ".arcreel" / "toolbox-evil" / "a.py", cwd / "a.py"):
+        allowed, reason = policy.check_path_access(str(target), "Write", cwd, user_id=_USER_ID)
+        assert not allowed, target
+        assert "代码" in reason
+
+
+def test_toolbox_symlink_escape_keeps_code_ban(policy: AgentAccessPolicy) -> None:
+    """工具箱里指向项目根的符号链接不能把程序文件写到工具箱外。"""
+    cwd = _cwd(policy)
+    toolbox = _toolbox(cwd)
+    toolbox.mkdir(parents=True)
+    (toolbox / "out").symlink_to(cwd, target_is_directory=True)
+    allowed, _ = policy.check_path_access(str(toolbox / "out" / "evil.py"), "Write", cwd, user_id=_USER_ID)
+    assert not allowed
+
+
+def test_sandbox_denies_reading_other_projects_and_reopens_only_the_session_dir(policy: AgentAccessPolicy) -> None:
+    """Bash 不经读 hook：项目目录整体 denyRead，只把当前会话目录经 allowRead 开回来。"""
+    cwd = _cwd(policy)
+    filesystem = policy.build_sandbox_settings(cwd)["filesystem"]
+    assert str(_projects_dir(policy)) in filesystem["denyRead"]
+    assert str(cwd) in filesystem["allowRead"]
+    other = _projects_dir(policy) / "other"
+    assert not any(other.is_relative_to(path) for path in filesystem["allowRead"])
+
+
+def test_sandbox_for_workspace_session_reopens_only_its_workspace(policy: AgentAccessPolicy) -> None:
+    """工作台会话：项目目录与 ``users/`` 都拒读，只开回该用户的工作台目录，记忆目录仍拒。"""
+    layout = DataRootLayout(policy.data_root)
+    workspace = layout.user_workspace_dir(_USER_ID)
+    workspace.mkdir(parents=True)
+    filesystem = policy.build_sandbox_settings(workspace)["filesystem"]
+    assert str(layout.projects_dir) in filesystem["denyRead"]
+    assert str(layout.users_dir) in filesystem["denyRead"]
+    assert str(workspace) in filesystem["allowRead"]
+    memory = layout.user_memory_dir(_USER_ID)
+    assert not any(memory.is_relative_to(path) for path in filesystem["allowRead"])

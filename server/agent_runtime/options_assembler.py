@@ -21,6 +21,7 @@ from typing import Any
 from lib.agent.agent_auth import AuthSource
 from lib.agent.agent_memory_index import INDEX_FILENAME, truncate_memory_index
 from lib.agent.agent_memory_paths import is_valid_memory_user_id, project_memory_dir
+from lib.agent.agent_toolbox import TOOLBOX_README_NAME, ensure_agent_toolbox, toolbox_env
 from lib.agent.agent_session_store import (
     is_known_session_store_mode,
     session_store_flush_mode,
@@ -56,8 +57,10 @@ _EMBEDDED_AGENT_TOKEN_EXPIRY_SECONDS = 15 * 60
 # 1.5 MB 源 × 4/3 base64 ≈ 10 MB，取 32 MiB 留余量。官方无推荐值。
 CLI_STDOUT_MAX_BUFFER_BYTES = 32 * 1024 * 1024
 #: 工作台会话可用的内置工具：只读写自己的工作台目录与用户记忆（文件围栏照常生效），以及向用户提问。
-#: 没有 Bash、子智能体与技能：工作台会话不碰任何项目内容。
+#: 没有子智能体与技能：工作台会话不碰任何项目内容。Bash 系列另见 ``WORKSPACE_BASH_TOOLS``。
 WORKSPACE_BUILTIN_TOOLS: tuple[str, ...] = ("Read", "Write", "Edit", "Glob", "Grep", "AskUserQuestion")
+#: 工作台会话在内核沙箱可用时另开的 Bash 系列（Spec #75 决策 3）：沙箱只开回工作台目录，读不到任何项目。
+WORKSPACE_BASH_TOOLS: tuple[str, ...] = AgentAccessPolicy.BASH_TOOLS
 #: 工作台 Agent 的职责与边界说明，位于 agent_runtime_profile 下（不随项目物化）
 WORKSPACE_INSTRUCTIONS_RELPATH = Path("workspace") / "AGENT.md"
 
@@ -197,27 +200,64 @@ class OptionsAssembler:
         lang = LOCALE_LANGUAGE_MAP.get(locale, LOCALE_LANGUAGE_MAP[DEFAULT_LOCALE])
         parts = [builtin_templates.render("text/agent_language_rule", lang=lang)]
 
-        if is_workspace_scope(project_name):
+        workspace = is_workspace_scope(project_name)
+        if workspace:
             # 工作台会话没有项目：职责与边界说明代替项目上下文（cwd 里没有物化的 CLAUDE.md），不带系列设定
             parts.append(await self._read_workspace_instructions())
-            user_memory = await self._build_user_memory_section(workspace=True)
-            if user_memory:
-                parts.append(user_memory)
-            return "\n\n".join(parts)
+        else:
+            project_context = await asyncio.to_thread(self._build_project_context, project_name)
+            if project_context:
+                parts.append(project_context)
 
-        project_context = await asyncio.to_thread(self._build_project_context, project_name)
-        if project_context:
-            parts.append(project_context)
+            series_context = await self._build_series_context(project_name)
+            if series_context:
+                parts.append(series_context)
 
-        series_context = await self._build_series_context(project_name)
-        if series_context:
-            parts.append(series_context)
-
-        user_memory = await self._build_user_memory_section()
+        user_memory = await self._build_user_memory_section(workspace=workspace)
         if user_memory:
             parts.append(user_memory)
 
+        toolbox = await self._prepare_toolbox_section(project_name, workspace=workspace)
+        if toolbox:
+            parts.append(toolbox)
+
         return "\n\n".join(parts)
+
+    async def _prepare_toolbox_section(self, project_name: str, *, workspace: bool) -> str:
+        """建出会话目录的 Agent 工具箱，返回告诉 Agent 怎么用它的提示段（Spec #75）。
+
+        三种引擎的系统提示都经 ``_build_append_prompt``，工具箱在这里统一建出。沙箱不可用
+        （Windows 回退）时 Agent 没有自由执行命令的能力，不建工具箱也不给提示。
+        建目录失败时整段省略，不拦住会话。
+
+        索引不嵌进提示：它由 Agent 自己维护、内容不受控，按需用 Read 读。
+        """
+        if not self._access_policy_provider().sandbox_enabled:
+            return ""
+        try:
+            session_dir = await asyncio.to_thread(self._resolve_project_cwd, project_name)
+            toolbox = await asyncio.to_thread(ensure_agent_toolbox, session_dir)
+        except (ValueError, OSError):
+            logger.exception("Agent 工具箱准备失败，当前会话不带工具箱提示: %s", project_name)
+            return ""
+        owner = "你的工作台" if workspace else "这个项目"
+        lines = [
+            "## 工具箱",
+            "",
+            f"预定义的工具和已接入的模型做不到时，你可以自己写程序解决：工具箱 `{toolbox.as_posix()}` 随{owner}保留，"
+            "里面的脚本、依赖和你造的工具，下次会话还能直接使用。",
+            "",
+            f"- **先查**：先读工具箱的 `{TOOLBOX_README_NAME}`，里面记着已有的工具，有现成的就直接用",
+            "- **写程序**：程序文件只能写在工具箱里，用 Bash 执行；Python 依赖装进工具箱的 `venv/`"
+            "（`uv venv venv` 建立，`uv pip install --python venv/bin/python <套件>` 安装）",
+            f"- **记下来**：新增或修改工具后，更新工具箱的 `{TOOLBOX_README_NAME}`：工具路径、用途、用法",
+            "- **不放密钥**：不要把 API Key、令牌等密钥写进工具箱",
+        ]
+        if not workspace:
+            lines.append(
+                "- **交给项目**：程序产出的图片先存进工具箱，再用 `import_toolbox_image` 设为角色、场景、道具图或分镜图"
+            )
+        return "\n".join(lines)
 
     async def _build_series_context(self, project_name: str) -> str:
         """项目所属系列的共用设定（docs/adr/0129）：系列名、世界观与剧情设定，会话开始时读一次。
@@ -577,18 +617,20 @@ class OptionsAssembler:
         # Windows 回退：sandbox 关闭时 Bash 系列被剥离出 allowed_tools，
         # 让 _can_use_tool 接管 prefix 白名单匹配。
         workspace = is_workspace_scope(project_name)
+        # 工作台的 Bash 只在内核沙箱可用时开放：Windows 回退的前缀白名单只认 skill 脚本，工作台没有 skill
+        workspace_tools = (*WORKSPACE_BUILTIN_TOOLS, *WORKSPACE_BASH_TOOLS) if policy.sandbox_enabled else WORKSPACE_BUILTIN_TOOLS
         builtin_tools = (
-            [tool for tool in self._allowed_tools if tool in WORKSPACE_BUILTIN_TOOLS]
-            if workspace
-            else self._allowed_tools
+            [tool for tool in self._allowed_tools if tool in workspace_tools] if workspace else self._allowed_tools
         )
         allowed_tools = policy.filter_allowed_tools(builtin_tools)
         # 通配符让后续新增 tool 不必同步改 allowed_tools。
         allowed_tools.append("mcp__arcreel__*")
+        # 工具箱位置与包管理器缓存：沙箱只放行会话目录写入，缓存默认落家目录会写不进去
+        provider_env.update(toolbox_env(project_cwd))
 
         return ClaudeAgentOptions(
-            # 工作台会话只开放上面几种内置工具（没有 Bash、子智能体、技能）；项目会话沿用 CLI 的默认工具集
-            tools=list(WORKSPACE_BUILTIN_TOOLS) if workspace else None,
+            # 工作台会话只开放上面几种内置工具（没有子智能体、技能）；项目会话沿用 CLI 的默认工具集
+            tools=list(workspace_tools) if workspace else None,
             cwd=str(project_cwd),
             setting_sources=self._setting_sources,
             # 项目记忆：把原生 auto memory 的目录从「按 git 仓库根派生」重定向到项目目录内，

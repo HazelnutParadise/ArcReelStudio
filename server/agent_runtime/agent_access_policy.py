@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from lib.agent.agent_memory_paths import ARCREEL_DIRNAME, is_valid_memory_user_id
+from lib.agent.agent_toolbox import agent_toolbox_dir
 from lib.episode.episode_paths import (
     AGENT_PROTECTED_SCRIPT_PLAN_FILENAMES,
     DRAMA_SCRIPT_PLAN_QUARANTINE_FILENAME,
@@ -297,6 +298,9 @@ class AgentAccessPolicy:
             return {"enabled": False}
         filesystem: dict[str, Any] = {
             "denyRead": self._build_sensitive_abs_paths() + self._build_data_root_deny_read_abs_paths(),
+            # 数据根整体拒读后只把当前会话目录开回来（allowRead 优先于 denyRead）：Bash 读得到
+            # 当前项目或自己的工作台，读不到别的项目、别人的工作台（Spec #75 决策 3、6）。
+            "allowRead": [str(base) for base in self._enumerate_cwd_bases(project_cwd)],
             "denyWrite": self._build_protected_write_abs_paths(project_cwd),
         }
         return {
@@ -309,7 +313,7 @@ class AgentAccessPolicy:
         }
 
     def _build_data_root_deny_read_abs_paths(self) -> list[str]:
-        """内核沙箱层的数据根读禁清单：数据根下 ``projects/`` 以外的全部顶层条目。
+        """内核沙箱层的数据根读禁清单：数据根下的全部顶层条目，含 ``projects/``。
 
         ``_check_read_access`` 的数据根默认拒只覆盖内置 Read/Glob/Grep；Bash 及其子进程
         不经该 hook，只受内核沙箱约束（ADR 0026），单层存在即留 ``cat`` 旁路。
@@ -317,7 +321,8 @@ class AgentAccessPolicy:
         投影比 hook 严一档（hook 放行当前用户自己的记忆，这里连 ``users/`` 整棵一起拒）：
         与 ``PROTECTED_WRITE_RULES`` 的「hook 只拒 drafts/ 下的正式 script_plan、sandbox 整目录拒」
         同一取法。Agent 读写记忆走 Read/Write/Edit（不经 sandbox），Bash 无须读记忆。
-        ``projects/`` 不在清单里，Bash 在项目之间的读取不受这里约束。
+        当前会话目录（项目目录或工作台目录）由 ``build_sandbox_settings`` 的 ``allowRead`` 开回，
+        Bash 读不到其他项目：成员只被授权部分项目时，跨项目读取会泄露无权查看的项目。
 
         清单由两部分合成：布局登记的系统目录，加上数据根里实际存在的顶层条目——后者覆盖
         默认库文件和布局未登记的条目，不必逐项登记。
@@ -329,17 +334,17 @@ class AgentAccessPolicy:
         hook 层仍拦住内置读工具。
         """
         layout = self._layout
-        for system_dir in layout.system_dirs:
+        registered = (*layout.system_dirs, layout.projects_dir)
+        for directory in registered:
             try:
-                system_dir.mkdir(parents=True, exist_ok=True)
+                directory.mkdir(parents=True, exist_ok=True)
             except OSError:
-                logger.warning("数据根系统目录建不出来,sandbox deny 可能被 CLI 跳过: %s", system_dir)
-        entries: set[Path] = set(layout.system_dirs)
+                logger.warning("数据根目录建不出来,sandbox deny 可能被 CLI 跳过: %s", directory)
+        entries: set[Path] = set(registered)
         try:
             entries.update(self.data_root.iterdir())
         except OSError:
-            logger.warning("数据根无法列出,sandbox deny 只含布局登记的系统目录: %s", self.data_root)
-        entries.discard(layout.projects_dir)
+            logger.warning("数据根无法列出,sandbox deny 只含布局登记的目录: %s", self.data_root)
         return sorted(str(entry) for entry in entries)
 
     def _user_memory_dir_or_none(self, user_id: str) -> Path | None:
@@ -662,7 +667,7 @@ class AgentAccessPolicy:
     ) -> tuple[bool, str | None]:
         """Write/Edit 的写入约束：cwd 外（用户记忆目录除外）一律拒，cwd 内先过 ``PROTECTED_WRITE_RULES`` 规则表
         （``scripts/*.json`` / ``project.json`` / 正式 script_plan——只能走收归后的 MCP
-        工具），再拒代码扩展名（Agent 不写代码）。
+        工具），再拒工具箱外的代码扩展名（Agent 自己写的程序只放工具箱）。
 
         所有 cwd-relative 判定（cwd 内外、protected 区命中）都按 **base 同时枚举 raw + resolved**
         两种形式与 target 比对：caller 传入的 ``resolved`` 已展开 symlink，但 ``project_cwd`` 可能
@@ -685,14 +690,27 @@ class AgentAccessPolicy:
                 return False, rule.deny_message
 
         ext = resolved.suffix.lower()
-        if ext in self._CODE_EXTENSIONS_FORBIDDEN:
+        if ext in self._CODE_EXTENSIONS_FORBIDDEN and not self._is_in_agent_toolbox(resolved, logical_norm, bases):
             return False, (
-                f"不允许在项目内创建/编辑 {ext} 类型的代码文件。"
-                "Write/Edit 应用于数据文件 (.json/.md/.txt 等)；"
-                "代码逻辑请通过现有 skill 脚本完成。"
+                f"不允许在工具箱外创建/编辑 {ext} 类型的代码文件。"
+                "Write/Edit 在项目内应用于数据文件 (.json/.md/.txt 等)；"
+                f"自己写的程序放进工具箱 {agent_toolbox_dir(project_cwd)}。"
             )
 
         return True, None
+
+    @classmethod
+    def _is_in_agent_toolbox(cls, resolved: Path, logical_norm: Path, bases: list[Path]) -> bool:
+        """写入目标是否落在会话目录的 Agent 工具箱内（Spec #75 决策 2）。
+
+        逻辑目标与 resolve 后的真实目标都须在工具箱内：工具箱里指向工具箱外的符号链接
+        不能把程序文件带出去。
+        """
+        toolboxes = [agent_toolbox_dir(base) for base in bases]
+        return all(
+            any(cls._is_within_for_compare(target, toolbox) for toolbox in toolboxes)
+            for target in (resolved, logical_norm)
+        )
 
     @staticmethod
     def _enumerate_cwd_bases(project_cwd: Path) -> list[Path]:

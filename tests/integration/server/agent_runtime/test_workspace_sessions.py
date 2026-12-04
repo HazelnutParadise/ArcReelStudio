@@ -19,6 +19,7 @@ from mcp.client import Client
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from lib import PROJECT_ROOT
+from lib.agent.agent_toolbox import agent_toolbox_dir
 from lib.backends.subscription_shared import PROVIDER_CHATGPT_SUBSCRIPTION, PROVIDER_GROK_SUBSCRIPTION
 from lib.db.base import DEFAULT_USER_ID
 from lib.db.repositories.credential_repository import CredentialRepository
@@ -29,7 +30,7 @@ from server.agent_runtime import session_tool_endpoint
 from server.agent_runtime.codex_engine import build_session_tools
 from server.agent_runtime.event_log import EventLogStore
 from server.agent_runtime.models import CONFIRMATION_ANSWER_KEY, CONFIRMATION_APPROVE, CONFIRMATION_CANCEL
-from server.agent_runtime.options_assembler import WORKSPACE_BUILTIN_TOOLS
+from server.agent_runtime.options_assembler import WORKSPACE_BASH_TOOLS, WORKSPACE_BUILTIN_TOOLS
 from server.agent_runtime.session_manager import ManagedSession, SessionManager, SessionOwnershipError
 from server.agent_runtime.session_scope import WORKSPACE_SCOPE
 from server.agent_runtime.session_store import SessionMetaStore
@@ -186,8 +187,21 @@ async def test_a_workspace_session_starts_outside_every_project_with_only_worksp
         assert await asyncio.to_thread(cwd.is_dir)
         assert not cwd.is_relative_to(workspace_manager.layout.projects_dir)
 
-        assert options.tools == list(WORKSPACE_BUILTIN_TOOLS)
-        assert set(options.allowed_tools) == {*WORKSPACE_BUILTIN_TOOLS, "mcp__arcreel__*"}
+        # 内核沙箱可用时工作台另开 Bash 系列（Spec #75），沙箱只开回工作台目录
+        sandbox = options.sandbox
+        assert isinstance(sandbox, dict)
+        sandbox_enabled = bool(sandbox.get("enabled"))
+        expected_tools = (
+            [*WORKSPACE_BUILTIN_TOOLS, *WORKSPACE_BASH_TOOLS] if sandbox_enabled else list(WORKSPACE_BUILTIN_TOOLS)
+        )
+        assert options.tools == expected_tools
+        assert set(options.allowed_tools) == {*expected_tools, "mcp__arcreel__*"}
+        if sandbox_enabled:
+            filesystem = sandbox["filesystem"]
+            assert str(workspace_manager.layout.projects_dir) in filesystem["denyRead"]
+            assert str(cwd) in filesystem["allowRead"]
+            assert await asyncio.to_thread((agent_toolbox_dir(cwd) / "README.md").is_file)
+            assert options.env["ARCREEL_AGENT_TOOLBOX"] == str(agent_toolbox_dir(cwd))
         listed = await _listed_tools(options)
         assert listed == WORKSPACE_TOOL_NAMES
         assert PROJECT_TOOL_NAMES.isdisjoint(listed)
