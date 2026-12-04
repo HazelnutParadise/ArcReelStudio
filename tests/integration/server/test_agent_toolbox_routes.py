@@ -62,7 +62,7 @@ def _member(grant: str | None, project: str = _PROJECT) -> dict[str, str]:
 
 
 @pytest.fixture
-def projects():
+def toolbox_projects():
     manager = get_project_manager()
     for name in (_PROJECT, _OTHER):
         manager.create_project(name, content_mode="narration")
@@ -80,8 +80,8 @@ def _fill_toolbox(session_dir, *, script: bytes = b"print('hi')\n", nested: byte
     return _README_BYTES + len(script) + len(nested)
 
 
-def test_project_usage_counts_bytes_and_files(member_app_client, projects):
-    total = _fill_toolbox(projects[_PROJECT])
+def test_project_usage_counts_bytes_and_files(member_app_client, toolbox_projects):
+    total = _fill_toolbox(toolbox_projects[_PROJECT])
 
     response = member_app_client.get(_project_url(), headers=_admin())
 
@@ -89,29 +89,29 @@ def test_project_usage_counts_bytes_and_files(member_app_client, projects):
     assert response.json() == {"bytes": total, "files": 3}
 
 
-def test_project_usage_is_zero_when_toolbox_never_created(member_app_client, projects):
+def test_project_usage_is_zero_when_toolbox_never_created(member_app_client, toolbox_projects):
     response = member_app_client.get(_project_url(), headers=_admin())
 
     assert response.json() == {"bytes": 0, "files": 0}
-    assert not agent_toolbox_dir(projects[_PROJECT]).exists()
+    assert not agent_toolbox_dir(toolbox_projects[_PROJECT]).exists()
 
 
-def test_project_clear_resets_to_initial_readme(member_app_client, projects):
-    _fill_toolbox(projects[_PROJECT])
+def test_project_clear_resets_to_initial_readme(member_app_client, toolbox_projects):
+    _fill_toolbox(toolbox_projects[_PROJECT])
 
     response = member_app_client.delete(_project_url(), headers=_admin())
 
     assert response.status_code == 200
     assert response.json() == {"bytes": _README_BYTES, "files": 1}
-    toolbox = agent_toolbox_dir(projects[_PROJECT])
+    toolbox = agent_toolbox_dir(toolbox_projects[_PROJECT])
     assert sorted(p.name for p in toolbox.iterdir()) == ["README.md"]
     assert (toolbox / "README.md").read_text(encoding="utf-8") == INITIAL_README
     assert member_app_client.get(_project_url(), headers=_admin()).json() == {"bytes": _README_BYTES, "files": 1}
 
 
-def test_project_clear_does_not_touch_other_project_or_workspace(member_app_client, projects):
-    _fill_toolbox(projects[_PROJECT])
-    other_total = _fill_toolbox(projects[_OTHER], nested=b"y" * 7)
+def test_project_clear_does_not_touch_other_project_or_workspace(member_app_client, toolbox_projects):
+    _fill_toolbox(toolbox_projects[_PROJECT])
+    other_total = _fill_toolbox(toolbox_projects[_OTHER], nested=b"y" * 7)
     workspace = get_project_manager().layout.user_workspace_dir(DEFAULT_USER_ID)
     workspace_total = _fill_toolbox(workspace, nested=b"z" * 11)
 
@@ -121,8 +121,8 @@ def test_project_clear_does_not_touch_other_project_or_workspace(member_app_clie
     assert member_app_client.get(_USER_URL, headers=_admin()).json() == {"bytes": workspace_total, "files": 3}
 
 
-def test_view_member_can_read_but_not_clear(member_app_client, projects):
-    total = _fill_toolbox(projects[_PROJECT])
+def test_view_member_can_read_but_not_clear(member_app_client, toolbox_projects):
+    total = _fill_toolbox(toolbox_projects[_PROJECT])
     headers = _member("view")
 
     read = member_app_client.get(_project_url(), headers=headers)
@@ -131,11 +131,11 @@ def test_view_member_can_read_but_not_clear(member_app_client, projects):
     assert read.status_code == 200
     assert read.json()["bytes"] == total
     assert clear.status_code == 403
-    assert (agent_toolbox_dir(projects[_PROJECT]) / "tools" / "run.py").exists()
+    assert (agent_toolbox_dir(toolbox_projects[_PROJECT]) / "tools" / "run.py").exists()
 
 
-def test_edit_member_can_clear(member_app_client, projects):
-    _fill_toolbox(projects[_PROJECT])
+def test_edit_member_can_clear(member_app_client, toolbox_projects):
+    _fill_toolbox(toolbox_projects[_PROJECT])
 
     response = member_app_client.delete(_project_url(), headers=_member("edit"))
 
@@ -143,13 +143,13 @@ def test_edit_member_can_clear(member_app_client, projects):
     assert response.json() == {"bytes": _README_BYTES, "files": 1}
 
 
-def test_member_without_grant_gets_404_even_with_grant_on_another_project(member_app_client, projects):
-    _fill_toolbox(projects[_PROJECT])
+def test_member_without_grant_gets_404_even_with_grant_on_another_project(member_app_client, toolbox_projects):
+    _fill_toolbox(toolbox_projects[_PROJECT])
     headers = _member("edit", project=_OTHER)
 
     assert member_app_client.get(_project_url(), headers=headers).status_code == 404
     assert member_app_client.delete(_project_url(), headers=headers).status_code == 404
-    assert (agent_toolbox_dir(projects[_PROJECT]) / "tools" / "run.py").exists()
+    assert (agent_toolbox_dir(toolbox_projects[_PROJECT]) / "tools" / "run.py").exists()
 
 
 def test_unknown_project_is_not_found(member_app_client):
@@ -157,7 +157,7 @@ def test_unknown_project_is_not_found(member_app_client):
     assert member_app_client.delete(_project_url("no-such-project"), headers=_admin()).status_code == 404
 
 
-def test_anonymous_request_is_rejected(member_app_client, projects):
+def test_anonymous_request_is_rejected(member_app_client, toolbox_projects):
     member_app_client.cookies.clear()
 
     assert member_app_client.get(_project_url()).status_code == 401
@@ -187,7 +187,7 @@ def test_workspace_toolbox_is_per_user(member_app_client):
     assert member_app_client.get(_USER_URL, headers=_admin()).json()["bytes"] == admin_total
 
 
-def test_a_failed_clear_returns_a_translated_error(member_app_client, projects, monkeypatch):
+def test_a_failed_clear_returns_a_translated_error(member_app_client, toolbox_projects, monkeypatch):
     import server.routers.agent_toolbox as toolbox_router
 
     def _fail(_session_dir):

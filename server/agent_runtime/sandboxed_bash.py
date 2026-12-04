@@ -245,7 +245,7 @@ def server_temp_dirs(system: str | None = None) -> tuple[str, ...]:
     if system == "Darwin":
         dirs += _darwin_user_temp_dirs()
     elif system == "Linux":
-        dirs.append("/tmp")  # noqa: S108 - 这里是把 /tmp 藏起来，不是往里写
+        dirs.append("/tmp")  # noqa: S108 -- 这里是把 /tmp 藏起来，不是往里写
     return tuple(dict.fromkeys(_real(d) for d in dirs))
 
 
@@ -420,9 +420,9 @@ class SandboxedBash:
                 continue
             try:
                 if path.is_dir() and not path.is_symlink():
-                    shutil.rmtree(path)
+                    shutil.rmtree(path)  # hard-delete: rollback -- 撤销命令绕过工具写出的受保护文件
                 else:
-                    path.unlink()
+                    path.unlink()  # hard-delete: rollback -- 撤销命令绕过工具写出的受保护文件
             except OSError:
                 logger.warning("移除命令建出的受保护文件失败: %s", path, exc_info=True)
                 continue

@@ -226,7 +226,9 @@ def _remove_tree(parent_fd: int, name: str) -> None:
     不跟随符号链接，``fchmod`` 只作用于已打开的目录本身。仍删不掉只记日志，残留的隐藏目录下次清空再删。
     """
     try:
-        shutil.rmtree(name, dir_fd=parent_fd)
+        shutil.rmtree(
+            name, dir_fd=parent_fd
+        )  # hard-delete: out-of-scope -- 清空工具箱：Agent 自己的程序与依赖，不是项目创作内容
         return
     except PermissionError:
         pass
@@ -236,7 +238,9 @@ def _remove_tree(parent_fd: int, name: str) -> None:
     try:
         for _root, _dirs, _files, root_fd in os.fwalk(name, dir_fd=parent_fd):
             os.fchmod(root_fd, 0o700)
-        shutil.rmtree(name, dir_fd=parent_fd)
+        shutil.rmtree(
+            name, dir_fd=parent_fd
+        )  # hard-delete: out-of-scope -- 清空工具箱：Agent 自己的程序与依赖，不是项目创作内容
     except OSError:
         logger.warning("清空工具箱时旧内容未删干净，残留在 %s", name, exc_info=True)
 
@@ -254,7 +258,7 @@ def clear_agent_toolbox(session_dir: Path) -> None:
     if not TOOLBOX_FD_SAFE:
         toolbox = checked_toolbox_dir(session_dir)
         if toolbox.exists():
-            shutil.rmtree(toolbox)
+            shutil.rmtree(toolbox)  # hard-delete: out-of-scope -- 清空工具箱（Windows 按路径）：Agent 自己的程序与依赖
         ensure_agent_toolbox(session_dir)
         return
     session_fd = os.open(session_dir, os.O_RDONLY | _O_DIRECTORY)
@@ -264,7 +268,9 @@ def clear_agent_toolbox(session_dir: Path) -> None:
         except FileNotFoundError:
             arcreel_fd = None
         except ToolboxLocationError:
-            os.unlink(ARCREEL_DIRNAME, dir_fd=session_fd)
+            os.unlink(
+                ARCREEL_DIRNAME, dir_fd=session_fd
+            )  # hard-delete: out-of-scope -- 只移除 Agent 换成的 .arcreel 符号链接本身，不碰链接目标
             arcreel_fd = None
         if arcreel_fd is not None:
             try:
@@ -276,7 +282,9 @@ def clear_agent_toolbox(session_dir: Path) -> None:
                     if leftover.startswith(TOOLBOX_TRASH_PREFIX):
                         _remove_tree(arcreel_fd, leftover)
                 if st is not None and not stat.S_ISDIR(st.st_mode):
-                    os.unlink(TOOLBOX_DIRNAME, dir_fd=arcreel_fd)
+                    os.unlink(
+                        TOOLBOX_DIRNAME, dir_fd=arcreel_fd
+                    )  # hard-delete: out-of-scope -- 只移除 Agent 换成的工具箱符号链接或文件本身
                 elif st is not None:
                     # 先改名挪开再删：改名是原子的，Agent 命令同时往工具箱写也不会让清空失败；
                     # 新工具箱马上就位，旧内容删不干净（权限、并发写入）只留一个隐藏目录，不影响使用
