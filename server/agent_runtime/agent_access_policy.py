@@ -53,6 +53,28 @@ AGENT_PROTECTED_MEDIA_DIRS: tuple[str, ...] = (
 AGENT_PROTECTED_MEDIA_FILES: tuple[str, ...] = tuple(f"style_reference.{ext}" for ext in ("png", "jpg", "jpeg", "webp"))
 
 
+#: 家目录下不让沙箱命令读取的条目（见 ``AgentAccessPolicy._build_home_credential_abs_paths``）
+_HOME_CREDENTIAL_ENTRIES: tuple[str, ...] = (
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".azure",
+    ".config",
+    ".codex",
+    ".grok",
+    ".claude",
+    ".claude.json",
+    ".docker",
+    ".kube",
+    ".netrc",
+    ".git-credentials",
+    ".npmrc",
+    ".pypirc",
+    ".cargo/credentials.toml",
+    "Library",
+)
+
+
 @dataclass(frozen=True)
 class ProtectedWriteRule:
     """一类受保护写路径的完整声明：hook 谓词、拒绝文案与 sandbox denyWrite 投影同处一行。
@@ -283,9 +305,10 @@ class AgentAccessPolicy:
           由 hook 层放行记忆目录，用不着内核层放行；而给它加 ``allowWrite`` 会让两个平台各漏
           一边：bwrap 把可写目录绑定挂载回来，盖掉 ``users/`` 的 ``denyRead``，Bash 可读可写；
           Seatbelt 读拒写放，Bash 能盲写。项目记忆在 cwd 内，Bash 照常读写。
-        - ``filesystem.denyRead`` 另含数据根下 ``projects/`` 以外的全部顶层条目（见
-          ``_build_data_root_deny_read_abs_paths``）：hook 层的数据根默认拒只管内置 Read/Glob/Grep，
-          Bash 不经该 hook（ADR 0026）。
+        - ``filesystem.denyRead`` 另含数据根下的全部顶层条目，``projects/`` 也在内（见
+          ``_build_data_root_deny_read_abs_paths``），再由 ``filesystem.allowRead`` 只把当前会话目录开回来：
+          hook 层的数据根默认拒只管内置 Read/Glob/Grep，Bash 不经该 hook（ADR 0026）。
+          家目录里的凭证与私人数据也在 ``denyRead`` 里（见 ``_build_home_credential_abs_paths``）。
         - ``allowUnsandboxedCommands=False``：禁止 Agent 在 sandbox 失败时
           请求"重试 unsandboxed"，对红线场景不可接受。
         - ``network``：``allowedDomains`` 是「预放行清单」而非「限制清单」——不写该键等于零
@@ -297,7 +320,11 @@ class AgentAccessPolicy:
         if not self.sandbox_enabled:
             return {"enabled": False}
         filesystem: dict[str, Any] = {
-            "denyRead": self._build_sensitive_abs_paths() + self._build_data_root_deny_read_abs_paths(),
+            "denyRead": (
+                self._build_sensitive_abs_paths()
+                + self._build_home_credential_abs_paths()
+                + self._build_data_root_deny_read_abs_paths()
+            ),
             # 数据根整体拒读后只把当前会话目录开回来（allowRead 优先于 denyRead）：Bash 读得到
             # 当前项目或自己的工作台，读不到别的项目、别人的工作台（Spec #75 决策 3、6）。
             "allowRead": [str(base) for base in self._enumerate_cwd_bases(project_cwd)],
@@ -391,6 +418,19 @@ class AgentAccessPolicy:
                     if target_s not in paths:
                         paths.append(target_s)
         return paths
+
+    @staticmethod
+    def _build_home_credential_abs_paths() -> list[str]:
+        """服务进程用户家目录里的凭证与私人数据（实际存在的才列入），传给沙箱的 ``denyRead``。
+
+        Bash 能联网，读得到就送得出去：SSH 密钥、云厂商与 ``gh`` 的令牌、Codex / Grok 引擎自己的
+        登录文件、macOS 钥匙串与浏览器数据（``~/Library``）。命令的 ``HOME`` 指向工具箱，
+        正常的安装与缓存用不到这些目录。
+        """
+        home = Path.home()
+        candidates = [home / name for name in _HOME_CREDENTIAL_ENTRIES]
+        candidates.extend(Path(value) for env_key in ("CODEX_HOME", "GROK_HOME") if (value := os.environ.get(env_key)))
+        return [str(p) for p in candidates if p.exists()]
 
     def _build_sensitive_abs_paths(self) -> list[str]:
         """构造数据根外敏感文件的绝对路径列表，传给 sandbox profile 的 denyRead 字段。

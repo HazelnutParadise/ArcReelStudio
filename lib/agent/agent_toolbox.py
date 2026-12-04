@@ -160,6 +160,27 @@ def ensure_agent_toolbox(session_dir: Path) -> Path:
     return checked_toolbox_dir(session_dir)
 
 
+def ensure_toolbox_subdir(session_dir: Path, *names: str) -> Path:
+    """在工具箱里建出（多级）子目录并返回其路径；沿途经描述符打开、拒绝符号链接。
+
+    Raises:
+        ToolboxLocationError: 工具箱或子目录路径上有符号链接或非目录。
+    """
+    if not TOOLBOX_FD_SAFE:
+        target = checked_toolbox_dir(session_dir).joinpath(*names)
+        target.mkdir(parents=True, exist_ok=True)
+        return target
+    fd = open_toolbox_dir_fd(session_dir, create=True)
+    try:
+        for name in names:
+            child = _open_child_dir(fd, name, create=True)
+            os.close(fd)
+            fd = child
+    finally:
+        os.close(fd)
+    return agent_toolbox_dir(session_dir).joinpath(*names)
+
+
 def toolbox_env(session_dir: Path) -> dict[str, str]:
     """注入 Agent 进程环境的变量：工具箱位置，以及把包管理器的缓存指进工具箱。"""
     toolbox = agent_toolbox_dir(session_dir)

@@ -5,8 +5,12 @@
 
 from __future__ import annotations
 
+import asyncio
+import os
 import platform
 import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -181,3 +185,109 @@ def test_command_env_keeps_only_safe_variables(tmp_path: Path) -> None:
     assert "DATABASE_URL" not in env
     assert env["HOME"] == str(agent_toolbox_dir(tmp_path))
     assert env["ARCREEL_AGENT_TOOLBOX"] == str(agent_toolbox_dir(tmp_path))
+
+
+def _server_temp_root() -> str:
+    """服务端临时目录（macOS 上是用户级临时目录），用作把会话目录挪出去的目的地。"""
+    if platform.system() == "Darwin":
+        value = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True, check=False)
+        if value.stdout.strip():
+            return os.path.realpath(value.stdout.strip())
+    return tempfile.gettempdir()
+
+
+def _protected_project(data: Path) -> Path:
+    project = data / "projects" / "a"
+    (project / "scripts").mkdir(exist_ok=True)
+    (project / "scripts" / "episode_1.json").write_text("{}")
+    (project / "project.json").write_text('{"name": "a"}')
+    (project / ".arcreel" / "trash").mkdir(parents=True, exist_ok=True)
+    return project
+
+
+@real_sandbox
+@pytest.mark.parametrize(
+    "command",
+    [
+        # 把受保护路径的祖先挪走，在挪走的副本里改，再挪回来
+        "mv .arcreel ar2 && echo pwn > ar2/trash/r.json && mv ar2 .arcreel",
+        # 把整个会话目录挪到别处
+        'P=$(pwd); mv "$P" "{server_tmp}/arcreel-moved" && echo pwn > {server_tmp}/arcreel-moved/project.json',
+    ],
+)
+async def test_protected_paths_cannot_be_moved_aside(tmp_path: Path, data: Path, command: str) -> None:
+    project = _protected_project(data)
+    server_tmp = await asyncio.to_thread(_server_temp_root)
+    result = await _bash(tmp_path, data).run(command.format(server_tmp=server_tmp))
+    assert result.exit_code != 0, result.output
+    assert project.is_dir()
+    assert not (project / ".arcreel" / "trash" / "r.json").exists()
+    assert (project / "project.json").read_text() == '{"name": "a"}'
+
+
+@real_sandbox
+async def test_the_server_temp_folder_is_out_of_reach(tmp_path: Path, data: Path) -> None:
+    work = Path(tempfile.mkdtemp(prefix="arcreel-test-turn-"))
+    try:
+        (work / "prompt.txt").write_text("other-project")
+        result = await _bash(tmp_path, data).run(f"cat {work}/prompt.txt; echo x >> {work}/prompt.txt")
+        assert "other-project" not in result.output
+        assert (work / "prompt.txt").read_text() == "other-project"
+    finally:
+        shutil.rmtree(work)
+
+
+def test_home_credentials_are_denied_for_reading(tmp_path: Path, data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = tmp_path / "home"
+    (home / ".ssh").mkdir(parents=True)
+    (home / ".codex").mkdir()
+    codex_home = tmp_path / "codex-home"
+    codex_home.mkdir()
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    monkeypatch.setenv("CODEX_HOME", str(codex_home))
+    settings = _policy(tmp_path, data, sandbox_enabled=True).build_sandbox_settings(data / "projects" / "a")
+    deny = settings["filesystem"]["denyRead"]
+    assert {str(home / ".ssh"), str(home / ".codex"), str(codex_home)} <= set(deny)
+    assert str(home / ".aws") not in deny  # 不存在的不列入
+
+
+@real_sandbox
+async def test_huge_output_is_cut_without_holding_it_all(tmp_path: Path, data: Path) -> None:
+    result = await _bash(tmp_path, data).run("head -c 20000000 /dev/zero | tr '\\0' a; echo END")
+    assert result.exit_code == 0
+    assert len(result.output) < 31_000
+    assert "省略" in result.output
+    assert result.output.rstrip().endswith("END")
+
+
+@real_sandbox
+async def test_output_before_a_timeout_is_kept(tmp_path: Path, data: Path) -> None:
+    result = await _bash(tmp_path, data).run("echo BEFORE; sleep 30", timeout_ms=1500)
+    assert result.timed_out
+    assert "BEFORE" in result.output
+
+
+@real_sandbox
+async def test_a_background_job_does_not_hold_the_call(tmp_path: Path, data: Path) -> None:
+    import time
+
+    started = time.monotonic()
+    result = await _bash(tmp_path, data).run("echo DONE; sleep 20 & exit 0")
+    assert result.exit_code == 0
+    assert "DONE" in result.output
+    assert time.monotonic() - started < 8
+
+
+def test_bwrap_covers_missing_protected_folders_and_pins_their_parents(tmp_path: Path, data: Path) -> None:
+    project = data / "projects" / "a"
+    (project / ".arcreel").mkdir()
+    settings = _policy(tmp_path, data, sandbox_enabled=True).build_sandbox_settings(project)
+    args = bwrap_arguments(settings, writable=[str(project)], cwd=str(project), private=[str(tmp_path)])
+    joined = " ".join(args)
+    assert f"--tmpfs {project / 'versions'} --remount-ro {project / 'versions'}" in joined
+    assert f"--tmpfs {project / '.arcreel' / 'trash'} --remount-ro" in joined
+    assert f"--bind {project / '.arcreel'} {project / '.arcreel'}" in joined
+    # 缺失的受保护文件无法占位：不挂 /dev/null，以免宿主上出现空文件
+    assert str(project / "style_reference.png") not in joined
+    assert f"--tmpfs {tmp_path.resolve()}" in joined
+    assert "--new-session" not in args
