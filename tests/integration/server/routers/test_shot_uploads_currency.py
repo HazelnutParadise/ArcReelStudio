@@ -24,6 +24,7 @@ from server.media_tools.storyboards import GenerateStoryboardsRequest, generate_
 from server.routers import asset_sheets, reference_videos, shot_uploads
 from server.routers import versions as versions_router
 from server.services.currency import upload_finalize
+from server.services.project import storyboard_upload
 from server.services.project.workflow_planner import WorkflowPlanner
 from server.services.tasks import generation_tasks, reference_video_tasks
 from server.tool_runtime import CallerContext, ProjectScope, Services, ToolRequest
@@ -93,7 +94,7 @@ def _client(
         "episode_1.json",
         validate=False,
     )
-    for module in (shot_uploads, upload_finalize, generation_tasks, versions_router):
+    for module in (storyboard_upload, upload_finalize, generation_tasks, versions_router):
         monkeypatch.setattr(module, "get_project_manager", lambda: pm)
     monkeypatch.setattr(upload_finalize, "extract_video_thumbnail", _fake_thumbnail)
 

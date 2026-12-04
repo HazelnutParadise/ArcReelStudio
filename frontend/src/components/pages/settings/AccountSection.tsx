@@ -5,6 +5,7 @@ import { MemberGrantsDialog } from "./MemberGrantsDialog";
 import { useTranslation } from "react-i18next";
 
 import { API } from "@/api";
+import { AgentToolboxBlock } from "@/components/agent-toolbox/AgentToolboxBlock";
 import { TruncatedText } from "@/components/shared/TruncatedText";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,7 @@ export function AccountSection() {
       ) : (
         <>
           <MyAccountCard account={me.value} />
+          <AgentToolboxBlock scope={{ level: "user" }} />
           {me.value.role === "admin" && <MembersPanel selfId={me.value.id} />}
         </>
       )}

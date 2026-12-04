@@ -221,6 +221,8 @@ MESSAGES = {
     "unsupported_audio_type": "Неподдерживаемый тип аудио {ext}. Допустимые типы: {allowed}",
     "upload_too_large": "Загруженный файл превышает лимит размера ({max_mb} MB)",
     "invalid_image_file": "Недопустимый файл изображения, не удалось разобрать",
+    "toolbox_file_not_found": "В наборе инструментов нет такого файла: {path}",
+    "toolbox_path_outside": "Импортировать можно только файлы из набора инструментов: {path}",
     "image_pixels_too_large": "В изображении слишком много пикселей; уменьшите его до {max_megapixels} мегапикселей",
     "invalid_audio_file": "Недопустимый аудиофайл, не удалось разобрать",
     "audio_duration_out_of_range": "Длительность аудио должна быть от {min_seconds} до {max_seconds} секунд",

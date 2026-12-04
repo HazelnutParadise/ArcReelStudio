@@ -44,9 +44,36 @@ def agent_toolbox_dir(session_dir: Path) -> Path:
     return session_dir / ARCREEL_DIRNAME / TOOLBOX_DIRNAME
 
 
-def ensure_agent_toolbox(session_dir: Path) -> Path:
-    """建出工具箱目录，没有索引文件时写入初始索引；返回工具箱目录。已有内容一概不动。"""
+class ToolboxLocationError(ValueError):
+    """工具箱路径被引到会话目录外：``.arcreel`` 或工具箱目录是符号链接，或解析后不在会话目录内。"""
+
+
+def checked_toolbox_dir(session_dir: Path) -> Path:
+    """解析后的工具箱目录，确认它确实在会话目录里。
+
+    Agent 能在会话目录里随意建符号链接，链接的目标却不受沙箱限制：``.arcreel`` 指向另一个项目时，
+    服务端按工具箱路径做的读取、写入与删除都会落到那个项目上。凡是服务端对工具箱的操作都先经这里。
+
+    Raises:
+        ToolboxLocationError: 路径上有符号链接，或解析后不在会话目录内。
+    """
+    arcreel = session_dir / ARCREEL_DIRNAME
     toolbox = agent_toolbox_dir(session_dir)
+    if arcreel.is_symlink() or toolbox.is_symlink():
+        raise ToolboxLocationError(str(toolbox))
+    resolved = toolbox.resolve()
+    if not resolved.is_relative_to(session_dir.resolve()):
+        raise ToolboxLocationError(str(toolbox))
+    return resolved
+
+
+def ensure_agent_toolbox(session_dir: Path) -> Path:
+    """建出工具箱目录，没有索引文件时写入初始索引；返回工具箱目录。已有内容一概不动。
+
+    Raises:
+        ToolboxLocationError: 工具箱路径被符号链接引到会话目录外。
+    """
+    toolbox = checked_toolbox_dir(session_dir)
     toolbox.mkdir(parents=True, exist_ok=True)
     readme = toolbox / TOOLBOX_README_NAME
     if not readme.exists():
@@ -75,8 +102,11 @@ class ToolboxUsage:
 
 
 def toolbox_usage(session_dir: Path) -> ToolboxUsage:
-    """统计工具箱占用；工具箱不存在时为零。"""
-    toolbox = agent_toolbox_dir(session_dir)
+    """统计工具箱占用；工具箱不存在，或被符号链接引到会话目录外时为零。"""
+    try:
+        toolbox = checked_toolbox_dir(session_dir)
+    except ToolboxLocationError:
+        return ToolboxUsage(bytes=0, files=0)
     total = 0
     count = 0
     for root, _dirs, files in os.walk(toolbox):
@@ -92,11 +122,14 @@ def toolbox_usage(session_dir: Path) -> ToolboxUsage:
 def clear_agent_toolbox(session_dir: Path) -> None:
     """清空工具箱，回到只有初始索引的状态。
 
-    工具箱目录本身是符号链接时只移除链接，不删除链接指向的内容。
+    ``.arcreel`` 或工具箱目录是符号链接时只移除链接本身，不删除链接指向的内容。
     """
+    arcreel = session_dir / ARCREEL_DIRNAME
     toolbox = agent_toolbox_dir(session_dir)
-    if toolbox.is_symlink():
+    if arcreel.is_symlink():
+        arcreel.unlink()
+    elif toolbox.is_symlink():
         toolbox.unlink()
     elif toolbox.exists():
-        shutil.rmtree(toolbox)
+        shutil.rmtree(checked_toolbox_dir(session_dir))
     ensure_agent_toolbox(session_dir)

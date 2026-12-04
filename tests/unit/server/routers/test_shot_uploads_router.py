@@ -19,6 +19,7 @@ from server.error_handlers import register_error_handlers
 from server.routers import reference_videos, shot_uploads
 from server.routers import versions as versions_router
 from server.services.currency import upload_finalize
+from server.services.project import storyboard_upload
 from server.services.tasks import formal_image_commit, reference_video_tasks
 from tests.auth_deps import AUTH_DEPENDENCIES
 from tests.fakes import use_project_manager, use_upload_claim_registration
@@ -79,7 +80,7 @@ def _seed_shot_project(tmp_path) -> ProjectManager:
 
 def _client(monkeypatch, tmp_path):
     pm = _seed_shot_project(tmp_path)
-    monkeypatch.setattr(shot_uploads, "get_project_manager", lambda: pm)
+    monkeypatch.setattr(storyboard_upload, "get_project_manager", lambda: pm)
     monkeypatch.setattr(upload_finalize, "get_project_manager", lambda: pm)
     use_project_manager(monkeypatch, pm)
 
@@ -267,7 +268,7 @@ class TestShotStoryboardUpload:
             calls.append({**kw, "resolved_source": get_project_change_source()})
             return {}
 
-        monkeypatch.setattr(shot_uploads, "emit_generation_success_batch", _fake_emit)
+        monkeypatch.setattr(storyboard_upload, "emit_generation_success_batch", _fake_emit)
         with client:
             resp = _upload(client, "storyboard", "x.png", _img_bytes("PNG"))
             assert resp.status_code == 200
@@ -297,13 +298,13 @@ class TestShotStoryboardUpload:
     async def test_cancelled_while_staging_leaves_no_staged_file(self, tmp_path, monkeypatch):
         """暂存写盘进行中被取消：等线程写完再传播取消，调用方按登记回收暂存文件。"""
         pm = _seed_shot_project(tmp_path)
-        monkeypatch.setattr(shot_uploads, "get_project_manager", lambda: pm)
+        monkeypatch.setattr(storyboard_upload, "get_project_manager", lambda: pm)
         storyboards_dir = pm.get_project_path("demo") / "storyboards"
         storyboards_dir.mkdir(parents=True, exist_ok=True)
         started = threading.Event()
         release = threading.Event()
         staged = threading.Event()
-        original_stage = shot_uploads.stage_uploaded_bytes
+        original_stage = storyboard_upload.stage_uploaded_bytes
 
         def _stage(*args, **kwargs):
             started.set()
@@ -313,7 +314,7 @@ class TestShotStoryboardUpload:
             finally:
                 staged.set()
 
-        monkeypatch.setattr(shot_uploads, "stage_uploaded_bytes", _stage)
+        monkeypatch.setattr(storyboard_upload, "stage_uploaded_bytes", _stage)
         content = _img_bytes("PNG")
         task = asyncio.create_task(
             shot_uploads.upload_shot_media(

@@ -169,6 +169,7 @@ import type { GridCapability, GridGeneration } from "@/types/grid";
 import type { PresentationReadModel, PresentationRequestOptions, PresentationResourceType } from "@/types/presentation";
 import type { Asset, AssetType, AssetCreatePayload, AssetListPage, AssetUpdatePayload } from "@/types/asset";
 import type { AgentMemoryOverview, AgentMemoryScope } from "@/types/agent-memory";
+import type { AgentToolboxUsage } from "@/types/agent-toolbox";
 import type {
   DeletedProjectListing,
   FileViewListing,
@@ -426,6 +427,11 @@ function agentMemoryBase(scope: AgentMemoryScope): string {
   return scope.level === "user" ? "/agent/memory" : `/projects/${encodeURIComponent(scope.projectName)}/agent-memory`;
 }
 
+/** 工具箱接口的路径：与记忆接口同构，用户工具箱不带 user_id（服务端从当前登录用户派生）。 */
+function agentToolboxPath(scope: AgentMemoryScope): string {
+  return scope.level === "user" ? "/agent/toolbox" : `/projects/${encodeURIComponent(scope.projectName)}/agent-toolbox`;
+}
+
 // ==================== API class ====================
 
 class API {
@@ -619,6 +625,20 @@ class API {
     return this.request(`/projects/${encodeURIComponent(name)}/agent-profile/reset`, {
       method: "POST",
     });
+  }
+
+  // ==================== Agent 工具箱 ====================
+
+  static async getAgentToolbox(
+    scope: AgentMemoryScope,
+    options: { signal?: AbortSignal } = {},
+  ): Promise<AgentToolboxUsage> {
+    return this.request(agentToolboxPath(scope), { signal: options.signal });
+  }
+
+  /** 清空工具箱，返回清空后的用量（只剩初始索引）。 */
+  static async clearAgentToolbox(scope: AgentMemoryScope): Promise<AgentToolboxUsage> {
+    return this.request(agentToolboxPath(scope), { method: "DELETE" });
   }
 
   // ==================== Agent 记忆 ====================

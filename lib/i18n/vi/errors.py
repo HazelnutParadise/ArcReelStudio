@@ -221,6 +221,8 @@ MESSAGES = {
     "unsupported_audio_type": "Định dạng âm thanh không hỗ trợ {ext}. Các loại cho phép: {allowed}",
     "upload_too_large": "Tệp tải lên vượt quá giới hạn dung lượng ({max_mb} MB)",
     "invalid_image_file": "Tệp ảnh không hợp lệ, không thể phân tích",
+    "toolbox_file_not_found": "Không có tệp này trong hộp công cụ: {path}",
+    "toolbox_path_outside": "Chỉ có thể nhập tệp nằm trong hộp công cụ: {path}",
     "image_pixels_too_large": "Ảnh có quá nhiều điểm ảnh; vui lòng giữ dưới {max_megapixels} megapixel",
     "invalid_audio_file": "Tệp âm thanh không hợp lệ, không thể phân tích",
     "audio_duration_out_of_range": "Thời lượng âm thanh phải từ {min_seconds} đến {max_seconds} giây",

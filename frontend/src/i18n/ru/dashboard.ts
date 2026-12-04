@@ -1365,6 +1365,24 @@ export default {
     'Следующие изменённые файлы будут перемещены в корзину проекта, где их можно восстановить в течение 30 дней, и заменены текущим встроенным профилем. Открытые сеансы агента сохранят текущую конфигурацию до переподключения.',
   'agent_profile_reset_confirm': 'Подтвердить сброс',
   'agent_profile_resetting': 'Сброс…',
+  'agent_toolbox_title': 'Набор инструментов агента',
+  'agent_toolbox_description':
+    'Программы, которые агент написал, и пакеты, которые он установил в этом проекте. После очистки агент создаст их заново, когда понадобится.',
+  'agent_toolbox_workspace_description':
+    'Программы, которые агент написал, и пакеты, которые он установил в вашем рабочем пространстве. После очистки агент создаст их заново, когда понадобится.',
+  'agent_toolbox_usage_one': 'Занято {{size}}, {{count}} файл',
+  'agent_toolbox_usage_few': 'Занято {{size}}, {{count}} файла',
+  'agent_toolbox_usage_many': 'Занято {{size}}, {{count}} файлов',
+  'agent_toolbox_usage_other': 'Занято {{size}}, {{count}} файла',
+  'agent_toolbox_clear': 'Очистить набор инструментов',
+  'agent_toolbox_clear_confirm_title': 'Очистить набор инструментов?',
+  'agent_toolbox_clear_confirm_description':
+    'Все программы, написанные агентом, и установленные пакеты будут удалены. Это действие нельзя отменить.',
+  'agent_toolbox_clear_confirm': 'Очистить',
+  'agent_toolbox_clearing': 'Очистка…',
+  'agent_toolbox_load_failed': 'Не удалось загрузить объём набора инструментов: {{message}}',
+  'agent_toolbox_clear_failed': 'Не удалось очистить набор инструментов: {{message}}',
+  'agent_toolbox_cleared': 'Набор инструментов очищен',
   'agent_profile_reset_failed': 'Не удалось сбросить профиль агента: {{message}}',
   // 项目设置：侧栏分页、风格对话框与模型通道来源
   'project_settings_group_project': 'Проект',
@@ -3149,6 +3167,7 @@ export default {
   'tool_name_patch_episode_meta': 'Редактировать название серии',
   'tool_name_patch_project': 'Редактировать материалы проекта',
   'tool_name_set_style_image': 'Задать референс стиля',
+  'tool_name_import_toolbox_image': 'Взять изображение из набора инструментов',
   'tool_name_run_steps': 'Выполнить шаги по порядку',
   'tool_name_rename_asset': 'Переименовать материал',
   'tool_name_merge_asset': 'Объединить материалы',

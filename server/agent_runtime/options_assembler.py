@@ -21,13 +21,13 @@ from typing import Any
 from lib.agent.agent_auth import AuthSource
 from lib.agent.agent_memory_index import INDEX_FILENAME, truncate_memory_index
 from lib.agent.agent_memory_paths import is_valid_memory_user_id, project_memory_dir
-from lib.agent.agent_toolbox import TOOLBOX_README_NAME, ensure_agent_toolbox, toolbox_env
 from lib.agent.agent_session_store import (
     is_known_session_store_mode,
     session_store_flush_mode,
     session_store_mode,
 )
 from lib.agent.agent_session_store.store import DbSessionStore
+from lib.agent.agent_toolbox import TOOLBOX_README_NAME, ensure_agent_toolbox, toolbox_env
 from lib.agent.credential_tiers import AgentPricing
 from lib.db.base import DEFAULT_USER_ID
 from lib.db.engine import async_session_factory as default_async_session_factory
@@ -237,7 +237,7 @@ class OptionsAssembler:
         try:
             session_dir = await asyncio.to_thread(self._resolve_project_cwd, project_name)
             toolbox = await asyncio.to_thread(ensure_agent_toolbox, session_dir)
-        except (ValueError, OSError):
+        except ValueError, OSError:
             logger.exception("Agent 工具箱准备失败，当前会话不带工具箱提示: %s", project_name)
             return ""
         owner = "你的工作台" if workspace else "这个项目"
@@ -618,7 +618,9 @@ class OptionsAssembler:
         # 让 _can_use_tool 接管 prefix 白名单匹配。
         workspace = is_workspace_scope(project_name)
         # 工作台的 Bash 只在内核沙箱可用时开放：Windows 回退的前缀白名单只认 skill 脚本，工作台没有 skill
-        workspace_tools = (*WORKSPACE_BUILTIN_TOOLS, *WORKSPACE_BASH_TOOLS) if policy.sandbox_enabled else WORKSPACE_BUILTIN_TOOLS
+        workspace_tools = (
+            (*WORKSPACE_BUILTIN_TOOLS, *WORKSPACE_BASH_TOOLS) if policy.sandbox_enabled else WORKSPACE_BUILTIN_TOOLS
+        )
         builtin_tools = (
             [tool for tool in self._allowed_tools if tool in workspace_tools] if workspace else self._allowed_tools
         )
