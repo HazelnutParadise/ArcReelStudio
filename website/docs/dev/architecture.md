@@ -589,6 +589,10 @@ Agent 能访问什么由 `server/agent_runtime/agent_access_policy.py` 的 `Agen
 
 依赖沙箱专属隔离（文件系统、网络或子进程）的 Agent 工具，要么提供 Windows 降级路径，要么在沙箱不可用时显式拒绝运行；否则它在 Windows 上会以无隔离的状态执行。
 
+内核沙箱的读禁覆盖整个数据根，再只把当前会话目录（项目目录或工作台目录）开回来，Bash 读不到其他项目。Codex、Grok 引擎关掉了自带的命令执行，它们的 Bash 由 `server/agent_runtime/sandboxed_bash.py` 把同一份 `build_sandbox_settings` 编译成 sandbox-exec 配置或 bwrap 参数后执行，命令环境不带服务进程的密钥。
+
+每个会话目录有一个 Agent 工具箱（`.arcreel/toolbox/`），Agent 可以在里面写程序、装套件，下次会话接着用；程序文件只能写在工具箱里。工具箱不跨项目共用，服务端对它的读写与清空都先确认路径没有经符号链接指到会话目录外，Agent 产出的图片经 `import_toolbox_image` 按手动上传交给项目（[ADR 0140](https://github.com/HazelnutParadise/ArcReelStudio/blob/main/docs/adr/0140-agent-toolbox-per-session-directory.md)）。
+
 ## 16. 扩展一个新供应商 {#extend-provider}
 
 一个完整的新供应商接入通常需要：
