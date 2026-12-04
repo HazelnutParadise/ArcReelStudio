@@ -55,3 +55,34 @@ def test_a_plain_toolbox_resolves_inside_the_session(tmp_path):
 
 def test_a_missing_toolbox_has_no_usage(tmp_path):
     assert toolbox_usage(tmp_path / "none").files == 0
+
+
+def test_a_dangling_readme_link_is_not_followed(tmp_path):
+    """Agent 把索引换成悬空链接：建工具箱时不能顺着链接在别处建出文件。"""
+    session = tmp_path / "a"
+    toolbox = ensure_agent_toolbox(session)
+    target = tmp_path / "b" / "planted.md"
+    target.parent.mkdir()
+    (toolbox / "README.md").unlink()
+    (toolbox / "README.md").symlink_to(target)
+
+    ensure_agent_toolbox(session)
+
+    assert not target.exists()
+    assert (toolbox / "README.md").is_symlink()
+
+
+def test_clear_removes_read_only_directories(tmp_path):
+    """Go 之类的模块缓存是只读目录，清空仍要成功并回到初始索引。"""
+    session = tmp_path / "a"
+    toolbox = ensure_agent_toolbox(session)
+    locked = toolbox / "go" / "pkg" / "mod"
+    locked.mkdir(parents=True)
+    (locked / "x.go").write_text("package x")
+    locked.chmod(0o555)
+    locked.parent.chmod(0o555)
+
+    clear_agent_toolbox(session)
+
+    assert sorted(p.name for p in agent_toolbox_dir(session).iterdir()) == ["README.md"]
+    assert [p.name for p in (session / ".arcreel").iterdir()] == ["toolbox"]

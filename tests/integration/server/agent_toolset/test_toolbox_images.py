@@ -104,7 +104,7 @@ async def test_storyboard_needs_a_script(ctx: ToolHarness) -> None:
     assert out.problem.code == "invalid_request"
 
 
-@pytest.mark.parametrize("escape", ["project_file", "dotdot", "other_project", "file_link", "arcreel_link"])
+@pytest.mark.parametrize("escape", ["project_file", "dotdot", "other_project", "file_link", "arcreel_link", "dev_zero"])
 async def test_files_outside_the_project_toolbox_are_refused(ctx: ToolHarness, escape: str) -> None:
     toolbox = _toolbox(ctx)
     other_toolbox = _toolbox(ctx, "other")
@@ -118,7 +118,11 @@ async def test_files_outside_the_project_toolbox_are_refused(ctx: ToolHarness, e
         "other_project": str(other_toolbox / "secret.png"),
         "file_link": "link.png",
         "arcreel_link": "secret.png",
+        "dev_zero": "zero.png",
     }[escape]
+    if escape == "dev_zero":
+        # 指向无限长的设备：不跟随链接，也不会无上限读进内存
+        (toolbox / "zero.png").symlink_to("/dev/zero")
     if escape == "file_link":
         (toolbox / "link.png").symlink_to(other_toolbox / "secret.png")
     if escape == "arcreel_link":

@@ -219,6 +219,7 @@ MESSAGES = {
     "invalid_image_file": "无效的图片文件，无法解析",
     "toolbox_file_not_found": "工具箱里没有这个文件：{path}",
     "toolbox_path_outside": "只能导入工具箱里的文件：{path}",
+    "toolbox_import_unsupported": "这台服务器（Windows）上 Agent 不能运行程序，不支持从工具箱导入图片",
     "image_pixels_too_large": "图片像素过多，请控制在 {max_megapixels} 百万像素以内",
     "invalid_audio_file": "无效的音频文件，无法解析",
     "audio_duration_out_of_range": "音频时长需在 {min_seconds}～{max_seconds} 秒之间",

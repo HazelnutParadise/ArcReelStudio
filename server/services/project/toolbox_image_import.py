@@ -4,18 +4,19 @@ Agent 在工具箱里写程序画出的图片，经这里按手动上传成品�
 资产图经 ``install_manual_asset_sheet_upload``，分镜图经 ``install_storyboard_upload``（即分镜上传路由的流程）。
 两者都写版本历史、产物登记，并按全局存储选择保存新内容版本。
 
-只读工具箱里的文件：路径解析后（含符号链接）必须仍在会话项目的工具箱内，避免借这个入口把项目外或其他项目的
-文件搬进来。
+只读工具箱里的文件：经描述符逐段打开并拒绝符号链接，避免借这个入口把项目外或其他项目的文件搬进来。
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from lib.agent.agent_toolbox import ToolboxLocationError, checked_toolbox_dir
+from lib.agent.agent_toolbox import TOOLBOX_FD_SAFE, ToolboxLocationError, agent_toolbox_dir, open_toolbox_dir_fd
 from lib.infra.api_errors import BadRequestError, NotFoundError
 from lib.infra.async_thread import run_sync_transaction
 from lib.infra.image_utils import normalize_uploaded_image
@@ -29,6 +30,10 @@ from server.services.currency.upload_finalize import (
     install_manual_asset_sheet_upload,
 )
 from server.services.project.storyboard_upload import install_storyboard_upload
+
+_O_NOFOLLOW: int = getattr(os, "O_NOFOLLOW", 0)
+_O_DIRECTORY: int = getattr(os, "O_DIRECTORY", 0)
+_O_NONBLOCK: int = getattr(os, "O_NONBLOCK", 0)
 
 #: 可以设为工具箱图片的目标：四类资产图与分镜图
 ToolboxImageTarget = Literal["character", "scene", "prop", "product", "storyboard"]
@@ -55,36 +60,72 @@ class ToolboxImageImport:
     version: int
 
 
+def _toolbox_relative_parts(project_dir: Path, path: str) -> tuple[str, ...]:
+    """把 ``path`` 换成相对工具箱的路径段；不在工具箱内、含 ``..`` 或为空时抛 ``toolbox_path_outside``。"""
+    candidate = Path(path)
+    if candidate.is_absolute():
+        roots = (agent_toolbox_dir(project_dir), agent_toolbox_dir(project_dir.resolve()))
+        for root in roots:
+            if candidate.is_relative_to(root):
+                candidate = candidate.relative_to(root)
+                break
+        else:
+            raise BadRequestError("toolbox_path_outside", path=path)
+    parts = tuple(part for part in candidate.parts if part not in ("", "."))
+    if not parts or ".." in parts:
+        raise BadRequestError("toolbox_path_outside", path=path)
+    return parts
+
+
 def read_toolbox_image(project_dir: Path, path: str) -> ToolboxImage:
     """读工具箱里的一张图片。``path`` 相对工具箱，或是工具箱内的绝对路径。
 
+    Agent 能在沙箱里随时把文件换成符号链接（指向别的项目或 ``/dev/zero``），先按路径检查再读会留下
+    竞争窗口。这里从工具箱目录的描述符起逐段打开，每段都拒绝符号链接，最后对打开的描述符确认是普通文件，
+    且最多只读上限加一个字节。工具箱内的符号链接一律不接受。
+
     Raises:
-        BadRequestError: 路径在工具箱外（含经符号链接指出去）、不是图片扩展名或超过上传上限。
+        BadRequestError: 路径在工具箱外、路径上有符号链接、不是图片扩展名、不是普通文件或超过上传上限。
         NotFoundError: 文件不存在。
     """
-    try:
-        toolbox = checked_toolbox_dir(project_dir)
-    except ToolboxLocationError as exc:
-        raise BadRequestError("toolbox_path_outside", path=path) from exc
-    candidate = Path(path)
-    if not candidate.is_absolute():
-        candidate = toolbox / candidate
-    try:
-        resolved = candidate.resolve(strict=True)
-    except FileNotFoundError as exc:
-        raise NotFoundError("toolbox_file_not_found", path=path) from exc
-    except (OSError, RuntimeError) as exc:
-        raise BadRequestError("toolbox_path_outside", path=path) from exc
-    if not resolved.is_relative_to(toolbox):
-        raise BadRequestError("toolbox_path_outside", path=path)
-    if not resolved.is_file():
-        raise NotFoundError("toolbox_file_not_found", path=path)
-    ext = resolved.suffix.lower()
+    if not TOOLBOX_FD_SAFE:
+        raise BadRequestError("toolbox_import_unsupported")
+    parts = _toolbox_relative_parts(project_dir, path)
+    ext = Path(parts[-1]).suffix.lower()
     if ext not in UPLOAD_IMAGE_EXTENSIONS:
         raise BadRequestError("unsupported_image_type", ext=ext, allowed=", ".join(UPLOAD_IMAGE_EXTENSIONS))
-    if resolved.stat().st_size > UPLOAD_IMAGE_MAX_BYTES:
+    try:
+        fd = open_toolbox_dir_fd(project_dir)
+    except ToolboxLocationError as exc:
+        raise BadRequestError("toolbox_path_outside", path=path) from exc
+    except FileNotFoundError as exc:
+        raise NotFoundError("toolbox_file_not_found", path=path) from exc
+    try:
+        for part in parts[:-1]:
+            try:
+                child = os.open(part, os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW, dir_fd=fd)
+            except FileNotFoundError as exc:
+                raise NotFoundError("toolbox_file_not_found", path=path) from exc
+            except OSError as exc:
+                raise BadRequestError("toolbox_path_outside", path=path) from exc
+            os.close(fd)
+            fd = child
+        try:
+            # O_NONBLOCK：遇到 FIFO 不会卡住打开；随后 fstat 拒绝非普通文件
+            file_fd = os.open(parts[-1], os.O_RDONLY | _O_NOFOLLOW | _O_NONBLOCK, dir_fd=fd)
+        except FileNotFoundError as exc:
+            raise NotFoundError("toolbox_file_not_found", path=path) from exc
+        except OSError as exc:
+            raise BadRequestError("toolbox_path_outside", path=path) from exc
+    finally:
+        os.close(fd)
+    with os.fdopen(file_fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise NotFoundError("toolbox_file_not_found", path=path)
+        content = fh.read(UPLOAD_IMAGE_MAX_BYTES + 1)
+    if len(content) > UPLOAD_IMAGE_MAX_BYTES:
         raise BadRequestError("upload_too_large", max_mb=UPLOAD_IMAGE_MAX_BYTES // (1024 * 1024))
-    return ToolboxImage(content=resolved.read_bytes(), filename=resolved.name)
+    return ToolboxImage(content=content, filename=parts[-1])
 
 
 async def import_toolbox_asset_sheet(

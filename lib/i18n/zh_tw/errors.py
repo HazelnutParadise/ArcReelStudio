@@ -218,6 +218,7 @@ MESSAGES = {
     "invalid_image_file": "無效的圖片檔案，無法解析",
     "toolbox_file_not_found": "工具箱裡沒有這個檔案：{path}",
     "toolbox_path_outside": "只能匯入工具箱裡的檔案：{path}",
+    "toolbox_import_unsupported": "這台伺服器（Windows）上 Agent 不能執行程式，不支援從工具箱匯入圖片",
     "image_pixels_too_large": "圖片畫素過多，請控制在 {max_megapixels} 百萬畫素以內",
     "invalid_audio_file": "無效的音訊檔案，無法解析",
     "audio_duration_out_of_range": "音訊時長需在 {min_seconds}～{max_seconds} 秒之間",

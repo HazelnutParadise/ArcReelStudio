@@ -226,6 +226,7 @@ MESSAGES = {
     "invalid_image_file": "Invalid image file, could not be parsed",
     "toolbox_file_not_found": "No such file in the toolbox: {path}",
     "toolbox_path_outside": "Only files inside the toolbox can be imported: {path}",
+    "toolbox_import_unsupported": "Importing from the toolbox isn't supported on this server (Windows), because the Agent can't run programs here",
     "image_pixels_too_large": "Image has too many pixels; keep it under {max_megapixels} megapixels",
     "invalid_audio_file": "Invalid audio file, could not be parsed",
     "audio_duration_out_of_range": "Audio duration must be between {min_seconds} and {max_seconds} seconds",

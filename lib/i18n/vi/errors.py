@@ -223,6 +223,7 @@ MESSAGES = {
     "invalid_image_file": "Tệp ảnh không hợp lệ, không thể phân tích",
     "toolbox_file_not_found": "Không có tệp này trong hộp công cụ: {path}",
     "toolbox_path_outside": "Chỉ có thể nhập tệp nằm trong hộp công cụ: {path}",
+    "toolbox_import_unsupported": "Máy chủ này (Windows) không hỗ trợ nhập ảnh từ hộp công cụ vì Agent không thể chạy chương trình ở đây",
     "image_pixels_too_large": "Ảnh có quá nhiều điểm ảnh; vui lòng giữ dưới {max_megapixels} megapixel",
     "invalid_audio_file": "Tệp âm thanh không hợp lệ, không thể phân tích",
     "audio_duration_out_of_range": "Thời lượng âm thanh phải từ {min_seconds} đến {max_seconds} giây",
