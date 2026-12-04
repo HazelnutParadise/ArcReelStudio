@@ -9,7 +9,7 @@ import asyncio
 import json
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from claude_agent_sdk import ClaudeAgentOptions
@@ -197,7 +197,8 @@ async def test_a_workspace_session_starts_outside_every_project_with_only_worksp
         assert options.tools == expected_tools
         assert set(options.allowed_tools) == {*expected_tools, "mcp__arcreel__*"}
         if sandbox_enabled:
-            filesystem = sandbox["filesystem"]
+            # SDK 的 SandboxSettings 没有声明 filesystem，CLI 运行时照样透传（见 build_sandbox_settings）
+            filesystem = cast("dict[str, Any]", sandbox)["filesystem"]
             assert str(workspace_manager.layout.projects_dir) in filesystem["denyRead"]
             assert str(cwd) in filesystem["allowRead"]
             assert await asyncio.to_thread((agent_toolbox_dir(cwd) / "README.md").is_file)

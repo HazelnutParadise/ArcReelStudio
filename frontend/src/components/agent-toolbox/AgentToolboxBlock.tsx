@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertCircle, Loader2 } from "lucide-react";
 
@@ -37,6 +37,10 @@ export function AgentToolboxBlock({ scope }: { scope: AgentMemoryScope }) {
   const [loadCount, setLoadCount] = useState(0);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
+  // 当前显示的是哪个工具箱：清空请求在途时切换了项目，返回结果不能套到新项目上
+  const scopeKey = `${level}:${projectName}`;
+  const scopeKeyRef = useRef(scopeKey);
+  scopeKeyRef.current = scopeKey;
 
   // react-doctor-disable-next-line react-doctor/no-set-state-after-await-in-effect -- await 后的写入都先检查 controller.signal.aborted，cleanup 中 abort 作废上一轮
   useEffect(() => {
@@ -59,10 +63,12 @@ export function AgentToolboxBlock({ scope }: { scope: AgentMemoryScope }) {
   }, [level, projectName, loadCount]);
 
   const clear = async () => {
+    const startedFor = scopeKey;
     setClearing(true);
     try {
-      setUsage(await API.clearAgentToolbox(scope));
+      const next = await API.clearAgentToolbox(scope);
       setConfirmOpen(false);
+      if (scopeKeyRef.current === startedFor) setUsage(next);
       useAppStore.getState().pushToast(t("agent_toolbox_cleared"), "success");
     } catch (error) {
       useAppStore.getState().pushToast(t("agent_toolbox_clear_failed", { message: errMsg(error) }), "error");
@@ -103,7 +109,8 @@ export function AgentToolboxBlock({ scope }: { scope: AgentMemoryScope }) {
           <p className="text-sm tabular-nums">
             {t("agent_toolbox_usage", { size: formatFileSize(usage.bytes), count: usage.files })}
           </p>
-          <Button variant="outline" onClick={() => setConfirmOpen(true)}>
+          {/* 只剩初始索引（或还没建）时没有可清的内容 */}
+          <Button variant="outline" disabled={usage.files <= 1} onClick={() => setConfirmOpen(true)}>
             {t("agent_toolbox_clear")}
           </Button>
         </div>

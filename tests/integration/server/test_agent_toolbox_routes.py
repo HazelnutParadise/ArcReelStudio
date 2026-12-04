@@ -185,3 +185,18 @@ def test_workspace_toolbox_is_per_user(member_app_client):
     assert member_app_client.get(_USER_URL, headers=headers).json() == {"bytes": 0, "files": 0}
     assert member_app_client.delete(_USER_URL, headers=headers).status_code == 200
     assert member_app_client.get(_USER_URL, headers=_admin()).json()["bytes"] == admin_total
+
+
+def test_a_failed_clear_returns_a_translated_error(member_app_client, projects, monkeypatch):
+    import server.routers.agent_toolbox as toolbox_router
+
+    def _fail(_session_dir):
+        raise PermissionError("disk says no")
+
+    monkeypatch.setattr(toolbox_router, "clear_agent_toolbox", _fail)
+
+    response = member_app_client.delete(_project_url(), headers=_admin())
+
+    assert response.status_code == 500
+    assert "disk says no" not in response.text
+    assert response.json()["detail"]

@@ -91,4 +91,39 @@ describe("AgentToolboxBlock", () => {
 
     expect(await screen.findByText("占用 0 B，共 0 个文件")).toBeInTheDocument();
   });
+
+  it("cannot clear a toolbox that holds only the starting index", async () => {
+    vi.spyOn(API, "getAgentToolbox").mockResolvedValue({ bytes: 476, files: 1 });
+    render(<AgentToolboxBlock scope={PROJECT} />);
+
+    await screen.findByText("占用 476 B，共 1 个文件");
+    expect(screen.getByRole("button", { name: "清空工具箱" })).toBeDisabled();
+  });
+
+  it("keeps the new project's usage when a clear finishes after switching projects", async () => {
+    vi.spyOn(API, "getAgentToolbox").mockImplementation(async (scope) =>
+      scope.level === "project" && scope.projectName === "other"
+        ? { bytes: 2048, files: 7 }
+        : { bytes: 5120, files: 9 },
+    );
+    let finish: (value: { bytes: number; files: number }) => void = () => {};
+    vi.spyOn(API, "clearAgentToolbox").mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { rerender } = render(<AgentToolboxBlock scope={PROJECT} />);
+
+    await screen.findByText("占用 5.0 KB，共 9 个文件");
+    fireEvent.click(screen.getByRole("button", { name: "清空工具箱" }));
+    const dialog = await screen.findByRole("alertdialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "确认清空" }));
+
+    rerender(<AgentToolboxBlock scope={{ level: "project", projectName: "other" }} />);
+    expect(await screen.findByText("占用 2.0 KB，共 7 个文件")).toBeInTheDocument();
+    finish({ bytes: 300, files: 1 });
+
+    await waitFor(() => expect(screen.queryByText("占用 300 B，共 1 个文件")).not.toBeInTheDocument());
+    expect(screen.getByText("占用 2.0 KB，共 7 个文件")).toBeInTheDocument();
+  });
 });

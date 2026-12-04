@@ -57,6 +57,14 @@ async def upload_shot_media(
         max_bytes = validate_upload(file.filename, file.size, kind="image" if kind == "storyboard" else "video")
 
         if kind == "storyboard":
+            # 先确认项目与分镜存在再读内容：目标不存在时回 404，也不白读一份上传进内存
+            await run_sync_transaction(
+                validate_shot_target,
+                project_name,
+                script_file,
+                shot_id,
+                resource_relative_path("storyboards", shot_id),
+            )
             # 限定读入内存的字节数：Content-Length 缺失/被绕过时不至于 OOM
             content = await file.read(max_bytes + 1)
             if len(content) > max_bytes:

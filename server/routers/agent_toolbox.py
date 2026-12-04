@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,10 +18,12 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from lib.agent.agent_toolbox import ToolboxUsage, clear_agent_toolbox, toolbox_usage
-from lib.infra.api_errors import BadRequestError, NotFoundError
+from lib.infra.api_errors import ApiError, BadRequestError, NotFoundError
 from lib.infra.async_thread import run_sync_transaction
 from lib.project.project_manager import get_project_manager
 from server.auth import CurrentUser, CurrentUserInfo
+
+logger = logging.getLogger(__name__)
 
 user_router = APIRouter(prefix="/agent/toolbox")
 project_router = APIRouter(prefix="/projects/{project_name}/agent-toolbox")
@@ -51,7 +54,12 @@ def _usage(session_dir: Path) -> ToolboxUsageResponse:
 
 
 def _clear(session_dir: Path) -> ToolboxUsageResponse:
-    clear_agent_toolbox(session_dir)
+    try:
+        clear_agent_toolbox(session_dir)
+    except OSError as exc:
+        # 删不干净的旧内容已在工具箱外的隐藏目录里，这里失败多半是磁盘或权限问题：记下原因，回可翻译的错误
+        logger.warning("清空工具箱失败: %s", session_dir, exc_info=True)
+        raise ApiError("toolbox_clear_failed", status_code=500) from exc
     return _usage(session_dir)
 
 
