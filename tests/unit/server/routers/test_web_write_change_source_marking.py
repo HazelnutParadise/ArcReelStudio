@@ -29,7 +29,7 @@ _SOURCE_POSITIONS = {"project_change_source": 0, "emit_project_change_hint": 1, 
 
 _TASK = "只提交、停止或取消任务；写入发生在任务执行侧，按任务来源广播"
 _NO_WRITE = "预览或只读计算，不写项目文件"
-_NOT_PROJECT_CHANGE = "Agent 会话、Agent 记忆或项目整体操作，不产生创作内容的变更事件"
+_NOT_PROJECT_CHANGE = "Agent 会话、Agent 记忆、Agent 工具箱或项目整体操作，不产生创作内容的变更事件"
 _SERVICE = "来源在服务层标记：{}"
 _ASSET_LINK = "只写数据库里的供应商素材关联与入库任务；早期版本记录按需补写内容版本身份，不改变创作内容"
 _PRESENCE = "在线成员登记只在服务进程内存里，不写项目文件"
@@ -88,6 +88,7 @@ _EXEMPT: dict[str, str] = {
     "storyboard_batches:preview_storyboard_video_batch": _NO_WRITE,
     # Agent 会话、记忆与项目整体操作
     "agent_memory:clear_project_memory": _NOT_PROJECT_CHANGE,
+    "agent_toolbox:clear_project_toolbox": _NOT_PROJECT_CHANGE,
     "agent_memory:delete_project_memory_file": _NOT_PROJECT_CHANGE,
     "agent_memory:write_project_memory_file": _NOT_PROJECT_CHANGE,
     "assistant:answer_question": _NOT_PROJECT_CHANGE,
