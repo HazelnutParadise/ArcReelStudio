@@ -5,8 +5,8 @@
 它把 Codex 的事件改写成 Claude CLI 的 wire 帧（``assistant`` / ``user`` / ``system`` / ``result`` /
 ``command_lifecycle``），之后的 SDK 解析、事件日志、用量与前端都不必知道换了引擎。
 
-- **工具**：Codex 自带的 shell、命令执行、子代理、看图与生图全部关闭；ArcReel 工具集与受访问规则约束的文件工具以
-  dynamic tools 提供（``item/tool/call`` 在本进程执行）。其他服务器请求（批准、提问等）一律拒绝。
+- **工具**：Codex 自带的 shell、命令执行、子代理、看图与生图全部关闭；ArcReel 工具集、受访问规则约束的文件工具与
+  在内核沙箱里执行的 Bash（:mod:`server.agent_runtime.sandboxed_bash`）以 dynamic tools 提供（``item/tool/call`` 在本进程执行）。其他服务器请求（批准、提问等）一律拒绝。
 - **专案指引与技能**：Codex 原生读 cwd 的指引文件，``project_doc_fallback_filenames`` 让它读物化到专案的 ``CLAUDE.md``；
   技能以 ``skills/extraRoots/set`` 指到专案的 ``.claude/skills``。会话固定的附加提示（语言规则、专案上下文、使用者记忆）
   走 ``developerInstructions``。
@@ -34,7 +34,7 @@ from server.agent_runtime.engine_client import EngineClient
 
 logger = logging.getLogger(__name__)
 
-#: 关掉 Codex 自带、会碰档案系统或开子程序的工具；档案读写改由受访问规则约束的 dynamic tools 提供
+#: 关掉 Codex 自带、会碰档案系统或开子程序的工具；档案读写与命令执行改由受访问规则约束的 dynamic tools 提供
 DISABLED_CODEX_FEATURES = ("shell_tool", "unified_exec", "multi_agent", "view_image", "image_generation")
 #: ArcReel 工具在前端与事件日志里的名字前缀（与 Claude 引擎的 in-process MCP server 相同）
 ARCREEL_TOOL_PREFIX = "mcp__arcreel__"
