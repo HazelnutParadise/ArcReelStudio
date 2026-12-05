@@ -84,6 +84,7 @@ async def upload_end_frame(
             script_file=script_file,
             shot_id=shot_id,
             content=content,
+            change_source="webui",
         )
         return {"success": True, "end_frame_image": relative}
 
@@ -102,6 +103,7 @@ async def select_end_frame(
             script_file=req.script_file,
             shot_id=shot_id,
             source_path=req.source_path,
+            change_source="webui",
         )
         return {"success": True, "end_frame_image": relative}
 
@@ -115,5 +117,7 @@ async def delete_end_frame(
 ):
     """清除该分镜的尾帧：删快照文件并把字段置空。"""
     with _translated_errors(script_file, _t):
-        await clear_end_frame(project_name=project_name, script_file=script_file, shot_id=shot_id)
+        await clear_end_frame(
+            project_name=project_name, script_file=script_file, shot_id=shot_id, change_source="webui"
+        )
         return {"success": True}

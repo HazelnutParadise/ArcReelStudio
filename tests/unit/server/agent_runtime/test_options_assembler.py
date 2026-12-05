@@ -227,6 +227,7 @@ async def test_build_prepares_project_toolbox_and_points_package_caches_into_it(
     append = options.system_prompt["append"]
     assert f"`{toolbox.as_posix()}`" in append
     assert "import_toolbox_image" in append
+    assert "import_toolbox_media" in append
     assert options.env["ARCREEL_AGENT_TOOLBOX"] == str(toolbox)
     for key in ("UV_CACHE_DIR", "PIP_CACHE_DIR", "npm_config_cache"):
         assert Path(options.env[key]).is_relative_to(toolbox)

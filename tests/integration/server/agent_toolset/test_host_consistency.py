@@ -118,6 +118,7 @@ SAMPLE_ARGUMENTS: dict[str, dict[str, Any]] = {
     "patch_project": {"overview": {"synopsis": "梗概"}},
     "set_style_image": {"path": "characters/none.png"},
     "import_toolbox_image": {"path": "none.png", "target": "character", "id": "张三"},
+    "import_toolbox_media": {"path": "none.wav", "target": "character_voice", "id": "张三"},
     "patch_episode_meta": {"script": "episode_1.json", "field": "title", "value": "第一集"},
     "rename_asset": {"table": "characters", "old_name": "甲", "new_name": "乙"},
     "merge_asset": {"table": "characters", "source": "甲", "target": "乙", "dry_run": True},
@@ -582,6 +583,7 @@ _PROBLEM_ON_SAMPLE = frozenset(
         SET_STYLE_IMAGE.name,
         # 样本指向工具箱里不存在的图片，测试项目也没有这个角色。
         "import_toolbox_image",
+        "import_toolbox_media",
         # Freesound 的密钥属于成员，Agent 没有成员身份，导入被拒。
         "import_stock_audio",
         # 测试项目已有正式脚本：确认需要覆盖认可，取回编辑副本被拒；没有在场草稿可改、可晋升。

@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +14,6 @@ from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFil
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt
 
 from lib.artifacts.artifact_activation import resolve_artifact_episode
-from lib.artifacts.version_manager import VersionManager
 from lib.config.resolver import ConfigResolver
 from lib.db import async_session_factory
 from lib.generation.batch_admission import BatchAdmission, BatchAdmissionDecision, refused_ticket
@@ -36,10 +34,8 @@ from lib.i18n import render_message
 from lib.i18n.display_names import DisplayNames
 from lib.infra.api_errors import ApiError, BadRequestError, NotFoundError
 from lib.infra.async_thread import run_sync_transaction
-from lib.infra.path_safety import PathTraversalError, safe_join
 from lib.project.project_change_hints import project_change_source
-from lib.project.project_manager import get_project_manager, is_reference_video_project
-from lib.project.resource_paths import resource_relative_path
+from lib.project.project_manager import get_project_manager
 from lib.script.reference_video.request_projection import (
     ReferenceRequestFactsLookup,
     ReferenceRequestOptions,
@@ -71,13 +67,14 @@ from server.services.admission.video_batch_admission import (
 )
 from server.services.currency.upload_finalize import (
     UploadValidationError,
-    commit_manual_video_upload,
-    stage_uploaded_video_stream,
     validate_upload,
 )
-from server.services.tasks.generation_tasks import emit_generation_success_batch
+from server.services.project.shot_video_upload import (
+    find_reference_unit,
+    install_reference_unit_video_upload,
+    load_reference_episode_script,
+)
 from server.services.tasks.reference_video_tasks import (
-    apply_unit_video_assets,
     default_unit_duration,
 )
 from server.services.tasks.video_caps import (
@@ -143,24 +140,7 @@ def _load_episode_script(
     project_name: str, episode: int, _t: Translator, *, readonly: bool = False
 ) -> tuple[dict, dict, str]:
     """加载 project.json + 指定集的剧本。返回 (project, script, script_file)。"""
-    try:
-        project = get_project_manager().load_project(project_name)
-    except FileNotFoundError as exc:
-        raise NotFoundError("project_not_found", name=project_name) from exc
-    episodes = project.get("episodes") or []
-    meta = next((e for e in episodes if e.get("episode") == episode), None)
-    if meta is None or not meta.get("script_file"):
-        raise HTTPException(status_code=404, detail=_t("ref_episode_not_found", episode=episode))
-    script_file = meta["script_file"]
-    try:
-        pm = get_project_manager()
-        load = pm.load_script_readonly if readonly else pm.load_script
-        script = load(project_name, script_file)
-    except FileNotFoundError as exc:
-        raise NotFoundError("script_not_found", name=script_file) from exc
-    if not is_reference_video_project(project):
-        raise HTTPException(status_code=409, detail=_t("ref_not_reference_video_mode"))
-    return project, script, script_file
+    return load_reference_episode_script(get_project_manager(), project_name, episode, readonly=readonly)
 
 
 async def _read_episode_script(project_name: str, episode: int, _t: Translator) -> tuple[dict, dict, str]:
@@ -366,14 +346,7 @@ class PatchUnitRequest(BaseModel):
 
 
 def _find_unit(script: dict, unit_id: str, _t: Translator) -> dict:
-    for u in script.get("video_units") or []:
-        if u.get("unit_id") == unit_id:
-            return u
-    raise HTTPException(status_code=404, detail=_t("ref_unit_not_found", unit_id=unit_id))
-
-
-def _find_unit_for_project(_project: dict, script: dict, unit_id: str, _t: Translator) -> dict:
-    return _find_unit(script, unit_id, _t)
+    return find_reference_unit(script, unit_id)
 
 
 @router.patch("/episodes/{episode}/units/{unit_id}")
@@ -820,75 +793,21 @@ async def upload_unit_video(
     try:
         max_bytes = validate_upload(file.filename, file.size, kind="video")
 
-        relative_path = resource_relative_path("reference_videos", unit_id)
-
-        def _validate_unit() -> tuple[Path, VersionManager, str]:
-            project, script, script_file = _load_episode_script(project_name, episode, _t)
-            _find_unit_for_project(project, script, unit_id, _t)  # raises 404 if missing
-            project_path = get_project_manager().get_project_path(project_name)
-            # 路径遍历防护：unit_id 拼出的绝对路径不得逃出项目目录（与 versions.py 对齐）
-            try:
-                safe_join(project_path, relative_path)
-            except PathTraversalError as exc:
-                raise HTTPException(status_code=400, detail=_t("invalid_resource_id", resource_id=unit_id)) from exc
-            return project_path, VersionManager(project_path), script_file
-
-        project_path, versions, script_file = await run_sync_transaction(_validate_unit)
-        target = project_path / relative_path
-
-        with project_change_source("webui"):
-            staged_video = await stage_uploaded_video_stream(file.file, target, max_bytes=max_bytes)
-
-            # 上传流可达数百 MB、耗时数秒，期间 episode→script 绑定可能被并发重绑
-            # （PATCH / agent 同步剧本）。staging 后重解析绑定，确保元数据写进当前生效的剧本。
-            def _recheck_binding() -> str:
-                project2, script2, script_file2 = _load_episode_script(project_name, episode, _t)
-                _find_unit_for_project(project2, script2, unit_id, _t)
-                return script_file2
-
-            try:
-                script_file = await run_sync_transaction(_recheck_binding)
-
-                def _commit_metadata(thumb_rel: str | None, on_commit: Callable[[Path], None]) -> None:
-                    pm = get_project_manager()
-                    with pm.locked_script(
-                        project_name,
-                        script_file,
-                        validate=False,
-                        on_commit=on_commit,
-                    ) as script:
-                        apply_unit_video_assets(script, unit_id, video_uri=None, thumb_rel=thumb_rel)
-
-                version = await commit_manual_video_upload(
-                    project_path=project_path,
-                    versions=versions,
-                    resource_type="reference_videos",
-                    resource_id=unit_id,
-                    script_file=script_file,
-                    staged_video=staged_video,
-                    current_video=target,
-                    thumbnail_file=project_path / "reference_videos" / "thumbnails" / f"{unit_id}.jpg",
-                    thumbnail_rel=f"reference_videos/thumbnails/{unit_id}.jpg",
-                    original_filename=file.filename,
-                    commit_metadata=_commit_metadata,
-                )
-            finally:
-                await asyncio.to_thread(staged_video.unlink, missing_ok=True)  # hard-delete: temp -- 上传暂存文件
-            # emit 内部会读剧本解析 episode 并计算指纹，放线程池避免阻塞事件循环；
-            # 返回的指纹直接复用进响应体，免二次计算
-            fingerprints = await run_sync_transaction(
-                emit_generation_success_batch,
-                task_type="reference_video",
-                project_name=project_name,
-                resource_id=unit_id,
-                payload={"script_file": script_file},
-            )
-
+        uploaded = await install_reference_unit_video_upload(
+            get_project_manager(),
+            project_name=project_name,
+            episode=episode,
+            unit_id=unit_id,
+            src=file.file,
+            original_filename=file.filename,
+            change_source="webui",
+            max_bytes=max_bytes,
+        )
         return {
             "success": True,
-            "path": relative_path,
-            "version": version,
-            "asset_fingerprints": fingerprints,
+            "path": uploaded.path,
+            "version": uploaded.version,
+            "asset_fingerprints": uploaded.asset_fingerprints,
         }
     except UploadValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=_t(exc.key, **exc.params)) from exc

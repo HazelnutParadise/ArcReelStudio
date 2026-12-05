@@ -55,7 +55,7 @@ from lib.infra.json_io import domain_error_on_value_error
 from lib.infra.path_safety import PathTraversalError, safe_join
 from lib.material.work_files import local_work_files
 from lib.project.media_trash import trash_end_frame
-from lib.project.project_change_hints import project_change_source
+from lib.project.project_change_hints import ProjectChangeSource, project_change_source
 from lib.project.project_manager import ProjectManager, get_project_manager, is_reference_video_project
 from lib.project.resource_paths import END_FRAME_RESOURCE_TYPE, resource_relative_path
 from lib.script.storyboard_sequence import find_storyboard_item, get_storyboard_items
@@ -195,6 +195,7 @@ def _write_snapshot_and_field(
     target: Path,
     png_bytes: bytes,
     relative: str,
+    change_source: ProjectChangeSource,
 ) -> None:
     """在剧本锁临界区内完成「写快照文件 + 写字段」，与清除操作互斥。
 
@@ -210,7 +211,7 @@ def _write_snapshot_and_field(
     old_bytes: bytes | None = None
     entered = False
     try:
-        with project_change_source("webui"), manager.locked_script(project_name, script_file) as script:
+        with project_change_source(change_source), manager.locked_script(project_name, script_file) as script:
             old_bytes = target.read_bytes() if target.exists() else None
             items, id_field, _, _, _ = get_storyboard_items(script)
             matched = find_storyboard_item(items, id_field, shot_id)
@@ -228,7 +229,9 @@ def _write_snapshot_and_field(
         raise
 
 
-def _clear_snapshot_and_field(project_name: str, script_file: str, shot_id: str, target: Path) -> None:
+def _clear_snapshot_and_field(
+    project_name: str, script_file: str, shot_id: str, target: Path, change_source: ProjectChangeSource
+) -> None:
     """在剧本锁临界区内完成「置空字段 + 把快照文件移进项目回收站」，与设置操作互斥。
 
     快照文件在剧本写回之后才移进回收站，剧本持久化失败时它仍在原处；补偿照旧按代次
@@ -254,7 +257,7 @@ def _clear_snapshot_and_field(project_name: str, script_file: str, shot_id: str,
 
     try:
         with (
-            project_change_source("webui"),
+            project_change_source(change_source),
             manager.locked_script(project_name, script_file, prepare_on_commit=prepare_trash) as script,
         ):
             old_bytes = target.read_bytes() if target.exists() else None
@@ -308,6 +311,7 @@ async def _apply_snapshot(
     script_file: str,
     shot_id: str,
     content: bytes,
+    change_source: ProjectChangeSource,
 ) -> str:
     """两条设置通道的共同落点：归一为 PNG → 写固定路径 → 写回字段，返回相对路径。
 
@@ -321,7 +325,7 @@ async def _apply_snapshot(
         raise EndFrameError("invalid_image_file") from exc
 
     await run_sync_transaction(
-        _write_snapshot_and_field, project_name, script_file, shot_id, target, png_bytes, relative
+        _write_snapshot_and_field, project_name, script_file, shot_id, target, png_bytes, relative, change_source
     )
     return relative
 
@@ -332,6 +336,7 @@ async def set_end_frame_from_bytes(
     script_file: str,
     shot_id: str,
     content: bytes,
+    change_source: ProjectChangeSource,
 ) -> str:
     """上传通道：把上传的图片字节落成该分镜的尾帧快照。"""
     project_path = await run_sync_transaction(_locate_shot, project_name, script_file, shot_id)
@@ -341,6 +346,7 @@ async def set_end_frame_from_bytes(
         script_file=script_file,
         shot_id=shot_id,
         content=content,
+        change_source=change_source,
     )
 
 
@@ -350,6 +356,7 @@ async def set_end_frame_from_project_image(
     script_file: str,
     shot_id: str,
     source_path: str,
+    change_source: ProjectChangeSource,
 ) -> str:
     """项目内选图通道：读源图字节后走与上传完全相同的归一 + 快照落点。
 
@@ -364,11 +371,14 @@ async def set_end_frame_from_project_image(
         script_file=script_file,
         shot_id=shot_id,
         content=content,
+        change_source=change_source,
     )
 
 
-async def clear_end_frame(*, project_name: str, script_file: str, shot_id: str) -> None:
+async def clear_end_frame(
+    *, project_name: str, script_file: str, shot_id: str, change_source: ProjectChangeSource
+) -> None:
     """清除分镜尾帧：在同一剧本锁临界区内把字段置空并把快照文件移进项目回收站，与设置操作互斥。"""
     project_path = await run_sync_transaction(_locate_shot, project_name, script_file, shot_id)
     target, _ = _snapshot_target(project_path, shot_id)
-    await run_sync_transaction(_clear_snapshot_and_field, project_name, script_file, shot_id, target)
+    await run_sync_transaction(_clear_snapshot_and_field, project_name, script_file, shot_id, target, change_source)
