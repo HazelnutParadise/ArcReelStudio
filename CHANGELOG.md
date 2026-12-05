@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.0...v0.5.1) (2026-12-05)
+
+
+### 🐛 錯誤修正
+
+* **agent:** name the toolbox location in each mode profile ([#84](https://github.com/HazelnutParadise/ArcReelStudio/issues/84)) ([e03d342](https://github.com/HazelnutParadise/ArcReelStudio/commit/e03d3421d74c96cb51663ca3d42b062851ea6135))
+
 ## [0.5.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.4.0...v0.5.0) (2026-12-05)
 
 ### 🌟 版本亮點
