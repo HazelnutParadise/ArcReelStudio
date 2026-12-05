@@ -2,6 +2,26 @@
 
 ## [0.5.2](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.1...v0.5.2) (2026-12-05)
 
+### 🌟 版本亮點
+
+* **Agent 的命令在更多主機上能跑：** 有些主機（例如 Ubuntu 24.04 的預設設定）用 Docker 部署時，Agent 執行的每條命令都會失敗，連列出檔案都不行，工具箱也用不了。現在用官方 Compose 部署就能正常執行，不用改主機設定。(#86)
+
+### ⬆️ 升級注意事項
+
+* 不用 Docker、直接把 ArcReel 裝在 Linux 主機上時，伺服器啟動會多檢查一項沙箱條件。主機不符合的話會顯示 `SANDBOX_NESTED_USERNS_BLOCKED` 並停止啟動，以前則是能啟動、但 Agent 的命令全部失敗。照錯誤訊息改主機設定，或改用 Docker 部署。
+* 不要把 `docker.sock` 掛進 ArcReel 容器：容器裡 Agent 的命令連得到它，等於把主機的 Docker 交給 Agent。官方 Compose 沒有掛。
+
+---
+
+### 🌟 Highlights
+
+* **Agent commands run on more hosts:** on some hosts (for example Ubuntu 24.04 with its default settings), every command the Agent ran in a Docker deployment failed, even listing files, so the toolbox could not be used. Deployments with the official Compose file now run them normally, with no host change. (#86)
+
+### ⬆️ Upgrade notes
+
+* When ArcReel runs directly on a Linux host instead of in Docker, startup checks one more sandbox requirement. If the host doesn't meet it, the server stops with `SANDBOX_NESTED_USERNS_BLOCKED`; before, it started but every Agent command failed. Change the host setting as the message says, or switch to the Docker deployment.
+* Don't mount `docker.sock` into the ArcReel container: the Agent's commands inside it could reach it, which hands the host's Docker to the Agent. The official Compose file doesn't mount it.
+
 
 ### 🐛 錯誤修正
 
