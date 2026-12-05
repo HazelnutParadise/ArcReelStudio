@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.2...v0.6.0) (2026-12-05)
+
+
+### ✨ 新功能
+
+* **agent:** let the Agent put toolbox files anywhere the Web allows uploads ([#88](https://github.com/HazelnutParadise/ArcReelStudio/issues/88)) ([680e4ed](https://github.com/HazelnutParadise/ArcReelStudio/commit/680e4edb753e7046ee5bb560ff35dd703a3790de))
+
 ## [0.5.2](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.1...v0.5.2) (2026-12-05)
 
 ### 🌟 版本亮點
