@@ -316,6 +316,12 @@ class AgentAccessPolicy:
           单独控制 loopback：``allowedDomains`` 无论写 ``*`` 还是写 ``127.0.0.1`` 都放不通
           loopback。当前取值为全域放行加 loopback 放通（ADR 0069），整台宿主的 loopback
           服务对 sandbox 内 Bash 可达。
+        - ``network.allowAllUnixSockets``：仅 Docker 内为 True。CLI 在 Linux 上靠 seccomp 过滤器封锁
+          Unix socket，装过滤器要在 bwrap 里再开一层 user namespace；宿主内核限制嵌套 user namespace
+          （如 Ubuntu 24.04 的 ``apparmor_restrict_unprivileged_userns=1``）时每条 Bash 都会失败，
+          只能改宿主机全局设置。Docker 镜像里没有 Unix socket 文件、也不挂 ``docker.sock``，
+          放开它不打开新的可达服务；直接装在宿主机上时保持封锁，由启动探测确认嵌套可用
+          （``server.app.check_sandbox_available``）。
         """
         if not self.sandbox_enabled:
             return {"enabled": False}
@@ -334,7 +340,11 @@ class AgentAccessPolicy:
             "enabled": True,
             "autoAllowBashIfSandboxed": True,
             "allowUnsandboxedCommands": False,
-            "network": {"allowedDomains": ["*"], "allowLocalBinding": True},
+            "network": {
+                "allowedDomains": ["*"],
+                "allowLocalBinding": True,
+                "allowAllUnixSockets": bool(self.in_docker),
+            },
             "enableWeakerNestedSandbox": bool(self.in_docker),
             "filesystem": filesystem,
         }

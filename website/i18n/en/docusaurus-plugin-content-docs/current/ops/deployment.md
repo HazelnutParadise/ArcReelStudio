@@ -727,7 +727,7 @@ These settings support `bwrap` isolation and nested network namespaces inside th
 Production recommendations:
 
 - Use a dedicated host or, at minimum, a well-isolated runtime environment;
-- Do not mount the Docker socket into the container;
+- Do not mount the Docker socket into the container: commands the Agent runs inside the container can connect to any Unix socket visible there, so mounting it hands the host's Docker to the Agent;
 - Do not mount any additional, unnecessary host directories;
 - Restrict access to administrative pages;
 - Keep ArcReel and the base image up to date;
@@ -735,6 +735,8 @@ Production recommendations:
 - Treat project input from unknown sources with caution.
 
 Although the Docker image includes `bwrap` and `socat`, user namespace or AppArmor policies on the host may still prevent the sandbox from starting. If startup fails, resolve the `SANDBOX_*` diagnostics shown in the service output. Do not bypass the checks by switching to privileged mode, and do not remove the official Compose sandbox configuration without understanding the consequences.
+
+Some hosts allow only one level of user namespace, for example Ubuntu 24.04 with its default `kernel.apparmor_restrict_unprivileged_userns=1`. Deployments with the official Compose file are not affected and need no host change: the Agent sandbox inside the container does not block Unix sockets, so it never needs the second level. When ArcReel runs directly on the host, the sandbox blocks Unix sockets and needs the second level; if startup cannot create it, the server stops with `SANDBOX_NESTED_USERNS_BLOCKED`. Switch to the Docker deployment, or lift the host restriction with the command in the diagnostic.
 
 ## 9. Monitoring Recommendations {#monitoring}
 
