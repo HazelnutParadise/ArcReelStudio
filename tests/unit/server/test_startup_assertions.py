@@ -340,13 +340,11 @@ def test_sandbox_linux_host_probes_nested_userns(monkeypatch: pytest.MonkeyPatch
     assert nested[nested.index("unshare") :] == ["unshare", "--user", "--map-root-user", "/bin/true"]
 
 
-def test_sandbox_linux_host_nested_userns_blocked_raises(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+def test_sandbox_linux_host_nested_userns_blocked_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """单层能开、第二层被拒（Ubuntu 24.04 AppArmor 限制）：启动即失败，并给出不改宿主机的 Docker 做法与宿主机修法。"""
     monkeypatch.setattr(platform, "system", lambda: "Linux")
     monkeypatch.setattr("shutil.which", _linux_which_stub({"bwrap", "socat", "unshare"}))
-    sysctl = tmp_path / "apparmor_restrict_unprivileged_userns"
-    sysctl.write_text("1\n", encoding="utf-8")
-    monkeypatch.setattr("server.app._APPARMOR_USERNS_SYSCTL", sysctl)
+    _patch_sysctls(monkeypatch, apparmor_userns="1", userns_clone="1", max_user_ns="95499")
     run, _ = _recording_run([0, 1], stderr=b"unshare: write failed /proc/self/setgroups: Permission denied")
     with pytest.raises(RuntimeError, match="SANDBOX_NESTED_USERNS_BLOCKED") as exc:
         check_sandbox_available(subprocess_run=run, in_docker=lambda: False)
