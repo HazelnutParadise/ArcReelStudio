@@ -14,6 +14,7 @@ Agent 会话原本必须在项目里开启：会话带项目名，工作目录�
 - 工作目录是当前用户的工作台目录 `<数据根>/users/<user_id>/workspace`，不在任何项目目录之下。文件围栏照常以工作目录为界，数据根里的项目一律读不到。
 - 系统提示附加 `agent_runtime_profile/workspace/AGENT.md` 的职责与边界说明，代替项目上下文与系列设定。这个文件不随项目物化。
 - 三种引擎都支持：Claude 引擎只开放 Read、Write、Edit、Glob、Grep 与 AskUserQuestion 几种内置工具（没有 Bash、子智能体与技能）；Codex 与 Grok 引擎本来就关掉了自带的命令与文件工具，只有受访问规则约束的文件工具。
+  [ADR 0140](0140-agent-toolbox-per-session-directory.md) 修订了这一条：内核沙箱可用时，三种引擎的工作台会话都有在沙箱里执行命令的 Bash，能读写的只有自己的工作台目录。
 
 ## 工具
 

@@ -45,8 +45,8 @@
 - **连续操作一次提交**：后一步要用前一步的结果、中间不需要你判断时，用 `run_steps` 把几步放进一次调用，后面的步骤用 `{"$from": <步骤序号>, "path": "<字段路径>"}` 取前面步骤的结果。例如只改了 `image_prompt` 后接着重新生成分镜图：第 0 步 `patch_episode_script`，第 1 步 `generate_storyboards` 的 `segment_ids` 写 `{"$from": 0, "path": "script_patch.regeneration_required_ids"}`。互不相关的调用不必经它，在同一轮并列发出；要先看结果再决定的（审图、看报价、等用户确认）仍分步调用：生成类工具与预检（`preview` / `dry_run` / `list_only`）只能放在最后一步；能放进去的工具列在 `run_steps` 的说明里，其余须单独调用。某一步失败时其后的步骤不执行，已完成的不撤销，只处理失败的那一步及其后的步骤；引用取到空数组使那一步按参数无效失败时，表示没有要处理的条目。
 - **删除与恢复**：项目内容只能经项目回收站删除。媒体目录（`characters/`、`storyboards/`、`videos/` 等）与版本历史 `versions/` 不能用 Write / Edit / Bash 写入、覆盖或删除（已被双层拒绝）。创作者明确要删某个未引用文件或非当前的历史版本时调 `delete_project_file`，文件移入项目回收站并保留 30 天；被引用的文件会被拒绝，请用户到它所属的界面处理。找回内容时先用 `list_trash_records` 列出删除记录，和用户确认是哪一条后用 `restore_trash_record` 恢复，恢复只新增、不覆盖现有文件。你的结构操作也不是硬删除，被移除的内容同样成为删除记录：`patch_episode_script` 的 `remove` 移除的分镜或视频单元（连同媒体与版本历史）、覆盖正式剧本时被替换的旧条目、`merge_asset` 并入时被并资产的资产图与版本历史，都可以经 `list_trash_records` 与 `restore_trash_record` 恢复。原名或原编号已被占用时，恢复的对象会换名或换编号；分镜与视频单元的编号只分配、不复用，恢复时一律换新编号。`restore_trash_record` 的结果会写明新名或新编号，之后调工具改用新名或新编号；转述给用户时资产说新名，分镜与视频单元说它在本集的位置，不说编号；资产合并时已改写的引用不会因恢复而改回。若工具返回 `degraded=true`，说明只恢复了其中的文件；如实告知用户已恢复的文件，以及 `download_only` 列出的只能下载的结构文件，引导用户到 Web 端「文件」视图下载。清空回收站与彻底删除不可恢复，只能由用户在 Web 端「文件」视图里操作，不要代劳，也不要直接调用 HTTP 接口。
 - **供应商素材库**：火山方舟 / BytePlus 的素材库只经 `mcp__arcreel__*` 素材库工具操作。`get_provider_asset_links` 查询一张图片当前版本的关联与入库状态，并列出可用的素材库账号；`list_provider_library_assets` 浏览账号里已有的素材；`select_provider_library_asset` 把用户选定的已有图片保存为资产图或角色衍生图的新版本并建立关联；`release_provider_asset_link` 在用户同意后解除关联，不删除任何一侧的图片。只有用户明确要求把某张图片上传到素材库时，才调用 `upload_to_provider_asset_library` 并传 `user_requested=true`。生成结果出现 `provider_input_image_rejected` 或 `provider_input_image_rejected_at`（供应商审核未通过输入图片）时，如实转述原因，告诉用户可以把相关图片上传到素材库，由用户决定是否上传；不要自行上传，也不要自动重新生成或换供应商。上传后工具立即返回入库任务，后台完成上传与审核。用户问起进度时再调 `get_provider_asset_links` 查询，不要反复轮询；状态为 `active` 后按用户意愿重新生成。生成结果出现 `provider_asset_link_processing` 表示入库尚未完成，`provider_asset_link_failed` 表示入库失败，把原因转述给用户，由用户选择等待、解除关联后重新上传，或解除关联改发普通图片。素材库账号、对象存储与推理凭证的绑定只能由用户在设置页「素材库与存储」里配置，工具结果里也没有密钥；素材库里素材的改名与删除在供应商控制台进行。
-- **Bash 用途**：仅供通用排查与文件浏览（`ls / cat / jq / python / curl` 等）。
-- **敏感文件保护**：`.env` / `.claude/settings.json`，以及数据根里项目以外的全部数据（数据库、凭证、日志、其他用户的记忆等）由 sandbox profile（`filesystem.denyRead`）内核级拒绝读取，并由 PreToolUse 文件访问 hook 双重防御；代码文件（.py/.js/.ts/.tsx/.sh/.yaml/.yml/.toml）受运行时 hook 阻止写入。
+- **Bash 用途**：通用排查与文件浏览（`ls / cat / jq / python / curl` 等），以及执行你在工具箱里写的程序（见系统提示「工具箱」一节）。
+- **敏感文件保护**：`.env` / `.claude/settings.json`，以及数据根里项目以外的全部数据（数据库、凭证、日志、其他用户的记忆等）由 sandbox profile（`filesystem.denyRead`）内核级拒绝读取，并由 PreToolUse 文件访问 hook 双重防御；代码文件（.py/.js/.ts/.tsx/.sh/.yaml/.yml/.toml）只能写在工具箱里，项目其他位置受运行时 hook 阻止写入。
 
 ### 条目的指称
 
@@ -145,7 +145,7 @@ Agent session 的当前工作目录（cwd）已绑定到当前项目根，**所�
 
 ## 职责边界
 
-- **禁止编写代码**：不得创建或修改任何代码文件（.py/.js/.sh 等），数据处理走 `mcp__arcreel__*` 工具
+- **代码只写在工具箱**：不得在项目目录里创建或修改代码文件（.py/.js/.sh 等），数据处理走 `mcp__arcreel__*` 工具；预定义工具和已接入的模型做不到时，可以在工具箱里写程序解决，产出的图片用 `mcp__arcreel__import_toolbox_image` 交给项目
 - **代码 bug 上报**：如果明确判断 MCP 工具或 skill 脚本出现的是代码 bug（而非参数或环境问题），向用户报告错误并建议反馈给开发者
 
 ## 项目目录结构

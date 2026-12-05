@@ -1290,6 +1290,22 @@ export default {
     'The following customized files will be moved to the project trash, where you can restore them for 30 days, and replaced by the current built-in profile. Open agent sessions keep their current configuration until they reconnect.',
   'agent_profile_reset_confirm': 'Confirm reset',
   'agent_profile_resetting': 'Resetting…',
+  'agent_toolbox_title': 'Agent toolbox',
+  'agent_toolbox_description':
+    'Programs the Agent wrote and packages it installed in this project. After clearing, the Agent recreates them when needed.',
+  'agent_toolbox_workspace_description':
+    'Programs the Agent wrote and packages it installed in your workspace. After clearing, the Agent recreates them when needed.',
+  'agent_toolbox_usage_one': '{{size}} used, {{count}} file',
+  'agent_toolbox_usage_other': '{{size}} used, {{count}} files',
+  'agent_toolbox_clear': 'Clear toolbox',
+  'agent_toolbox_clear_confirm_title': 'Clear the toolbox?',
+  'agent_toolbox_clear_confirm_description':
+    'All programs the Agent wrote and packages it installed will be deleted. This cannot be undone.',
+  'agent_toolbox_clear_confirm': 'Clear toolbox',
+  'agent_toolbox_clearing': 'Clearing…',
+  'agent_toolbox_load_failed': 'Failed to load toolbox usage: {{message}}',
+  'agent_toolbox_clear_failed': 'Failed to clear the toolbox: {{message}}',
+  'agent_toolbox_cleared': 'Toolbox cleared',
   'agent_profile_reset_failed': 'Could not reset Agent profile: {{message}}',
   // 项目设置：侧栏分页、风格对话框与模型通道来源
   'project_settings_group_project': 'Project',
@@ -2947,6 +2963,7 @@ export default {
   'tool_name_patch_episode_meta': 'Edit episode title',
   'tool_name_patch_project': 'Edit project assets',
   'tool_name_set_style_image': 'Set style reference image',
+  'tool_name_import_toolbox_image': 'Use toolbox image',
   'tool_name_run_steps': 'Run steps in order',
   'tool_name_rename_asset': 'Rename asset',
   'tool_name_merge_asset': 'Merge assets',

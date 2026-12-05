@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import platform
+import shutil
 from pathlib import Path
 
 import pytest
 
+from lib.agent.agent_toolbox import agent_toolbox_dir
 from lib.db.repositories.credential_repository import CredentialRepository
 from server.agent_runtime.agent_access_policy import AgentAccessPolicy
 from server.agent_runtime.codex_engine import (
@@ -16,6 +19,7 @@ from server.agent_runtime.codex_engine import (
     codex_connection,
     parse_agent_engine,
 )
+from server.app import detect_docker_environment
 
 
 async def _add(session, provider: str, name: str, key: str = "secret"):
@@ -70,6 +74,7 @@ async def _launch(db_session, connection, project_cwd: Path, settings: dict[str,
         data_root=project_cwd.parent.parent / "projects",
         user_id="default",
         policy=AgentAccessPolicy(
+            in_docker=detect_docker_environment(),
             project_root=project_cwd.parent.parent,
             data_root=project_cwd.parent.parent / "projects",
             agent_profile_root=project_cwd.parent.parent / "agent_runtime_profile",
@@ -96,9 +101,9 @@ async def test_a_subscription_launch_is_free_and_carries_no_api_key(db_session, 
     assert config.skill_roots == (project_cwd / ".claude" / "skills",)
     assert config.codex_home.is_dir()
     names = {spec["name"] for spec in config.tool_specs}
-    assert {"Read", "Write", "Edit", "Glob", "Grep"} <= names
+    assert {"Read", "Write", "Edit", "Glob", "Grep", "Bash"} <= names
     assert config.arcreel_tool_names <= names
-    assert config.arcreel_tool_names.isdisjoint({"Read", "Write"})
+    assert config.arcreel_tool_names.isdisjoint({"Read", "Write", "Bash"})
     assert set(config.tool_callers) == names
 
 
@@ -124,3 +129,23 @@ async def test_file_tools_in_a_launch_stay_inside_the_project(db_session, projec
     assert (project_cwd / "notes.md").read_text(encoding="utf-8") == "hi"
     read = await launch.config.tool_callers["Read"]("Read", {"file_path": str(outside / "secret.txt")})
     assert read["success"] is False
+
+
+@pytest.mark.skipif(
+    not (
+        (platform.system() == "Darwin" and shutil.which("sandbox-exec"))
+        or (platform.system() == "Linux" and shutil.which("bwrap"))
+    ),
+    reason="这台机器没有 sandbox-exec / bwrap",
+)
+async def test_the_agent_writes_a_toolbox_script_and_runs_it_with_bash(db_session, project_cwd: Path) -> None:
+    """Spec #75：Codex 引擎下 Agent 用 Write 在工具箱写脚本，再用 Bash 执行。"""
+    connection = await _add(db_session, "chatgpt-subscription", "me")
+    config = (await _launch(db_session, connection, project_cwd, {})).config
+    script = agent_toolbox_dir(project_cwd) / "tools" / "hello.py"
+
+    written = await config.tool_callers["Write"]("Write", {"file_path": str(script), "content": "print(6 * 7)\n"})
+    ran = await config.tool_callers["Bash"]("Bash", {"command": f"python3 {script}"})
+
+    assert written["success"] is True, written
+    assert ran == {"contentItems": [{"type": "inputText", "text": "42\n"}], "success": True}

@@ -126,6 +126,8 @@ const RECORDINGS: Recording[] = [
   { file: "series", method: "GET", path: "/api/v1/series" },
   // 全局设置「Agent 记忆」：用户记忆目录（录制环境没有记忆文件，多条目与正文由场景替换）。
   { file: "agent-memory", method: "GET", path: "/api/v1/agent/memory" },
+  // 全局设置「账号与成员」里的工作台 Agent 工具箱用量（录制环境没有建过工具箱，为零；非零用量由场景替换）。
+  { file: "agent-toolbox", method: "GET", path: "/api/v1/agent/toolbox" },
   // 全局设置「使用记录」：默认最近 30 天（起点由固定时间与 Asia/Shanghai 推出）与进行中的调用。
   {
     file: "usage-summary-30d",
@@ -181,6 +183,8 @@ const RECORDINGS: Recording[] = [
   // 项目设置：Agent 配置状态与项目记忆（演示项目没有定制配置与记忆文件，多条目由场景替换）。
   { file: "project-demo-agent-profile", method: "GET", path: `/api/v1/projects/${DEMO_PROJECT}/agent-profile` },
   { file: "project-demo-agent-memory", method: "GET", path: `/api/v1/projects/${DEMO_PROJECT}/agent-memory` },
+  // 项目设置「Agent 配置」里的工具箱用量（演示项目没有建过工具箱，为零）。
+  { file: "project-demo-agent-toolbox", method: "GET", path: `/api/v1/projects/${DEMO_PROJECT}/agent-toolbox` },
   // 项目「分集」视图：演示项目没有完整原文，只有一集无原文的集；完整原文、多集与未登记文件由场景替换。
   { file: "project-demo-episodes-view", method: "GET", path: `/api/v1/projects/${DEMO_PROJECT}/episodes-view` },
   // 项目「文件」视图：项目根与 scripts 目录（演示项目只有一集的空正式脚本；多文件、长文件名与预览正文由场景替换）。

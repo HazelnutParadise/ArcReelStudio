@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AlertCircle, Loader2 } from "lucide-react";
 
 import { API, type AgentProfileStatus } from "@/api";
+import { AgentToolboxBlock } from "@/components/agent-toolbox/AgentToolboxBlock";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -135,6 +136,8 @@ export function AgentProfileTab({ projectName }: { projectName: string }) {
           )}
         </SettingsBlock>
       )}
+
+      <AgentToolboxBlock scope={{ level: "project", projectName }} />
 
       <AlertDialog
         open={confirmOpen}

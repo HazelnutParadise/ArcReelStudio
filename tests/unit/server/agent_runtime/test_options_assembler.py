@@ -17,6 +17,7 @@ from unittest.mock import patch
 import pytest
 
 from lib.agent.agent_memory_paths import project_memory_dir
+from lib.agent.agent_toolbox import agent_toolbox_dir
 from lib.agent.credential_tiers import AgentPricing
 from lib.config.service import AnthropicEnv
 from lib.db.base import DEFAULT_USER_ID
@@ -186,7 +187,7 @@ async def test_build_adds_keep_alive_hook_with_can_use_tool(tmp_path: Path) -> N
     [("zh", "简体中文"), ("zh-TW", "繁體中文"), ("en", "English"), ("vi", "Tiếng Việt"), ("xx", "简体中文")],
 )
 async def test_build_system_prompt_renders_language_rule_for_locale(tmp_path: Path, locale: str, language: str) -> None:
-    """追加的系统提示按 locale 渲染语言规范，只含语言规范、项目上下文与用户记忆三段。"""
+    """追加的系统提示按 locale 渲染语言规范，只含语言规范、项目上下文、用户记忆与工具箱四段。"""
 
     async def fake_loader():
         return await connected_provider_env()
@@ -201,14 +202,39 @@ async def test_build_system_prompt_renders_language_rule_for_locale(tmp_path: Pa
         "## 语言规范",
         "## 当前项目上下文",
         "## 用户记忆",
+        "## 工具箱",
     ]
     # 人设随创作类型 CLAUDE.md 由 SDK 加载，不再由服务端追加
     assert "ArcReel Agent" not in append
 
 
 @pytest.mark.asyncio
+async def test_build_prepares_project_toolbox_and_points_package_caches_into_it(tmp_path: Path) -> None:
+    """项目会话启动时建出工具箱（含初始索引），提示给出工具箱位置，包管理器缓存指进工具箱。"""
+
+    async def fake_loader():
+        return await connected_provider_env()
+
+    assembler = _make_assembler(tmp_path, provider_env_loader=fake_loader)
+    readme = agent_toolbox_dir((tmp_path / "projects" / "demo").resolve()) / "README.md"
+    readme.parent.mkdir(parents=True)
+    readme.write_text("# 我的工具\n- tools/draw.py：画示意图\n", encoding="utf-8")
+
+    options = await assembler.build("demo")
+
+    toolbox = readme.parent
+    assert readme.read_text(encoding="utf-8").startswith("# 我的工具"), "已有索引不能被覆盖"
+    append = options.system_prompt["append"]
+    assert f"`{toolbox.as_posix()}`" in append
+    assert "import_toolbox_image" in append
+    assert options.env["ARCREEL_AGENT_TOOLBOX"] == str(toolbox)
+    for key in ("UV_CACHE_DIR", "PIP_CACHE_DIR", "npm_config_cache"):
+        assert Path(options.env[key]).is_relative_to(toolbox)
+
+
+@pytest.mark.asyncio
 async def test_build_sandbox_disabled_strips_bash(tmp_path: Path) -> None:
-    """sandbox 关闭（Windows 回退）→ Bash 系列剥离出 allowed_tools。"""
+    """sandbox 关闭（Windows 回退）→ Bash 系列剥离出 allowed_tools，也不给工具箱。"""
 
     async def fake_loader():
         return await connected_provider_env()
@@ -221,6 +247,8 @@ async def test_build_sandbox_disabled_strips_bash(tmp_path: Path) -> None:
         assert tool not in options.allowed_tools
     assert "Read" in options.allowed_tools
     assert options.sandbox == {"enabled": False}
+    assert "## 工具箱" not in options.system_prompt["append"]
+    assert not agent_toolbox_dir(tmp_path / "projects" / "demo").exists()
 
 
 @pytest.mark.asyncio

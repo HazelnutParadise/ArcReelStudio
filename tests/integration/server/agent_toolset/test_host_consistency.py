@@ -117,6 +117,7 @@ SAMPLE_ARGUMENTS: dict[str, dict[str, Any]] = {
     "cancel_generation_batch": {"batch_id": "batch-absent"},
     "patch_project": {"overview": {"synopsis": "梗概"}},
     "set_style_image": {"path": "characters/none.png"},
+    "import_toolbox_image": {"path": "none.png", "target": "character", "id": "张三"},
     "patch_episode_meta": {"script": "episode_1.json", "field": "title", "value": "第一集"},
     "rename_asset": {"table": "characters", "old_name": "甲", "new_name": "乙"},
     "merge_asset": {"table": "characters", "source": "甲", "target": "乙", "dry_run": True},
@@ -579,6 +580,8 @@ _PROBLEM_ON_SAMPLE = frozenset(
         CANCEL_GENERATION_BATCH.name,
         # 样本指向不存在的图，不调用付费的风格分析。
         SET_STYLE_IMAGE.name,
+        # 样本指向工具箱里不存在的图片，测试项目也没有这个角色。
+        "import_toolbox_image",
         # Freesound 的密钥属于成员，Agent 没有成员身份，导入被拒。
         "import_stock_audio",
         # 测试项目已有正式脚本：确认需要覆盖认可，取回编辑副本被拒；没有在场草稿可改、可晋升。

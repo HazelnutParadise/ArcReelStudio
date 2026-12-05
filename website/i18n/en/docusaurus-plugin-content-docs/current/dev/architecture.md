@@ -582,6 +582,10 @@ What the Agent can access is defined in one place, `AgentAccessPolicy` in `serve
 
 An Agent tool that relies on sandbox-specific isolation (file system, network, or subprocesses) must either provide a Windows fallback path or explicitly refuse to run when the sandbox is unavailable; otherwise it runs without isolation on Windows.
 
+The kernel sandbox denies reads across the whole data root and then opens only the current session directory (the project directory or the workspace directory) back up, so Bash cannot read other projects. The Codex and Grok engines have their own command execution turned off. Their Bash is `server/agent_runtime/sandboxed_bash.py`, which compiles the same `build_sandbox_settings` into a sandbox-exec profile or bwrap arguments before running the command, and the command environment carries none of the server's secrets.
+
+Each session directory has an Agent toolbox (`.arcreel/toolbox/`) where the Agent can write programs and install packages, and use them again in later sessions. Program files may only be written inside the toolbox. Toolboxes are not shared across projects. The server reads, writes and clears a toolbox through directory handles that refuse symlinks at every step. Images the Agent produces reach the project through `import_toolbox_image`, the same path as a manual upload ([ADR 0140](https://github.com/HazelnutParadise/ArcReelStudio/blob/main/docs/adr/0140-agent-toolbox-per-session-directory.md)).
+
 ## 16. Extending ArcReel with a New Provider {#extend-provider}
 
 A complete integration of a new provider usually requires:

@@ -75,6 +75,7 @@ from server.routers import (
     agent_engine,
     agent_memory,
     agent_subscription,
+    agent_toolbox,
     api_keys,
     asset_library,
     asset_sheets,
@@ -1061,6 +1062,18 @@ app.include_router(
     prefix="/api/v1",
     dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
     tags=["Agent 记忆"],
+)
+app.include_router(
+    agent_toolbox.user_router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(reject_embedded_agent)],
+    tags=["Agent 工具箱"],
+)
+app.include_router(
+    agent_toolbox.project_router,
+    prefix="/api/v1",
+    dependencies=[Depends(get_current_user), Depends(require_project_access), Depends(require_project_migration_ok)],
+    tags=["Agent 工具箱"],
 )
 app.include_router(
     speech_input.router,

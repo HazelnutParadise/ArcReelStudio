@@ -1,0 +1,9 @@
+{
+  "method": "GET",
+  "path": "/api/v1/projects/demo/agent-toolbox",
+  "status": 200,
+  "body": {
+    "bytes": 0,
+    "files": 0
+  }
+}

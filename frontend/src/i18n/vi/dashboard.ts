@@ -1276,6 +1276,22 @@ export default {
     'Các tệp tùy chỉnh sau sẽ được chuyển vào thùng rác dự án, có thể khôi phục trong 30 ngày, và được thay bằng hồ sơ tích hợp hiện tại. Các phiên Agent đang mở vẫn dùng cấu hình hiện tại cho đến khi kết nối lại.',
   'agent_profile_reset_confirm': 'Xác nhận đặt lại',
   'agent_profile_resetting': 'Đang đặt lại…',
+  'agent_toolbox_title': 'Hộp công cụ Agent',
+  'agent_toolbox_description':
+    'Các chương trình Agent tự viết và các gói phụ thuộc Agent đã cài trong dự án này. Sau khi xóa, Agent sẽ tạo lại khi cần.',
+  'agent_toolbox_workspace_description':
+    'Các chương trình Agent tự viết và các gói phụ thuộc Agent đã cài trong không gian làm việc của bạn. Sau khi xóa, Agent sẽ tạo lại khi cần.',
+  'agent_toolbox_usage_one': 'Đang dùng {{size}}, {{count}} tệp',
+  'agent_toolbox_usage_other': 'Đang dùng {{size}}, {{count}} tệp',
+  'agent_toolbox_clear': 'Xóa hộp công cụ',
+  'agent_toolbox_clear_confirm_title': 'Xóa hộp công cụ?',
+  'agent_toolbox_clear_confirm_description':
+    'Toàn bộ chương trình Agent đã viết và gói phụ thuộc đã cài sẽ bị xóa, không thể khôi phục.',
+  'agent_toolbox_clear_confirm': 'Xác nhận xóa',
+  'agent_toolbox_clearing': 'Đang xóa…',
+  'agent_toolbox_load_failed': 'Không tải được dung lượng hộp công cụ: {{message}}',
+  'agent_toolbox_clear_failed': 'Không xóa được hộp công cụ: {{message}}',
+  'agent_toolbox_cleared': 'Đã xóa hộp công cụ',
   'agent_profile_reset_failed': 'Không thể đặt lại hồ sơ Agent: {{message}}',
   // 项目设置：侧栏分页、风格对话框与模型通道来源
   'project_settings_group_project': 'Dự án',
@@ -3198,6 +3214,7 @@ export default {
   'tool_name_patch_episode_meta': 'Sửa tiêu đề tập',
   'tool_name_patch_project': 'Sửa tài sản dự án',
   'tool_name_set_style_image': 'Đặt ảnh tham chiếu phong cách',
+  'tool_name_import_toolbox_image': 'Dùng ảnh từ hộp công cụ',
   'tool_name_run_steps': 'Chạy các bước theo thứ tự',
   'tool_name_rename_asset': 'Đổi tên tài sản',
   'tool_name_merge_asset': 'Gộp tài sản',

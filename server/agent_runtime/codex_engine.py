@@ -24,6 +24,7 @@ from server.agent_runtime.codex_client import CodexSessionConfig
 from server.agent_runtime.codex_file_tools import FILE_TOOL_NAMES, FILE_TOOL_SPECS, CodexFileTools
 from server.agent_runtime.codex_tools import build_arcreel_codex_tools
 from server.agent_runtime.models import AgentConnectionMissing
+from server.agent_runtime.sandboxed_bash import BASH_TOOL_NAME, BASH_TOOL_SPEC, SandboxedBash
 from server.tool_runtime import Confirmer
 
 AgentEngine = Literal["claude", "codex", "grok"]
@@ -135,7 +136,10 @@ async def build_session_tools(
     confirm: Confirmer | None = None,
     sender: Callable[[], tuple[str | None, ...]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Callable[[str, Any], Awaitable[dict[str, Any]]]], frozenset[str]]:
-    """一个会话的工具（Codex 与 Grok 引擎共用）：工具描述、名字 → 执行函数、ArcReel 工具名（其余是档案工具）。"""
+    """一个会话的工具（Codex 与 Grok 引擎共用）：工具描述、名字 → 执行函数、ArcReel 工具名（其余是档案工具与 Bash）。
+
+    Bash 在内核沙箱里执行，围栏与 Claude 引擎相同；沙箱不可用时照样给出，调用时明确拒绝（Spec #75 决策 5）。
+    """
     arcreel = await asyncio.to_thread(
         build_arcreel_codex_tools,
         project_name=project_name,
@@ -148,7 +152,8 @@ async def build_session_tools(
     callers: dict[str, Callable[[str, Any], Awaitable[dict[str, Any]]]] = dict.fromkeys(arcreel.names, arcreel.call)
     for name in FILE_TOOL_NAMES:
         callers[name] = _file_caller(files)
-    return [*arcreel.specs, *FILE_TOOL_SPECS], callers, arcreel.names
+    callers[BASH_TOOL_NAME] = SandboxedBash(policy=policy, session_dir=project_cwd).call
+    return [*arcreel.specs, *FILE_TOOL_SPECS, BASH_TOOL_SPEC], callers, arcreel.names
 
 
 def _file_caller(files: CodexFileTools) -> Callable[[str, Any], Awaitable[dict[str, Any]]]:
