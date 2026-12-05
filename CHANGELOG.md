@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.6.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.2...v0.6.0) (2026-12-05)
+
+### 🌟 版本亮點
+
+* **Agent 自己做的檔案，Web 能上傳的地方都能放：** 以前 Agent 在工具箱裡畫好的圖，只能設成資產主圖或分鏡圖，衍生造型、尾幀這些位置放不進去。現在 Web 能手動上傳的位置都能放：圖片可以設成資產主圖、衍生造型、角色與商品參考圖、分鏡圖、尾幀、宮格合成圖和風格參考圖；音訊與影片可以加進 BGM 庫、音效庫，或設成角色參考音訊、分鏡影片和參考影片單元。放進去的檔案和手動上傳一樣會檢查格式、留下版本紀錄。(#88)
+* **Agent 設定的尾幀不再顯示成網頁操作：** 以前 Agent 換掉尾幀時，畫面會把這次變更當成有人在網頁上改的。(#88)
+
+---
+
+### 🌟 Highlights
+
+* **Files the Agent makes can go anywhere the Web takes uploads:** before, an image the Agent drew in its toolbox could only become an asset sheet or a storyboard image, so places like derivative outfits and end frames were out of reach. Now it can fill every place a user can upload to on the Web: images can become asset sheets, derivative outfits, character and product reference images, storyboard images, end frames, grid composites and the style reference; audio and video can join the BGM and sound-effect libraries, or become character reference audio, shot videos and reference video units. Files go through the same checks and version history as a manual upload. (#88)
+* **End frames set by the Agent no longer show up as Web edits:** before, when the Agent replaced an end frame, the interface treated it as a change someone made on the Web. (#88)
+
+
+### ✨ 新功能
+
+* **agent:** let the Agent put toolbox files anywhere the Web allows uploads ([#88](https://github.com/HazelnutParadise/ArcReelStudio/issues/88)) ([680e4ed](https://github.com/HazelnutParadise/ArcReelStudio/commit/680e4edb753e7046ee5bb560ff35dd703a3790de))
+
 ## [0.5.2](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.1...v0.5.2) (2026-12-05)
 
 ### 🌟 版本亮點
