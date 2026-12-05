@@ -53,7 +53,7 @@ async def test_build_options_includes_sandbox_settings(
     # 出站显式全放行：省略 network 键等于零预放行，无人值守会话里新域名会被直接拒。
     # loopback 单列开关——skill 脚本调同源 ArcReel API 必须经 loopback，
     # 而 allowedDomains 无论写 * 还是写 127.0.0.1 都覆盖不到它。
-    assert opts.sandbox["network"] == {"allowedDomains": ["*"], "allowLocalBinding": True}
+    assert opts.sandbox["network"] == {"allowedDomains": ["*"], "allowLocalBinding": True, "allowAllUnixSockets": False}
     # 禁 unsandboxed fallback 与文件围栏不受网络放开影响
     assert opts.sandbox.get("allowUnsandboxedCommands") is False
     # filesystem.denyRead 注入：sandbox profile 内核级文件读拒绝

@@ -314,3 +314,61 @@ def test_log_profile_sync_outcome_all_zero_is_silent(
     with caplog.at_level("INFO", logger="server.app"):
         _log_profile_sync_outcome(stats)
     assert caplog.records == []
+
+
+def _recording_run(results: list[int], stderr: bytes = b""):
+    """按顺序返回各次 bwrap 调用的退出码，并记下命令。"""
+    calls: list[list[str]] = []
+
+    def _run(cmd, *args, **kwargs):
+        calls.append(list(cmd))
+        return subprocess.CompletedProcess(cmd, results[len(calls) - 1], b"", stderr)
+
+    return _run, calls
+
+
+def test_sandbox_linux_host_probes_nested_userns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """直接装在宿主机上：单层探测通过后，再在 bwrap 里开一层 user namespace，模拟 CLI 的 apply-seccomp。"""
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr("shutil.which", _linux_which_stub({"bwrap", "socat", "unshare"}))
+    run, calls = _recording_run([0, 0])
+    assert check_sandbox_available(subprocess_run=run, in_docker=lambda: False) is True
+    assert len(calls) == 2
+    nested = calls[1]
+    assert nested[0] == "bwrap"
+    assert "--unshare-user" in nested
+    assert nested[nested.index("unshare") :] == ["unshare", "--user", "--map-root-user", "/bin/true"]
+
+
+def test_sandbox_linux_host_nested_userns_blocked_raises(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    """单层能开、第二层被拒（Ubuntu 24.04 AppArmor 限制）：启动即失败，并给出不改宿主机的 Docker 做法与宿主机修法。"""
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr("shutil.which", _linux_which_stub({"bwrap", "socat", "unshare"}))
+    sysctl = tmp_path / "apparmor_restrict_unprivileged_userns"
+    sysctl.write_text("1\n", encoding="utf-8")
+    monkeypatch.setattr("server.app._APPARMOR_USERNS_SYSCTL", sysctl)
+    run, _ = _recording_run([0, 1], stderr=b"unshare: write failed /proc/self/setgroups: Permission denied")
+    with pytest.raises(RuntimeError, match="SANDBOX_NESTED_USERNS_BLOCKED") as exc:
+        check_sandbox_available(subprocess_run=run, in_docker=lambda: False)
+    msg = str(exc.value)
+    assert "setgroups" in msg
+    assert "docker compose" in msg
+    assert "apparmor_restrict_unprivileged_userns=0" in msg
+
+
+def test_sandbox_linux_in_docker_skips_nested_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Docker 内沙箱设置放开 Unix socket，不需要第二层，不做嵌套探测。"""
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr("shutil.which", _linux_which_stub({"bwrap", "socat", "unshare"}))
+    run, calls = _recording_run([0])
+    assert check_sandbox_available(subprocess_run=run, in_docker=lambda: True) is True
+    assert len(calls) == 1
+
+
+def test_sandbox_linux_host_without_unshare_skips_nested_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """宿主机没有 unshare 时无从探测，跳过而不阻断启动。"""
+    monkeypatch.setattr(platform, "system", lambda: "Linux")
+    monkeypatch.setattr("shutil.which", _linux_which_stub({"bwrap", "socat"}))
+    run, calls = _recording_run([0])
+    assert check_sandbox_available(subprocess_run=run, in_docker=lambda: False) is True
+    assert len(calls) == 1

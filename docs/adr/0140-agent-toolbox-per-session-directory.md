@@ -38,6 +38,14 @@ Agent 写程序产出的图片经 `import_toolbox_image` 设为资产图（角�
 - 命令输出边读边收，只留开头与结尾，服务进程内存有上限；超时前已输出的内容保留；命令返回时整组杀掉，`&` 起的后台进程不会留下（自己 `setsid` 脱离进程组的除外）。
 - 沙箱不可用（Windows、找不到 `bwrap` 或 `sandbox-exec`）时工具照样给出，调用时明确拒绝，不降级成无沙箱执行（[ADR 0025](0025-sandbox-unavailable-startup-hard-fail.md)）。
 
+## Claude 引擎在 Docker 里不封锁 Unix socket
+
+Claude CLI 在 Linux 上用 seccomp 过滤器封锁 Unix socket，装过滤器的 `apply-seccomp` 要在 `bwrap` 里再开一层 user namespace。宿主内核限制嵌套时（Ubuntu 24.04 默认的 `apparmor_restrict_unprivileged_userns=1`），单层的启动探测照样通过，Agent 的每条 Bash 却在执行前失败。修法只有改宿主机全局设置，而 Docker 部署的用户不该为此改宿主机。
+
+- Docker 内 `network.allowAllUnixSockets` 为 true，CLI 不装过滤器。镜像里没有 Unix socket 文件，官方 Compose 也不挂 `docker.sock`，放开它不打开新的可达服务；部署文档写明不要挂 `docker.sock`。其余围栏（读禁、写禁、网络命名空间）不变。
+- 直接装在宿主机上保持封锁：宿主机上可能有 `docker.sock`、数据库与 `ssh-agent` 的 socket。启动时在 `bwrap` 里再开一层 user namespace 试跑（`server.app._probe_nested_userns`），开不了就拒绝启动并给出修法（[ADR 0025](0025-sandbox-unavailable-startup-hard-fail.md)）。
+- Codex、Grok 引擎的 `Bash` 不用 seccomp 过滤器，不受这一限制。
+
 ## 用量与清空
 
 工具箱没有容量上限：沙箱没有磁盘配额可用，每条命令后量大小又拖慢执行。项目设置的「Agent 配置」与账号设置显示工具箱占多少空间，可以清空（`server/routers/agent_toolbox.py`）。清空项目工具箱要项目的编辑权限；工作台工具箱的清空端点拒绝内嵌 Agent 的令牌。

@@ -552,7 +552,7 @@ def test_build_sandbox_settings_enabled_returns_full_config(tmp_path: Path) -> N
     assert settings["allowUnsandboxedCommands"] is False
     # 省略 network 键等于零预放行（出站全断），全放行必须显式写 ``*``；
     # loopback 另由 allowLocalBinding 控制，allowedDomains 覆盖不到。
-    assert settings["network"] == {"allowedDomains": ["*"], "allowLocalBinding": True}
+    assert settings["network"] == {"allowedDomains": ["*"], "allowLocalBinding": True, "allowAllUnixSockets": False}
     assert "denyRead" in settings["filesystem"]
     assert str(cwd / "project.json") in settings["filesystem"]["denyWrite"]
 
@@ -562,6 +562,14 @@ def test_build_sandbox_settings_in_docker_enables_weaker_nested(tmp_path: Path) 
     cwd = _projects_dir(_make_policy(tmp_path)) / "demo"
     assert _make_policy(tmp_path).build_sandbox_settings(cwd)["enableWeakerNestedSandbox"] is False
     assert _make_policy(tmp_path, in_docker=True).build_sandbox_settings(cwd)["enableWeakerNestedSandbox"] is True
+
+
+def test_build_sandbox_settings_allows_unix_sockets_only_in_docker(tmp_path: Path) -> None:
+    """Docker 内放开 Unix socket：CLI 不再装需要嵌套 user namespace 的 seccomp 过滤器，宿主内核限制嵌套时
+    Bash 照样能跑。直接装在宿主机上保持封锁，宿主机上可能有 docker.sock 之类的 socket。"""
+    cwd = _projects_dir(_make_policy(tmp_path)) / "demo"
+    assert _make_policy(tmp_path).build_sandbox_settings(cwd)["network"]["allowAllUnixSockets"] is False
+    assert _make_policy(tmp_path, in_docker=True).build_sandbox_settings(cwd)["network"]["allowAllUnixSockets"] is True
 
 
 def test_build_sandbox_settings_denies_write_to_project_json(policy: AgentAccessPolicy) -> None:

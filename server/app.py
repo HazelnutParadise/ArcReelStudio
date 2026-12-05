@@ -223,11 +223,61 @@ def _diagnose_bwrap_failure() -> str:
     return "\n".join(parts)
 
 
+def _probe_nested_userns(
+    run: Callable[..., subprocess.CompletedProcess[bytes]],
+    which: Callable[[str], str | None],
+) -> None:
+    """直接装在 Linux 宿主机上时，确认 bwrap 里还能再开一层 user namespace。
+
+    CLI 在 bwrap 里用 ``apply-seccomp`` 装 Unix socket 过滤器，这一步要再开一层 user namespace
+    并写 ``/proc/self/setgroups``。宿主内核限制嵌套时（如 Ubuntu 24.04 的
+    ``apparmor_restrict_unprivileged_userns=1``），单层探测照样通过，Agent 的每条 Bash 却都失败。
+    Docker 内不走这一步：沙箱设置在容器里放开 Unix socket（``allowAllUnixSockets``），不装过滤器。
+    """
+    if which("unshare") is None:
+        logger.warning("SANDBOX_NESTED_UNCHECKED: unshare not in PATH, nested user namespace probe skipped")
+        return
+    probe_cmd = [
+        "bwrap",
+        "--unshare-user",
+        "--unshare-net",
+        "--unshare-pid",
+        "--ro-bind",
+        "/",
+        "/",
+        "--bind",
+        "/proc",
+        "/proc",
+        "unshare",
+        "--user",
+        "--map-root-user",
+        "/bin/true",
+    ]
+    try:
+        probe = run(probe_cmd, capture_output=True, timeout=5, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError(
+            "SANDBOX_NESTED_USERNS_BLOCKED on Linux\n"
+            f"  nested user namespace probe failed to execute: {exc}\n"
+            "Required for ArcReel agent runtime."
+        ) from exc
+    if probe.returncode != 0:
+        stderr = probe.stderr.decode("utf-8", errors="replace").strip() or "(no stderr)"
+        raise RuntimeError(
+            "SANDBOX_NESTED_USERNS_BLOCKED on Linux\n"
+            "  bwrap runs, but a user namespace inside it cannot be created; every Agent\n"
+            f"  Bash command would fail before it starts: {stderr}\n"
+            "  Running ArcReel with docker compose avoids this without changing the host.\n"
+            f"{_diagnose_bwrap_failure()}"
+        )
+
+
 def check_sandbox_available(
     *,
     platform_system: Callable[[], str] | None = None,
     executable_which: Callable[[str], str | None] | None = None,
     subprocess_run: Callable[..., subprocess.CompletedProcess[bytes]] | None = None,
+    in_docker: Callable[[], bool] | None = None,
 ) -> bool:
     """启动期检测 sandbox 工具可用性。
 
@@ -294,6 +344,8 @@ def check_sandbox_available(
                 f"  bwrap installed but cannot run: {stderr}\n"
                 f"{_diagnose_bwrap_failure()}"
             )
+        if not (in_docker or detect_docker_environment)():
+            _probe_nested_userns(run, which)
         return True
     logger.warning(
         "SANDBOX_UNSUPPORTED on %s — server 启动 sandbox=disabled，Bash 工具回退到代码白名单"

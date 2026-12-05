@@ -727,7 +727,7 @@ ArcReel 在 Linux 和 macOS 启动时会严格检查 Agent 沙箱，所需工具
 生产部署建议：
 
 - 使用专用主机或至少使用隔离良好的运行环境；
-- 不把 Docker Socket 挂载到容器；
+- 不把 Docker Socket 挂载到容器：容器内 Agent 的命令可以连接容器里看得到的 Unix socket，挂进来就等于把宿主机的 Docker 交给 Agent；
 - 不额外挂载不必要的宿主机目录；
 - 限制管理页面访问范围；
 - 及时更新 ArcReel 和基础镜像；
@@ -735,6 +735,8 @@ ArcReel 在 Linux 和 macOS 启动时会严格检查 Agent 沙箱，所需工具
 - 对未知来源的项目输入保持谨慎。
 
 Docker 镜像虽然已包含 `bwrap` 和 `socat`，宿主机的 user namespace 或 AppArmor 策略仍可能阻止沙箱启动。启动失败时应根据服务输出的 `SANDBOX_*` 诊断修复，不要改成特权模式绕过检查，也不要在不了解影响的情况下删除官方 Compose 的沙箱配置。
+
+有些宿主机只允许开一层 user namespace，例如 Ubuntu 24.04 默认开启的 `kernel.apparmor_restrict_unprivileged_userns=1`。用官方 Compose 部署时不受影响，不需要改宿主机设置：容器内的 Agent 沙箱不封锁 Unix socket，用不到第二层。直接装在宿主机上运行时沙箱会封锁 Unix socket，需要第二层，启动时检查不到就报 `SANDBOX_NESTED_USERNS_BLOCKED` 并拒绝启动；这时改用 Docker 部署，或按诊断里的命令放开宿主机限制。
 
 ## 9. 监控建议 {#monitoring}
 
