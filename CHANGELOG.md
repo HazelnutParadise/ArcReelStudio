@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.5.1](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.0...v0.5.1) (2026-12-05)
+
+### 🌟 版本亮點
+
+* **升級前開的對話也找得到工具箱：** 0.5.0 之前就開的 Agent 對話不會拿到新的工具箱說明，Agent 知道要用工具箱，卻找不到它在哪。現在每個模式的 Agent 設定都直接寫出工具箱的位置，舊對話下一輪就能用。(#84)
+
+---
+
+### 🌟 Highlights
+
+* **Older conversations can find the toolbox:** an Agent conversation opened before 0.5.0 never got the new toolbox instructions, so the Agent knew to use the toolbox but couldn't find it. Each mode's Agent profile now names the toolbox location, so older conversations can use it from their next turn. (#84)
+
+
+### 🐛 錯誤修正
+
+* **agent:** name the toolbox location in each mode profile ([#84](https://github.com/HazelnutParadise/ArcReelStudio/issues/84)) ([e03d342](https://github.com/HazelnutParadise/ArcReelStudio/commit/e03d3421d74c96cb51663ca3d42b062851ea6135))
+
 ## [0.5.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.4.0...v0.5.0) (2026-12-05)
 
 ### 🌟 版本亮點
