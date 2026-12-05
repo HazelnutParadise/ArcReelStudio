@@ -10,8 +10,23 @@ from lib.agent.agent_toolbox import (
     checked_toolbox_dir,
     clear_agent_toolbox,
     ensure_agent_toolbox,
+    toolbox_env,
     toolbox_usage,
 )
+
+PROFILE_DIR = Path(__file__).resolve().parents[4] / "agent_runtime_profile"
+
+
+@pytest.mark.parametrize("mode", ["ad", "drama", "narration"])
+def test_every_mode_profile_names_where_the_toolbox_is(mode):
+    """会话中途升级的旧对话沿用当初记下的系统提示，看不到其中的「工具箱」一节；
+    每轮重新附上的项目 CLAUDE.md 必须自己写出工具箱位置，否则 Agent 知道要用工具箱却找不到它。"""
+    profile = (PROFILE_DIR / f"CLAUDE.{mode}.md").read_text(encoding="utf-8")
+    session = Path("/session")
+    relative = agent_toolbox_dir(session).relative_to(session).as_posix()
+    assert f"`{relative}/`" in profile
+    assert "ARCREEL_AGENT_TOOLBOX" in toolbox_env(session)
+    assert "`$ARCREEL_AGENT_TOOLBOX`" in profile
 
 
 def _victim(tmp_path: Path) -> Path:
