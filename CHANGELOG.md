@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.1...v0.5.2) (2026-12-05)
+
+
+### 🐛 錯誤修正
+
+* **agent:** run Bash in Docker on hosts that limit nested user namespaces ([#86](https://github.com/HazelnutParadise/ArcReelStudio/issues/86)) ([57c2f96](https://github.com/HazelnutParadise/ArcReelStudio/commit/57c2f96210763d4de21155fa8742d5ea6ae4e49e))
+
 ## [0.5.1](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.5.0...v0.5.1) (2026-12-05)
 
 ### 🌟 版本亮點
