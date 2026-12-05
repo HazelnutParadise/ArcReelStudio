@@ -3215,6 +3215,7 @@ export default {
   'tool_name_patch_project': 'Sửa tài sản dự án',
   'tool_name_set_style_image': 'Đặt ảnh tham chiếu phong cách',
   'tool_name_import_toolbox_image': 'Dùng ảnh từ hộp công cụ',
+  'tool_name_import_toolbox_media': 'Dùng âm thanh hoặc video từ hộp công cụ',
   'tool_name_run_steps': 'Chạy các bước theo thứ tự',
   'tool_name_rename_asset': 'Đổi tên tài sản',
   'tool_name_merge_asset': 'Gộp tài sản',

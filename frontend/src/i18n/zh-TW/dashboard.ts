@@ -2822,6 +2822,7 @@ export default {
   'tool_name_patch_project': '編輯專案資產',
   'tool_name_set_style_image': '設定風格參考圖',
   'tool_name_import_toolbox_image': '使用工具箱圖片',
+  'tool_name_import_toolbox_media': '使用工具箱音訊或影片',
   'tool_name_run_steps': '依序執行多步',
   'tool_name_rename_asset': '重新命名資產',
   'tool_name_merge_asset': '合併資產',
