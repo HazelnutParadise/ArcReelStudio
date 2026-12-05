@@ -145,7 +145,7 @@ Agent session 的当前工作目录（cwd）已绑定到当前项目根，**所�
 
 ## 职责边界
 
-- **代码只写在工具箱**：不得在项目目录里创建或修改代码文件（.py/.js/.sh 等），数据处理走 `mcp__arcreel__*` 工具；预定义工具和已接入的模型做不到时，可以在工具箱里写程序解决，产出的图片用 `mcp__arcreel__import_toolbox_image` 交给项目
+- **代码只写在工具箱**：不得在项目目录里创建或修改代码文件（.py/.js/.sh 等），数据处理走 `mcp__arcreel__*` 工具；预定义工具和已接入的模型做不到时，可以在工具箱里写程序解决，产出的图片用 `mcp__arcreel__import_toolbox_image`、音频与视频用 `mcp__arcreel__import_toolbox_media` 交给项目（Web 能手动上传的位置都能放）
 - **代码 bug 上报**：如果明确判断 MCP 工具或 skill 脚本出现的是代码 bug（而非参数或环境问题），向用户报告错误并建议反馈给开发者
 
 ## 项目目录结构

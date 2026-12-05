@@ -81,7 +81,7 @@ _DIR_FLAGS = os.O_RDONLY | _O_DIRECTORY | _O_NOFOLLOW
 
 #: 本平台能否经目录描述符、拒绝符号链接地操作工具箱（POSIX 能，Windows 不能）。
 #: 不能时 Agent 也没有 Bash（沙箱在 Windows 上不可用），工具箱里不会出现它造的符号链接，
-#: 建目录与清空按路径做；从工具箱导入图片则直接拒绝（见 ``toolbox_image_import``）。
+#: 建目录与清空按路径做；从工具箱导入图片则直接拒绝（见 ``toolbox_import``）。
 TOOLBOX_FD_SAFE: bool = bool(_O_NOFOLLOW and _O_DIRECTORY) and os.open in os.supports_dir_fd
 
 

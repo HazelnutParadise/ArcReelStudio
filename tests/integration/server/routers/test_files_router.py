@@ -34,6 +34,7 @@ from lib.workflow.workflow_state import WorkflowStateService
 from server.auth import CurrentUserInfo, get_current_user, get_media_user
 from server.error_handlers import register_error_handlers
 from server.routers import files
+from server.services.project import project_uploads
 from tests.factories import wav_bytes
 from tests.fakes import (
     fail_project_json_write,
@@ -775,7 +776,7 @@ class TestFilesRouter:
 
     def test_character_audio_ref_rejects_oversized(self, tmp_path, monkeypatch):
         client, _ = _client(monkeypatch, tmp_path)
-        oversized = b"\x00" * (files.AUDIO_REFERENCE_MAX_BYTES + 1)
+        oversized = b"\x00" * (project_uploads.AUDIO_REFERENCE_MAX_BYTES + 1)
         with client:
             resp = client.post(
                 "/api/v1/projects/demo/upload/character_audio_ref?name=Alice",
@@ -804,7 +805,7 @@ class TestFilesRouter:
         async def _fake_duration(content, suffix):
             return 3.0
 
-        monkeypatch.setattr(files, "probe_audio_duration_seconds", _fake_duration)
+        monkeypatch.setattr(project_uploads, "probe_audio_duration_seconds", _fake_duration)
 
         with client:
             first = client.post(
@@ -833,7 +834,7 @@ class TestFilesRouter:
         async def _fake_duration(content, suffix):
             return 3.0
 
-        monkeypatch.setattr(files, "probe_audio_duration_seconds", _fake_duration)
+        monkeypatch.setattr(project_uploads, "probe_audio_duration_seconds", _fake_duration)
 
         with client:
             for name in ("v1.wav", "v2.mp3"):
@@ -929,7 +930,7 @@ class TestFilesRouter:
         async def _fake_duration(content, suffix):
             return 3.0
 
-        monkeypatch.setattr(files, "probe_audio_duration_seconds", _fake_duration)
+        monkeypatch.setattr(project_uploads, "probe_audio_duration_seconds", _fake_duration)
 
         with client:
             resp = client.post(
@@ -965,7 +966,7 @@ class TestFilesRouter:
         async def _fake_duration(content, suffix):
             return 3.0
 
-        monkeypatch.setattr(files, "probe_audio_duration_seconds", _fake_duration)
+        monkeypatch.setattr(project_uploads, "probe_audio_duration_seconds", _fake_duration)
 
         with client:
             resp = client.post(
@@ -1227,7 +1228,7 @@ class TestFilesRouter:
         # 预置 "../existing" 会解析到的既有文件：没有真实的覆写目标时，内容快照验证不到覆写这一维。
         # 逐 subdir 铺哨兵——嵌套类型（characters/refs 等）的 ".." 落在 characters/ 而非项目根
         project_dir = tmp_path / "projects" / "demo"
-        for spec in files.UPLOAD_SPECS.values():
+        for spec in project_uploads.UPLOAD_SPECS.values():
             parent = project_dir.joinpath(*spec.subdir).parent
             parent.mkdir(parents=True, exist_ok=True)
             for ext in (".png", ".jpg", ".wav", ".txt"):
@@ -1256,7 +1257,7 @@ class TestFilesRouter:
         default_payload = ("x.jpg", _img_bytes("JPEG"), "image/jpeg")
 
         with client:
-            for upload_type in files.UPLOAD_SPECS:
+            for upload_type in project_uploads.UPLOAD_SPECS:
                 for unsafe in unsafe_names:
                     resp = client.post(
                         f"/api/v1/projects/demo/upload/{upload_type}",
@@ -1315,16 +1316,16 @@ class TestFilesRouter:
 
     def test_upload_spec_table_drives_extensions(self):
         """ALLOWED_EXTENSIONS 由 UPLOAD_SPECS 派生，两者不得漂移。"""
-        assert set(files.ALLOWED_EXTENSIONS) == set(files.UPLOAD_SPECS)
-        for upload_type, spec in files.UPLOAD_SPECS.items():
-            assert files.ALLOWED_EXTENSIONS[upload_type] == list(spec.allowed_exts)
+        assert set(project_uploads.ALLOWED_EXTENSIONS) == set(project_uploads.UPLOAD_SPECS)
+        for upload_type, spec in project_uploads.UPLOAD_SPECS.items():
+            assert project_uploads.ALLOWED_EXTENSIONS[upload_type] == list(spec.allowed_exts)
         # source 一项被 frontend/src/utils/source-files.ts 镜像，取值变动需同步前端
-        assert files.ALLOWED_EXTENSIONS["source"] == [".txt", ".md", ".docx", ".epub", ".pdf"]
+        assert project_uploads.ALLOWED_EXTENSIONS["source"] == [".txt", ".md", ".docx", ".epub", ".pdf"]
 
     def test_upload_spec_host_fields_must_be_paired(self):
         """登记宿主约束却漏配 404 文案时，构造期即失败，而非拒收时取到空翻译 key。"""
         with pytest.raises(ValueError, match=r"host_bucket 与 host_not_found_key 必须成对登记"):
-            files.UploadSpec(
+            project_uploads.UploadSpec(
                 allowed_exts=(".png",),
                 subdir=("x",),
                 naming="stable_png",
@@ -1333,7 +1334,7 @@ class TestFilesRouter:
             )
         # 反方向同样是配置错误：登记了文案却没有宿主约束，该文案永远取不到
         with pytest.raises(ValueError, match=r"host_bucket 与 host_not_found_key 必须成对登记"):
-            files.UploadSpec(
+            project_uploads.UploadSpec(
                 allowed_exts=(".png",),
                 subdir=("x",),
                 naming="stable_png",
@@ -1343,7 +1344,7 @@ class TestFilesRouter:
 
         # 参考音频的元数据字段是文件唯一指针；清理旧文件的类型不能漏掉宿主存在性约束。
         with pytest.raises(ValueError, match=r"tracks_stale_audio 必须登记宿主约束"):
-            files.UploadSpec(
+            project_uploads.UploadSpec(
                 allowed_exts=(".wav",),
                 subdir=("x",),
                 naming="keep_ext",
@@ -1356,9 +1357,9 @@ class TestFilesRouter:
         client, _ = _client(monkeypatch, tmp_path)
         limit = 1024 * 1024
         monkeypatch.setitem(
-            files.UPLOAD_SPECS,
+            project_uploads.UPLOAD_SPECS,
             "prop",
-            dataclasses.replace(files.UPLOAD_SPECS["prop"], max_bytes=limit),
+            dataclasses.replace(project_uploads.UPLOAD_SPECS["prop"], max_bytes=limit),
         )
         with client:
             resp = client.post(

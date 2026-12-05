@@ -705,6 +705,7 @@ class TestErrorMapping:
                     script_file="episode_1.json",
                     shot_id="../../../../evil",
                     content=_img_bytes("PNG"),
+                    change_source="webui",
                 )
             )
         assert exc.value.key == "invalid_resource_id"

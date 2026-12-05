@@ -24,7 +24,7 @@ status: accepted
 
 ## 交给项目
 
-Agent 写程序产出的图片经 `import_toolbox_image` 设为资产图（角色、场景、道具、商品）或分镜图。它与 Web 手动上传走同一条流程（资产图经 `install_manual_asset_sheet_upload`，分镜图经 `server/services/project/storyboard_upload.py`），所以同样规范化图片、写版本历史、按存储选择保存。只读工具箱里的普通文件，路径在工具箱外或路径上有符号链接时拒绝。
+Agent 写程序产出的文件经两个工具交给项目，Web 能手动上传的位置都能放：`import_toolbox_image` 放图片（资产图、角色衍生资产图、角色与商品参考图、分镜图、分镜尾帧、宫格联合图、风格参考图），`import_toolbox_media` 放音频与视频（BGM 库、音效库、角色参考音频、分镜视频、参考视频单元）。每个位置的写入逻辑都从 Web 路由抽进服务层（`server/services/project/project_uploads.py`、`storyboard_upload.py`、`shot_video_upload.py`、`server/services/grid/grid_upload.py` 等），路由和工具调用同一段代码，所以同样校验扩展名与大小、规范化文件、写版本历史、按存储选择保存，日后 Web 新增上传位置时，工具也照着加一个 target。只读工具箱里的普通文件，路径在工具箱外或路径上有符号链接时拒绝。
 
 ## Codex、Grok 引擎的 Bash
 

@@ -71,6 +71,7 @@ export const ARCREEL_TOOL_SUMMARIES: Record<string, Summarize> = {
   patch_project: (i, f) => f.list(Object.keys(f.record(i.entries))) || f.projectFields(i),
   set_style_image: (i, f) => f.quote(i.path),
   import_toolbox_image: (i, f) => f.arrow(i.path, i.id),
+  import_toolbox_media: (i, f) => f.arrow(i.path, i.id ?? i.target),
   run_steps: (i, f) => f.tools(f.field(i.steps, "tool")),
   patch_episode_meta: (i, f) => f.join(f.script(i.script), f.quote(i.value)),
   rename_asset: (i, f) => f.arrow(i.old_name, i.new_name),

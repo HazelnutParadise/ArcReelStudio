@@ -19,7 +19,7 @@ from server.error_handlers import register_error_handlers
 from server.routers import reference_videos, shot_uploads
 from server.routers import versions as versions_router
 from server.services.currency import upload_finalize
-from server.services.project import storyboard_upload
+from server.services.project import shot_video_upload, storyboard_upload
 from server.services.tasks import formal_image_commit, reference_video_tasks
 from tests.auth_deps import AUTH_DEPENDENCIES
 from tests.fakes import use_project_manager, use_upload_claim_registration
@@ -664,7 +664,7 @@ class TestReferenceUnitVideoUpload:
             calls.append({**kw, "resolved_source": get_project_change_source()})
             return {}
 
-        monkeypatch.setattr(reference_videos, "emit_generation_success_batch", _fake_emit)
+        monkeypatch.setattr(shot_video_upload, "emit_generation_success_batch", _fake_emit)
         with client:
             resp = _upload_unit(client)
             assert resp.status_code == 200

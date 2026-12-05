@@ -2821,6 +2821,7 @@ export default {
   'tool_name_patch_project': '编辑项目资产',
   'tool_name_set_style_image': '设置风格参考图',
   'tool_name_import_toolbox_image': '使用工具箱图片',
+  'tool_name_import_toolbox_media': '使用工具箱音频或视频',
   'tool_name_run_steps': '按顺序执行多步',
   'tool_name_rename_asset': '重命名资产',
   'tool_name_merge_asset': '合并资产',

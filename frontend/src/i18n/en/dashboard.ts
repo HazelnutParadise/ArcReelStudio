@@ -2964,6 +2964,7 @@ export default {
   'tool_name_patch_project': 'Edit project assets',
   'tool_name_set_style_image': 'Set style reference image',
   'tool_name_import_toolbox_image': 'Use toolbox image',
+  'tool_name_import_toolbox_media': 'Use toolbox audio or video',
   'tool_name_run_steps': 'Run steps in order',
   'tool_name_rename_asset': 'Rename asset',
   'tool_name_merge_asset': 'Merge assets',

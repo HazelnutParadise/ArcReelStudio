@@ -107,6 +107,11 @@ _EXEMPT: dict[str, str] = {
     "provider_asset_links:unlink_provider_asset": _ASSET_LINK,
     "provider_asset_links:upload_to_asset_library": _ASSET_LINK,
     # 来源标在服务层
+    "grids:upload_grid_image": _SERVICE.format("server.services.grid.grid_upload"),
+    "reference_videos:upload_unit_video": _SERVICE.format("server.services.project.shot_video_upload"),
+    "shot_uploads:upload_shot_media": _SERVICE.format(
+        "server.services.project.storyboard_upload / server.services.project.shot_video_upload"
+    ),
     "end_frames:delete_end_frame": _SERVICE.format("server.services.project.end_frame"),
     "end_frames:select_end_frame": _SERVICE.format("server.services.project.end_frame"),
     "end_frames:upload_end_frame": _SERVICE.format("server.services.project.end_frame"),

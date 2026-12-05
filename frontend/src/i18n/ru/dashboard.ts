@@ -3168,6 +3168,7 @@ export default {
   'tool_name_patch_project': 'Редактировать материалы проекта',
   'tool_name_set_style_image': 'Задать референс стиля',
   'tool_name_import_toolbox_image': 'Взять изображение из набора инструментов',
+  'tool_name_import_toolbox_media': 'Взять аудио или видео из набора инструментов',
   'tool_name_run_steps': 'Выполнить шаги по порядку',
   'tool_name_rename_asset': 'Переименовать материал',
   'tool_name_merge_asset': 'Объединить материалы',

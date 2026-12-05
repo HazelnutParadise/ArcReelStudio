@@ -255,7 +255,9 @@ class OptionsAssembler:
         ]
         if not workspace:
             lines.append(
-                "- **交给项目**：程序产出的图片先存进工具箱，再用 `import_toolbox_image` 设为角色、场景、道具图或分镜图"
+                "- **交给项目**：程序产出的文件先存进工具箱，再交给项目；Web 能手动上传的位置都能放："
+                "图片用 `import_toolbox_image`（资产图、衍生造型、参考图、分镜图、尾帧、宫格、风格参考图），"
+                "音频与视频用 `import_toolbox_media`（BGM、音效、角色参考音频、分镜视频、参考视频单元）"
             )
         return "\n".join(lines)
 
