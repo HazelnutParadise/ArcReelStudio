@@ -2,6 +2,30 @@
 
 ## [0.5.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.4.0...v0.5.0) (2026-12-05)
 
+### 🌟 版本亮點
+
+* **Agent 工具箱：** 每個專案和工作台都有一個工具箱，Agent 可以在裡面自己寫程式、安裝套件，留著下次繼續用。內建工具做不到的事，例如還沒設定圖片模型，Agent 可以寫程式畫圖，再把圖設成角色、場景、道具、商品或分鏡的圖片。換圖跟網頁上傳走同一條路，也會記進版本紀錄。(#82)
+* **Codex 和 Grok 引擎也能執行命令：** 這兩個引擎現在也能執行命令，沙箱規則和 Claude 引擎一樣。沒有沙箱可用的環境（例如 Windows）不開放執行命令。(#82)
+* **看得到工具箱用了多少空間：** 「專案設定 → Agent 配置」和「設定 → 帳號與成員」會顯示工具箱占用的空間，可以一鍵清空。只能檢視專案的成員不能清空。(#82)
+
+### ⬆️ 升級注意事項
+
+* Agent 執行的命令現在只讀得到目前的專案（工作台 Agent 只讀得到自己的工作台），讀不到其他專案、其他使用者的資料，也讀不到伺服器帳號家目錄裡的登入資料（例如 `~/.ssh`、`~/.config`）。之前請 Agent 用命令讀別的專案檔案的做法要改成先把檔案放進目前的專案。
+* 工具箱放在各專案資料夾的 `.arcreel/toolbox`，裝的套件多了會占不少磁碟空間，可以到上面的設定頁清空，Agent 需要時會重新建立。匯出專案時不包含工具箱。
+
+---
+
+### 🌟 Highlights
+
+* **Agent toolbox:** every project and the workspace get a toolbox where the Agent can write its own programs and install packages, and keep them for later sessions. When the built-in tools can't do something, for example when no image model is set up, the Agent can draw an image with a program and set it as a character, scene, prop, product or storyboard image. This goes through the same path as a web upload and appears in version history. (#82)
+* **Codex and Grok can run commands:** both engines can now run commands, under the same sandbox rules as the Claude engine. Where no sandbox is available (for example on Windows), running commands stays off. (#82)
+* **See how much space the toolbox uses:** Project settings → Agent profile and Settings → Accounts & members show the toolbox's disk usage with a button to clear it. Members with view-only access can't clear it. (#82)
+
+### ⬆️ Upgrade notes
+
+* Commands the Agent runs can now read only the current project (the workspace Agent only its own workspace). They can no longer read other projects, other users' data, or sign-in files in the server account's home folder (such as `~/.ssh` and `~/.config`). If you had the Agent read another project's files with a command, put the files into the current project first.
+* The toolbox lives in each project folder under `.arcreel/toolbox`. Installed packages can take a lot of disk space; clear it from the settings pages above and the Agent rebuilds it when needed. Project export does not include the toolbox.
+
 
 ### ✨ 新功能
 
