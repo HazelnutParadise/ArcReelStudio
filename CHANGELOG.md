@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.4.0...v0.5.0) (2026-12-05)
+
+
+### ✨ 新功能
+
+* **agent:** Agent toolbox: write and run its own programs in a sandbox ([#82](https://github.com/HazelnutParadise/ArcReelStudio/issues/82)) ([ef09f4c](https://github.com/HazelnutParadise/ArcReelStudio/commit/ef09f4ca419dff6169aa8909bace797e4e0493fc)), closes [#75](https://github.com/HazelnutParadise/ArcReelStudio/issues/75)
+
 ## [0.4.0](https://github.com/HazelnutParadise/ArcReelStudio/compare/v0.3.0...v0.4.0) (2026-11-30)
 
 ### 🌟 版本亮點
